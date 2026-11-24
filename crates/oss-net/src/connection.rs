@@ -393,6 +393,10 @@ impl Packer {
     }
 }
 
+/// Time-sync samples the clock offset is chosen from (one every
+/// [`Config::sync_interval_ms`]: 40 s at the client default).
+const SYNC_SAMPLES: usize = 8;
+
 /// Server time in ticks (1/100 s), 31 bits as the protocol uses.
 pub fn ticks(now_ms: u64) -> u32 {
     ((now_ms / 10) as u32) & 0x7FFF_FFFF
@@ -444,6 +448,9 @@ pub struct Connection {
     next_sync: Option<u64>,
     clock_offset: i32,
     sync_rtt: Option<u32>,
+    /// Recent time-sync samples as (round trip, offset), newest at `sync_next - 1`.
+    sync_samples: [Option<(u32, i32)>; SYNC_SAMPLES],
+    sync_next: usize,
     peer_counts: Option<(u32, u32)>,
     // Output.
     transmit: VecDeque<Vec<u8>>,
@@ -502,6 +509,8 @@ impl Connection {
             next_sync: None,
             clock_offset: 0,
             sync_rtt: None,
+            sync_samples: [None; SYNC_SAMPLES],
+            sync_next: 0,
             peer_counts: None,
             transmit: VecDeque::new(),
             events: VecDeque::new(),
@@ -1033,14 +1042,20 @@ impl Connection {
         if rtt > 30_000 {
             return;
         }
-        let mut offset = (rtt as i32 * 3 / 5)
+        let offset = (rtt as i32 * 3 / 5)
             .wrapping_add(server as i32)
             .wrapping_sub(local as i32);
-        if offset.abs() <= 10 {
-            offset = 0;
-        }
-        self.clock_offset = offset;
         self.sync_rtt = Some(rtt);
+        // A slow round trip makes a bad sample: the reply's share of the delay is a
+        // guess, and the guess is off by however much of the delay was queueing. The
+        // fastest recent round trip carries the least guesswork, so the clock follows
+        // that one instead of lurching with every sample (and with it, every remote
+        // ship's age). The window is short enough to follow real clock drift.
+        self.sync_samples[self.sync_next] = Some((rtt, offset));
+        self.sync_next = (self.sync_next + 1) % SYNC_SAMPLES;
+        if let Some((_, best)) = self.sync_samples.iter().flatten().min_by_key(|(r, _)| *r) {
+            self.clock_offset = *best;
+        }
     }
 
     fn on_big(&mut self, slice: &[u8], last: bool) {

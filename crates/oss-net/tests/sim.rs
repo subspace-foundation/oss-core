@@ -514,3 +514,39 @@ fn garbage_never_panics() {
         }
     }
 }
+
+#[test]
+fn time_sync_holds_steady_under_jitter() {
+    // One round trip in a few is slow; the clock must not lurch with each of them,
+    // because every remote ship's age (and so where it is drawn) moves with it.
+    let net = Net {
+        loss: 0,
+        dup: 0,
+        min_delay: 40,
+        jitter: 120,
+    };
+    let mut sim = Sim::new(21, net, true);
+    sim.connect();
+    sim.run_until(20_000, |s| s.client.sync_rtt_ticks().is_some());
+    // Let a few syncs land, then watch for a minute.
+    let settle = sim.now + 30_000;
+    sim.run_until(40_000, |s| s.now >= settle);
+    let (mut lo, mut hi) = (i64::MAX, i64::MIN);
+    let end = sim.now + 60_000;
+    while sim.now < end {
+        sim.step();
+        let err = sim.client.server_ticks(sim.client_now()) as i64 - ticks(sim.now) as i64;
+        lo = lo.min(err);
+        hi = hi.max(err);
+    }
+    // Whole ticks on both clocks already give a spread of two.
+    assert!(
+        hi - lo <= 4,
+        "estimate wandered over {} ticks ({lo}..{hi})",
+        hi - lo
+    );
+    assert!(
+        lo.abs().max(hi.abs()) <= 6,
+        "estimate off by up to {lo}..{hi} ticks"
+    );
+}
