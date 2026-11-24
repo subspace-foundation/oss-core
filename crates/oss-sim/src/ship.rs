@@ -159,10 +159,12 @@ pub struct Ship {
     pub flagger: bool,
     /// Ships riding on this one as turrets (`Ship:Turret*Penalty` apply while > 0).
     pub turrets: u8,
-    /// Remote ships: a correction blended in over the next `lerp_ticks` ticks (added to
-    /// the position each tick) instead of jumping to the reported position.
-    pub lerp: Vel,
-    pub lerp_ticks: u32,
+    /// Remote ships: how far the drawing is from the ship's true position (which is
+    /// `pos`, always). A correction moves `pos` at once, so collisions and shots use
+    /// the truth immediately; only the picture eases over, shrinking this offset each
+    /// tick. See [`Ship::drawn`].
+    pub draw_offset: Pos,
+    pub prev_draw_offset: Pos,
     /// Afterburners were burning energy on the last tick.
     pub afterburning: bool,
     /// -1 reverse, 0 none, 1 forward thrust on the last tick (for exhaust effects).
@@ -186,6 +188,23 @@ pub struct Ship {
 }
 
 impl Ship {
+    /// Where to draw the ship now: its position plus what is left of a correction.
+    pub fn drawn(&self) -> Pos {
+        Pos::new(
+            self.pos.x + self.draw_offset.x,
+            self.pos.y + self.draw_offset.y,
+        )
+    }
+
+    /// Where it was drawn on the previous tick (render interpolation runs from here
+    /// to [`Ship::drawn`]).
+    pub fn prev_drawn(&self) -> Pos {
+        Pos::new(
+            self.prev_pos.x + self.prev_draw_offset.x,
+            self.prev_pos.y + self.prev_draw_offset.y,
+        )
+    }
+
     /// A fresh ship with initial stats (not yet placed or prized).
     pub fn new(id: u16, kind: u8, freq: u16, s: &ShipSettings) -> Self {
         let stats = ShipStats::initial(s);
@@ -209,8 +228,8 @@ impl Ship {
             bounty: 0,
             takes_damage: true,
             remote: false,
-            lerp: Vel::default(),
-            lerp_ticks: 0,
+            draw_offset: Pos::default(),
+            prev_draw_offset: Pos::default(),
             flagger: false,
             turrets: 0,
             afterburning: false,

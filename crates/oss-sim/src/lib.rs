@@ -26,7 +26,7 @@ pub use fixed::{POS_SCALE, Pos, TICKS_PER_SECOND, VEL_SCALE, Vec2, Vel, VieRng};
 pub use loadout::{Loadout, PrizeEffect};
 pub use map::{MAP_TILES, MapObject, TileMap, is_animated_object, is_solid_id, object_size, tile};
 pub use prize::{Green, Prize, generate_prize};
-pub use remote::{RemoteState, RemoteWeapon, RemoteWeaponKind};
+pub use remote::{RemoteCorrection, RemoteState, RemoteWeapon, RemoteWeaponKind};
 pub use settings::{
     ArenaSettings, FlaggerSettings, PRIZE_COUNT, STOCK_SHIP, ShipSettings, SoccerSettings,
 };

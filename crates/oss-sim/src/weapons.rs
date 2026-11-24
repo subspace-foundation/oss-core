@@ -609,7 +609,12 @@ impl World {
     }
 
     pub(crate) fn step_projectiles(&mut self, events: &mut Vec<Event>) {
-        let mut i = 0;
+        self.step_projectiles_from(0, events);
+    }
+
+    /// Steps the projectiles from index `start` on (and any shrapnel they release).
+    pub(crate) fn step_projectiles_from(&mut self, start: usize, events: &mut Vec<Event>) {
+        let mut i = start;
         while i < self.projectiles.len() {
             match self.step_projectile(i) {
                 Outcome::Continue => i += 1,

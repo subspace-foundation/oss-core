@@ -601,6 +601,9 @@ impl World {
         }
 
         // --- Wormhole gravity ----------------------------------------------------------
+        // A remote ship's speed is whatever its owner reported (upgrades, afterburner,
+        // flags): remember it so the top-speed clamp below can leave it alone.
+        let reported_speed = ship.vel.length();
         let mut gravity_speed = 0;
         if s.gravity != 0 {
             let p = ship.pos.pixels();
@@ -653,7 +656,16 @@ impl World {
         if active(tick, ship.repelled_end_tick) {
             speed = speed.max(self.settings.repel_speed);
         }
-        clamp_speed(&mut ship.vel, speed as i64 * VEL_SCALE as i64);
+        if ship.remote {
+            // No local thrust drives it; only gravity can speed it up, and then no
+            // further than the owner's client would let it go.
+            if gravity_speed > 0 {
+                let cap = reported_speed.max(gravity_speed as i64 * VEL_SCALE as i64);
+                clamp_speed(&mut ship.vel, cap);
+            }
+        } else {
+            clamp_speed(&mut ship.vel, speed as i64 * VEL_SCALE as i64);
+        }
 
         // --- Energy: afterburner, recharge, then toggle upkeep ------------------------
         if afterburning {
@@ -708,11 +720,12 @@ impl World {
         let radius = s.radius_pixels();
         let bx = move_axis(&terrain, ship, radius, 0, bounce);
         let by = move_axis(&terrain, ship, radius, 1, bounce);
-        if ship.lerp_ticks > 0 {
-            ship.lerp_ticks -= 1;
-            if bx || by {
-                ship.lerp_ticks = 0;
-            }
+        if ship.remote {
+            ship.prev_draw_offset = ship.draw_offset;
+            ship.draw_offset = Pos::new(
+                ease_offset(ship.draw_offset.x),
+                ease_offset(ship.draw_offset.y),
+            );
         }
         if bx || by {
             events.push(Event::WallBounce {
@@ -782,6 +795,18 @@ impl World {
     }
 }
 
+/// One tick of easing a remote ship's drawing onto its true position: what is left
+/// shrinks by 28% a tick (half gone in about 20 ms, 95% in 90 ms), and under half a
+/// pixel it is gone.
+pub(crate) fn ease_offset(o: i64) -> i64 {
+    let next = o * 18 / 25;
+    if next.abs() < crate::fixed::POS_SCALE / 2 {
+        0
+    } else {
+        next
+    }
+}
+
 fn clamp_speed(vel: &mut Vel, max: i64) {
     let len = vel.length();
     if len > max && len > 0 {
@@ -800,12 +825,7 @@ pub(crate) fn move_axis(
     bounce: i64,
 ) -> bool {
     let v = if axis == 0 { ship.vel.x } else { ship.vel.y };
-    let lerp = match (ship.lerp_ticks, axis) {
-        (0, _) => 0,
-        (_, 0) => ship.lerp.x,
-        _ => ship.lerp.y,
-    };
-    let d = v as i64 + lerp as i64;
+    let d = v as i64;
     if d == 0 {
         return false;
     }

@@ -777,27 +777,31 @@ fn report(x: i32, y: i32, x_speed: i32) -> RemoteState {
 }
 
 #[test]
-fn remote_ship_glides_to_small_corrections_and_jumps_big_ones() {
+fn remote_ship_is_true_at_once_and_only_its_picture_eases() {
     let mut w = open_world();
     let i = w.add_remote_ship(7, 0, 1);
     w.set_remote_state(i, &report(8000, 8000, 0), 0);
     assert_eq!(w.ships[i].pos.pixels().x, 8000);
-    // 20 px off: no jump, but there after 200 ms.
-    w.set_remote_state(i, &report(8020, 8000, 0), 0);
-    assert_eq!(w.ships[i].pos.pixels().x, 8000);
-    hold(ShipInput::default(), 10, &mut w);
-    let x = w.ships[i].pos.pixels().x;
-    assert!((8008..=8012).contains(&x), "{x}");
-    hold(ShipInput::default(), 15, &mut w);
+    // 20 px off: the ship is there at once; the picture starts where it was...
+    let c = w.set_remote_state(i, &report(8020, 8000, 0), 0).unwrap();
     assert_eq!(w.ships[i].pos.pixels().x, 8020);
+    assert_eq!(w.ships[i].drawn().pixels().x, 8000);
+    assert!((c.shown_px - 20.0).abs() < 0.01 && !c.snapped, "{c:?}");
+    // ...is within 4 px after 50 ms, and on it after 120 ms.
+    hold(ShipInput::default(), 5, &mut w);
+    let x = w.ships[i].drawn().pixels().x;
+    assert!((8016..=8020).contains(&x), "{x}");
+    hold(ShipInput::default(), 7, &mut w);
+    assert_eq!(w.ships[i].drawn(), w.ships[i].pos);
     // 100 px off: jump.
-    w.set_remote_state(i, &report(8120, 8000, 0), 0);
-    assert_eq!(w.ships[i].pos.pixels().x, 8120);
+    let c = w.set_remote_state(i, &report(8120, 8000, 0), 0).unwrap();
+    assert!(c.snapped);
+    assert_eq!(w.ships[i].drawn().pixels().x, 8120);
     // Warping (flash) always jumps.
     let mut warped = report(8130, 8000, 0);
     warped.toggles = toggle::FLASH;
     w.set_remote_state(i, &warped, 0);
-    assert_eq!(w.ships[i].pos.pixels().x, 8130);
+    assert_eq!(w.ships[i].drawn().pixels().x, 8130);
 }
 
 #[test]
@@ -1082,4 +1086,16 @@ fn prize_share_limit_shares_with_teammates_under_the_limit() {
     // Neither is a prize the taker picked up for themselves.
     w.share_prize(7, 0, Prize::Repel as i32, &mut ev);
     assert_eq!(w.ships[0].items.repels, 1);
+}
+
+#[test]
+fn remote_ship_keeps_its_reported_speed_above_base() {
+    // Speed upgrades and afterburners put a ship past its base top speed; the local
+    // copy must coast at what was reported, not fall back to the base and rubber-band.
+    let mut w = open_world();
+    let i = w.add_remote_ship(7, 0, 1);
+    let fast = w.ships[i].stats.speed as i32 * 2;
+    w.set_remote_state(i, &report(8000, 8000, fast), 0);
+    hold(ShipInput::default(), 10, &mut w);
+    assert_eq!(w.ships[i].vel.to_wire().x, fast);
 }
