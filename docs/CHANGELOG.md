@@ -4,6 +4,50 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-bot-sdk (a bot now negotiates its encryption as the client does)
+
+**Behaviour change.** `Encryption::default()`, and so `BotConfig::new`, is now `Encryption::Automatic`. It was the SubSpace cipher by name (`Encryption::named("vie")`). A bot now negotiates exactly as the graphical client does: it tries every mechanism that may be tried automatically, strongest first, and steps down when a server does not answer. The order is read from the registry by strength, never written out: with the built-in mechanisms it is OpenSecurity, then Subspace, and a mechanism registered between them in strength is tried between them.
+
+- **What a bot sends first changes.** It used to open with a SubSpace connection request. It now opens with an OpenSecurity hello, every 250 ms, and against a server without OpenSecurity it asks its driver for a fresh endpoint after 1000 ms and continues with Subspace. `run` handles the fresh endpoint itself. A bot driving its own socket should honour `Session::take_fresh_endpoint()`, which the automatic order already needed.
+- **The step-down time is unchanged at 1000 ms.**
+- **A server key on record now takes effect with the default.** With `Automatic`, `BotConfig::pinned` limits the bot to that key's mechanism, and it never steps down from it. Under the old default, VIE by name, the key was not used. **Naming a mechanism still wins over a key on record**: `named("vie")` with an OpenSec key on record connects with VIE.
+- **To keep the old behaviour, ask for it:** `.encryption(Encryption::named("vie"))`.
+- `tests/mechanisms.rs` now pins the new default. It checks what the bot sends against a silent server, and that a mid-ranked mechanism lands between OpenSecurity and Subspace in its order.
+
+### oss-bot-sdk (the bot's encryption comes from the mechanism registry)
+
+**Breaking.** `Encryption` was a closed list of three cases, so a bot could only ever use the mechanisms this crate named. It now says only which mechanism to use, and the mechanisms themselves are a `MechanismRegistry` in the bot's configuration. A mechanism from elsewhere, including one supplied by a private module, is added with one line, `config.mechanisms.register(mechanism)?`, and needs nothing else to be tried automatically or asked for by name. **What goes on the wire, the default and the step-down time were unchanged by this entry**; `tests/mechanisms.rs` pinned each against what the library sent before the change. **The default has since changed to `Automatic`: see the entry above.**
+
+- **`Encryption`** is now `Named(String)` (one mechanism, by the name a person would type; short names in any case, `name@domain` exactly) or `Automatic` (every automatic mechanism, strongest first, stepping down after 1000 ms of silence). New helper `Encryption::named`. (This entry kept the default at `Encryption::named("vie")`; the entry above makes it `Automatic`.)
+- **New `BotConfig::mechanisms`**: the registry, `MechanismRegistry::builtin()` unless changed.
+- **New `BotConfig::pinned` field and builder**: a server key on record and the mechanism that recorded it. With `Automatic` that mechanism is the only one tried; with `Named` it is used only by the mechanism named. **It does not choose the mechanism**: a key with `named("vie")` is not used.
+- **`Session::new` returns `Result<Session, MechanismError>`**: it refuses a name the registry does not hold, a key recorded by a mechanism it does not hold, and an automatic order with nothing in it. **`run`** returns that as an `io::ErrorKind::InvalidInput` error before sending anything.
+- **New `Session::automatic_progress()`**: under `Automatic`, which mechanism is being tried and which one won.
+- **Re-exported** from `oss_net`: `Mechanism`, `MechanismId`, `MechanismRegistry`, `MechanismError`, `LadderProgress`.
+
+| Before | Now |
+|---|---|
+| `Encryption::Vie` (the old default) | `Encryption::named("vie")`. **No longer the default**: `Encryption::default()` is now `Encryption::Automatic` |
+| `Encryption::OpenSec { pinned: None }` | `Encryption::named("opensec")` |
+| `Encryption::OpenSec { pinned: Some(key) }` | `Encryption::Automatic` or `Encryption::named("opensec")`, with `.pinned(MechanismId::new("opensec")?, key)` |
+| `Encryption::OpenSecOrVie` | `Encryption::Automatic` |
+| `Session::new(config, now)` | `Session::new(config, now)?` |
+
+### oss-net (security mechanisms: one description each, and one list read by everything)
+
+**Not breaking: everything here is new, and nothing that existed changes.** The three traits, `Fallback`, `Server::add_acceptor`, `CipherKind` and what goes on the wire are untouched. New module `oss_net::mechanism`, re-exported at the crate root. `docs/protocol/encryption.md` has a new section, "Mechanisms", with the rules.
+
+Until now a program's list of mechanisms, its preferred order and the words it accepted were each written out by hand wherever they were needed. Adding a mechanism meant editing all of them. Now each mechanism is described once and the rest is read from that description.
+
+- **`Mechanism`**: one mechanism, described once: an identifier, a display name, a strength, whether it may be tried automatically (`Selection`), an `Era`, and a constructor for each half (`client`, building a `Handshake` per connection from a `ClientContext`; `server`, building an `Acceptor`). `Mechanism::none()`, `vie()`, `vie_with(acceptor)` and `opensec(OpenSecSetup)` describe the built-ins.
+- **`MechanismId`**: an identifier, checked when made. This project's short names (`none`, `vie`, `continuum`, `opensec`) match without regard to case; anyone else's are `name@their-domain` and match exactly. Any other short name is refused.
+- **`Era`**: `SubSpace`, `Continuum` or `Modern`, declared by the mechanism: what the zone should treat the connection as.
+- **`MechanismRegistry`**: what a program can speak, kept by strength whatever order it was registered in. `register` refuses a duplicate identifier or display name, and refuses `none`, or anything weaker than VIE, declared automatic. `builtin()` holds `none`, `vie` and (with the default features) `opensec`; `builtin_with_opensec(setup)` takes a server key. `supported_line()` gives `Mechanisms supported: None, Subspace, OpenSecurity`; `find` matches a typed name; `client_handshake` builds the handshake for a mechanism chosen by name.
+- **`MechanismPolicy`**: what a program prefers. `automatic(&registry)` is the automatic mechanisms, strongest first; `from_names` takes an order a person wrote and refuses unknown, repeated or by-name-only names; `allow_deliberately` adds a by-name-only mechanism a server operator switched on, asked after the rest and never tried by a client on its own. `client_handshake` builds a `Ladder` (one rung only when a key is on record); `acceptors` builds the server's acceptors in order; `automatic_line()` and `enabled_line()` give the other two start-up lines.
+- **`Ladder`**: `Fallback` for any number of rungs, with the same rules (down on silence or on `Step::StepDown`, never on a failure, never from a rung that has answered; abandon the rung left, ask for a fresh endpoint). `Ladder::progress()` returns a `LadderProgress` that reports the rung in use and, once established, the mechanism that won and its era.
+
+`tests/mechanisms.rs` adds a fourth mechanism to a client and a server with one registration line each, and shows that the one line puts it in the automatic order, makes it selectable by name, adds it to the start-up line and connects. It also pins where mechanisms of other strengths land, the floor, the refused names, the name matching, and that a two-rung `Ladder` behaves exactly as `Fallback`.
+
 ### oss-proto, oss-bot-sdk (three corrections)
 
 - **`s2c::Redirect::ip`'s doc** now says the octets go out reversed (`d c b a` for a.b.c.d), as Subspace Server .NET and live zones send them; ASSS 1.4.4 sends network order. The codec is unchanged and keeps the bytes raw. The redirect packet page explains both.
