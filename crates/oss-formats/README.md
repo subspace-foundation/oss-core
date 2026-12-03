@@ -1,6 +1,6 @@
 # oss-formats
 
-SubSpace content formats, part of [Open SubSpace](https://github.com/DangerMouseUK/oss-core):
+SubSpace content formats, part of [Open SubSpace](https://github.com/osubspace/oss-core):
 
 - `.lvl` maps, with the tileset bitmap and eLVL metadata (attributes, regions);
 - `.lvz` archives, with object definitions;
@@ -17,6 +17,6 @@ assert_eq!(grid.get(512, 512), 0);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Format notes (CC BY 4.0) are in [`docs/formats`](https://github.com/DangerMouseUK/oss-core/tree/main/docs/formats).
+Format notes (CC BY 4.0) are in [`docs/formats`](https://github.com/osubspace/oss-core/tree/main/docs/formats).
 
 Licence: MIT.

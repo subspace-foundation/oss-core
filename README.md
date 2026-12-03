@@ -17,8 +17,8 @@ wrote.
 | Repository | What it is | Licence |
 |---|---|---|
 | **oss-core** — you are here | The shared half: packets, transport, map and settings formats, the physics simulation, and a conformance suite anyone can run | MIT |
-| [oss-server](https://github.com/DangerMouseUK/oss-server) | The zone server. Runs an existing ASSS zone directory unchanged, and serves VIE and OpenSec clients on one port | GPL-2.0-or-later |
-| [oss-client](https://github.com/DangerMouseUK/oss-client) | The game client, plus a headless bot on the same session code | GPL-2.0-or-later |
+| [oss-server](https://github.com/osubspace/oss-server) | The zone server. Runs an existing ASSS zone directory unchanged, and serves VIE and OpenSec clients on one port | GPL-2.0-or-later |
+| [oss-client](https://github.com/osubspace/oss-client) | The game client, plus a headless bot on the same session code | GPL-2.0-or-later |
 
 `oss-core` has no game loop and no window. It is what you reach for when you are writing a
 bot, a tool, a zone server or another client — in Rust directly, or in any language through
@@ -87,8 +87,8 @@ OpenSec vectors agree with the spec: 20 records, 5 handshakes, 7 rejected client
 ```
 
 **The client's prediction and the server's anti-cheat are the same code.** `oss-sim` is a
-fixed-step integer simulation with no floating point, used by [oss-client](https://github.com/DangerMouseUK/oss-client)
-to predict and by [oss-server](https://github.com/DangerMouseUK/oss-server) to validate, so
+fixed-step integer simulation with no floating point, used by [oss-client](https://github.com/osubspace/oss-client)
+to predict and by [oss-server](https://github.com/osubspace/oss-server) to validate, so
 the two cannot drift into false positives.
 
 **Performance is measured, not asserted.** The transport's share of a 500-player arena is
@@ -124,7 +124,7 @@ challenge; your code sees events (`PlayerEntered`, `Chat`, `Kill`, …) and call
 
 ```toml
 [dependencies]
-oss-bot-sdk = { git = "https://github.com/DangerMouseUK/oss-core" }
+oss-bot-sdk = { git = "https://github.com/osubspace/oss-core" }
 ```
 
 ## Checking another implementation
@@ -177,8 +177,8 @@ cargo test --workspace
 The minimum supported Rust version is 1.88, checked by CI. `fuzz/` is excluded from the
 workspace and built separately (see `fuzz/README.md`).
 
-[oss-server](https://github.com/DangerMouseUK/oss-server) and
-[oss-client](https://github.com/DangerMouseUK/oss-client) expect this repository as a
+[oss-server](https://github.com/osubspace/oss-server) and
+[oss-client](https://github.com/osubspace/oss-client) expect this repository as a
 **sibling checkout** and reach it by relative path. Note that `cargo fmt --all` *in one of
 those repositories* reaches back into this one and rewrites it, because `cargo metadata`
 lists path dependencies outside the workspace; plain `cargo fmt` there does not. Inside

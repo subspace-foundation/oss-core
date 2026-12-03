@@ -1,6 +1,6 @@
 # oss-conformance
 
-A conformance suite for SubSpace/Continuum protocol implementations, part of [Open SubSpace](https://github.com/DangerMouseUK/oss-core). Use it to check a client, bot, server or library in any language.
+A conformance suite for SubSpace/Continuum protocol implementations, part of [Open SubSpace](https://github.com/osubspace/oss-core). Use it to check a client, bot, server or library in any language.
 
 ```sh
 oss-conformance vectors -- python3 my_adapter.py   # 3,761 offline checks via a stdin/stdout adapter
@@ -12,7 +12,7 @@ oss-conformance client --bind 0.0.0.0:5000          # the suite acts as a zone
 - **Live server checks:** the transport (handshake, time sync, reliable delivery, duplicates, clusters, disconnect), login, arena entry, map download and the security exchange.
 - **Live client checks:** the connection request, login, acknowledgements, arena entry, map download, position checksums, time sync and the security checksums.
 
-The adapter protocol and every check are described in [`docs/conformance.md`](https://github.com/DangerMouseUK/oss-core/blob/main/docs/conformance.md). The library API (`adapter`, `live`, `vectors`) lets you run the same checks from Rust tests:
+The adapter protocol and every check are described in [`docs/conformance.md`](https://github.com/osubspace/oss-core/blob/main/docs/conformance.md). The library API (`adapter`, `live`, `vectors`) lets you run the same checks from Rust tests:
 
 ```rust
 use oss_conformance::{adapter, vectors};

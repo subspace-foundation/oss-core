@@ -1,6 +1,6 @@
 # oss-net
 
-A sans-IO transport for the SubSpace/Continuum protocol, part of [Open SubSpace](https://github.com/DangerMouseUK/oss-core). The same state machine serves clients, servers and bots, native and wasm. You feed it datagrams and a clock, and drain the datagrams it wants to send.
+A sans-IO transport for the SubSpace/Continuum protocol, part of [Open SubSpace](https://github.com/osubspace/oss-core). The same state machine serves clients, servers and bots, native and wasm. You feed it datagrams and a clock, and drain the datagrams it wants to send.
 
 - Connection setup, reliable in-order delivery, clustering, and big and sized transfers with cancel.
 - Time sync, disconnects and timeouts.
@@ -27,6 +27,6 @@ Features:
 
 For `wasm32-unknown-unknown`, either disable `os-entropy` and pass your own entropy source, or configure getrandom's wasm backend.
 
-The transport and OpenSec specifications (CC BY 4.0) are in [`docs/protocol`](https://github.com/DangerMouseUK/oss-core/tree/main/docs/protocol).
+The transport and OpenSec specifications (CC BY 4.0) are in [`docs/protocol`](https://github.com/osubspace/oss-core/tree/main/docs/protocol).
 
 Licence: MIT.

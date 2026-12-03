@@ -1,6 +1,6 @@
 # oss-bot-sdk
 
-Write SubSpace/Continuum zone bots in a few lines. Part of [Open SubSpace](https://github.com/DangerMouseUK/oss-core).
+Write SubSpace/Continuum zone bots in a few lines. Part of [Open SubSpace](https://github.com/osubspace/oss-core).
 
 A bot is a handler that reacts to events: players entering and leaving, chat, kills, ship and team changes, and positions. It acts through the session: chat, changing ship or team, moving. The SDK takes care of the transport, the login, entering the arena, the player list, position updates and the server's security checks.
 

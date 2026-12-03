@@ -276,9 +276,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures",
@@ -518,7 +518,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "oss-bot-sdk"
-version = "0.1.0-dev9"
+version = "0.1.0-dev11"
 dependencies = [
  "miniz_oxide",
  "oss-formats",
@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "oss-conformance"
-version = "0.1.0-dev9"
+version = "0.1.0-dev11"
 dependencies = [
  "miniz_oxide",
  "oss-bot-sdk",
@@ -539,7 +539,7 @@ dependencies = [
 
 [[package]]
 name = "oss-formats"
-version = "0.1.0-dev9"
+version = "0.1.0-dev11"
 dependencies = [
  "miniz_oxide",
  "oss-proto",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "oss-net"
-version = "0.1.0-dev9"
+version = "0.1.0-dev11"
 dependencies = [
  "chacha20poly1305",
  "criterion",
@@ -564,14 +564,14 @@ dependencies = [
 
 [[package]]
 name = "oss-proto"
-version = "0.1.0-dev9"
+version = "0.1.0-dev11"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "oss-sim"
-version = "0.1.0-dev9"
+version = "0.1.0-dev11"
 dependencies = [
  "oss-proto",
 ]
@@ -588,9 +588,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "poly1305"

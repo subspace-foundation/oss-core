@@ -11,7 +11,7 @@ one most worth looking at.
 **Use GitHub's private reporting, not a public issue.**
 
 > **Security → Report a vulnerability**, or go straight to
-> <https://github.com/DangerMouseUK/oss-core/security/advisories/new>
+> <https://github.com/osubspace/oss-core/security/advisories/new>
 
 That opens a private thread with the maintainer. Nothing in it is visible to
 anyone else unless and until an advisory is published.
