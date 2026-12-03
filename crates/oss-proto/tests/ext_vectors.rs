@@ -492,29 +492,17 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
 /// Vector cases that are wrong in the vendored spec commit, by
 /// `<spec>/<case id>`, with the result this codec gives instead. Each one must
 /// still be present and still disagree, so the entry goes when a fixed copy is
-/// vendored.
-///
-/// `encode-reset-trailing-ignored` expects `RESET` to encode to `03ffff`: the
-/// trailing bytes are ones a decoder ignores, which no encoder can produce.
-/// `encode-fill-whole-map` expects 11 bytes for a 10-byte `FILL` body: one
-/// stray `00` after `tile` (its decode twin passes, the byte being ignored).
-/// Reported in subspace-foundation/subspace-extensions#18.
-const KNOWN_BAD: &[(&str, &str)] = &[
-    (
-        "tile-layer/encode-reset-trailing-ignored",
-        r#"{"body_hex":"03"}"#,
-    ),
-    (
-        "tile-layer/encode-fill-whole-map",
-        r#"{"body_hex":"02000000000004000400"}"#,
-    ),
-];
+/// vendored. Empty since `tile-layer` 0.1.1 fixed the two cases reported in
+/// subspace-foundation/subspace-extensions#18.
+const KNOWN_BAD: &[(&str, &str)] = &[];
 
 /// Runs every case in a vector file; returns the number of cases.
 fn run_file(text: &str, spec: &str) -> usize {
     let file: Value = serde_json::from_str(text).unwrap();
     assert_eq!(file["spec"], spec);
-    assert_eq!(file["spec_version"], "0.1.0");
+    // Any 0.1.x page: a patch release fixes cases without changing the format.
+    let version = file["spec_version"].as_str().unwrap();
+    assert!(version.starts_with("0.1."), "{spec} spec_version {version}");
     let cases = file["cases"].as_array().unwrap();
     let mut failures = Vec::new();
     for case in cases {
@@ -621,7 +609,7 @@ fn tile_layer_messages() {
         include_str!("vectors/extensions/tile-layer/messages.json"),
         "tile-layer",
     );
-    assert_eq!(n, 39);
+    assert_eq!(n, 38);
 }
 
 #[test]
