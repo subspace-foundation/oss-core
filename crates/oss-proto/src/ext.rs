@@ -504,6 +504,10 @@ impl Grant {
 /// `CAPS_ACK` and stays classic.
 pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
     let (o, g) = (&caps.caps, &ack.caps);
+    // Decoded values are always in range; hand-built ones may not be.
+    if g.max_datagram.is_some_and(|n| !MAX_DATAGRAM_RANGE.contains(&n)) {
+        return Err(ExtError::Malformed("max_datagram"));
+    }
     let subset = |granted: &[u8], offered: &[u8]| granted.iter().all(|id| offered.contains(id));
     let ok = ack.ext_protocol <= caps.ext_protocol
         && (!g.positions_ext || o.positions_ext)
@@ -1047,6 +1051,17 @@ mod tests {
         ] {
             assert_eq!(granted(bad), Err(ExtError::NotOffered));
         }
+        // A hand-built grant outside the allowed range is refused, not a panic.
+        let mut tiny = offer();
+        tiny.caps.max_datagram = Some(16);
+        let grant = ack(Capabilities {
+            max_datagram: Some(8),
+            ..Capabilities::default()
+        });
+        assert_eq!(
+            check_ack(&tiny, &grant),
+            Err(ExtError::Malformed("max_datagram"))
+        );
         let mut higher = ack(Capabilities::default());
         higher.ext_protocol = 2;
         assert_eq!(check_ack(&offer(), &higher), Err(ExtError::NotOffered));
