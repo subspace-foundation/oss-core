@@ -32,6 +32,7 @@ Always build with `--release`.
 | `--churn-ms` | 1000 | every interval one player leaves and a new one joins. Half leave with `00 07`; half vanish and must time out |
 | `--cipher` | `vie` | `none`, `vie` or `opensec` |
 | `--seed` | 1 | random seed |
+| `--batch` / `--batch-full` | off / 0 | relay positions batched per tick instead of one `0x28` each; see [Extended positions](#extended-positions-pos_ext) |
 
 **What the fan-out means.** SubSpace servers don't send every player's position to everyone: far-away players are updated rarely or not at all. A real server's arena logic, such as radar range and weapon relay, is not simulated here; only the transport cost of the resulting traffic is measured.
 
@@ -142,6 +143,43 @@ cargo run --release -p oss-net --example soak -- --peers 1000 --loss 10 --jitter
 ```
 
 `Connection::queued_reliable()` exposes the backlog, so servers can apply back-pressure before a link reaches that limit.
+
+## Extended positions (`POS_EXT`)
+
+Measured 2026-12-03 for the [`POS_EXT` design](protocol/positions-ext.md): Apple M5 Max, macOS, Rust 1.100.0, release build. This is a much faster machine than the one the tables above were taken on, so compare rows with each other, not with those tables. 500 players, a quarter of the map (`--fanout 350`, about the 350 recipients per position that oss-server's zone harness produces at `--spread 4096 --max-playing 500`), 60 s. Each figure is the median of three runs. The traffic counts are deterministic.
+
+**How the encodings are modelled.** `--batch ENTRY:HEADER:MAX` queues each recipient's relayed positions during a tick and sends them at the end of it, as packets of a `HEADER`-byte header and `ENTRY`-byte entries of at most `MAX` bytes. `--batch-full PCT` sends that share of positions at once as a 16-byte `0x28`, as a batching zone does for weapons, teammates' energy and bounty refreshes. The share is measured, not guessed. oss-server's zone harness, `--spread 4096 --max-playing 500 --compare`, sent 976,440–977,284 of 1,746,060–1,748,247 positions per second in full: **56%**.
+
+| Encoding | `--batch` | Position packets out per s | Datagrams out per s | Out (Mbit/s, VIE) | VIE | OpenSec |
+|---|---|---|---|---|---|---|
+| original `0x28` | off | 1,719,773 | 87,825 | 235.8 | 4.45% | 10.72% |
+| batched `0x39`, 56% full | `10:1:480 --batch-full 56` | 1,016,128 | 67,707 | 193.7 | 4.19% | 9.27% |
+| `POS_EXT`, 23-byte record (+1 tail) | `24:8:480` | 116,127 | 114,377 | 337.7 | 3.15% | 11.80% |
+| `POS_EXT`, 19-byte record (+1 tail) | `20:13:480` | 104,751 | 102,261 | 286.2 | **2.72%** | **10.26%** |
+
+Every run delivered every reliable packet.
+
+**Packet count is not what the transport pays for.** `POS_EXT` sends 94% fewer packets than the original encoding, but its records are larger. It fills each frame alone, so it sends more datagrams and more bytes. With VIE, which costs little per byte, the transport still gets 29–39% cheaper. With OpenSec, where every byte is authenticated and encrypted, the 23-byte record costs 10% *more* than the original packets. That is why the design uses the 19-byte record, a `u32` base time per frame and 24-bit coordinates: it is 4% cheaper under OpenSec and 39% under VIE. Batching with `0x39` is 6% cheaper under VIE and 14% under OpenSec, because its entries are the smallest. It is held back by the 56% that must still go out in full.
+
+**The zone's half**, from oss-server's harness on the same machine with the same scenario (`--compare`, three runs each): 2.8% with the original packets (2.77–2.84) and 6.1% batched (6.06–6.21). Batching makes the zone, not the transport, the dearer half: it keeps a queue per recipient and remembers which bounty each recipient was last sent. `POS_EXT` needs the queue but not the bounty memory. Its zone share is estimated at 2.8–6.1% until the codec exists ([oss-core#10](https://github.com/subspace-foundation/oss-core/issues/10)).
+
+**Against the budget**, whole server on this machine, VIE:
+
+| Encoding | Zone | Transport | Whole server |
+|---|---|---|---|
+| original | 2.8% | 4.45% | about 7.3% |
+| batched | 6.1% | 4.19% | about 10.3% |
+| `POS_EXT`, 19-byte | 2.8–6.1% (est.) | 2.72% | about 5.5–8.8% |
+
+With OpenSec the totals are about 13.5%, 15.4% and 13.1–16.4%. Everything fits 20% here, but only because the machine is fast. On the machine the budget was measured against, the original encoding needs about 27% (VIE) for this scenario, as described in [Fan-out](#fan-out-what-asss-relay-rules-cost). Only the ratios carry over: `POS_EXT` takes about 39% off the transport with VIE and 4% with OpenSec. It does not close the budget for a quarter-map arena on that machine by itself.
+
+For context, the whole map (`--fanout 82`, one run) gives the same picture:
+
+| Encoding | Packets out per s | VIE | OpenSec |
+|---|---|---|---|
+| original | 406,135 | 1.26% | 3.50% |
+| batched, 56% full | 278,863 | 1.36% | 3.45% |
+| `POS_EXT`, 23-byte | 55,338 | 1.12% | 3.78% |
 
 ## Change found by the harness
 
