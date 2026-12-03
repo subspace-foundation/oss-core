@@ -116,6 +116,20 @@ struct Opts {
     seed: u64,
     json: bool,
     max_cpu: Option<f64>,
+    batch: Option<Batch>,
+}
+
+/// `--batch`: relayed positions are queued per recipient during a tick and
+/// sent at the end of it, packed into packets of `header + k * entry` bytes of
+/// at most `max`, the way batched positions (`0x39`/`0x3A`) or a `POS_EXT`
+/// frame would carry them. `full_pct` of relayed positions still go out at
+/// once as a 16-byte `0x28`, as a zone sends weapons and bounty refreshes.
+#[derive(Debug, Clone, Copy)]
+struct Batch {
+    entry: usize,
+    header: usize,
+    max: usize,
+    full_pct: f64,
 }
 
 impl Default for Opts {
@@ -135,6 +149,7 @@ impl Default for Opts {
             seed: 1,
             json: false,
             max_cpu: None,
+            batch: None,
         }
     }
 }
@@ -157,6 +172,11 @@ options (defaults in brackets):
   --seed N             random seed [1]
   --json               print one JSON line instead of the table
   --max-cpu PCT        exit 1 if server CPU exceeds PCT of a core (for CI)
+  --batch E:H:M        relay positions batched once per tick: packets of an
+                       H-byte header and E-byte entries, at most M bytes
+                       (10:1:480 is 0x39; 20:13:480 a POS_EXT frame) [off]
+  --batch-full PCT     with --batch, PCT of relayed positions still go out at
+                       once as a full 16-byte 0x28 [0]
 ";
 
 fn parse() -> Result<Opts, String> {
@@ -181,6 +201,36 @@ fn parse() -> Result<Opts, String> {
             "--seed" => o.seed = num(val()?)?,
             "--json" => o.json = true,
             "--max-cpu" => o.max_cpu = Some(flt(val()?)?),
+            "--batch" => {
+                let v = val()?;
+                let f: Vec<usize> = v
+                    .split(':')
+                    .map(|n| n.parse::<usize>())
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| format!("--batch {v}: {e}"))?;
+                let [entry, header, max] = f[..] else {
+                    return Err(format!("--batch wants ENTRY:HEADER:MAX, got {v}"));
+                };
+                if entry == 0 || header == 0 || header + entry > max || max > 512 {
+                    return Err(format!(
+                        "--batch {v}: need 0 < entry, 0 < header, header + entry <= max <= 512"
+                    ));
+                }
+                let full_pct = o.batch.map_or(0.0, |b| b.full_pct);
+                o.batch = Some(Batch {
+                    entry,
+                    header,
+                    max,
+                    full_pct,
+                });
+            }
+            "--batch-full" => {
+                let pct = flt(val()?)?;
+                match o.batch.as_mut() {
+                    Some(b) => b.full_pct = pct,
+                    None => return Err("--batch-full needs --batch first".into()),
+                }
+            }
             "-h" | "--help" => return Err(HELP.into()),
             other => return Err(format!("unknown option {other}\n\n{HELP}")),
         }
@@ -248,6 +298,10 @@ struct Peer {
 
 const POSITION: u8 = 0x03;
 const S2C_POSITION: u8 = 0x28;
+/// First byte of a `--batch` packet: `0x39` for a one-byte header, else the
+/// extension frame's `0x40`.
+const BATCH_39: u8 = 0x39;
+const EXT_40: u8 = 0x40;
 const CHAT: u8 = 0x06;
 
 #[derive(Default)]
@@ -348,6 +402,12 @@ fn main() -> ExitCode {
     let mut outbox: Vec<(u32, Vec<u8>)> = Vec::with_capacity(4096);
     let mut reasons: BTreeMap<String, u64> = BTreeMap::new();
     s2c_pos[0] = S2C_POSITION;
+    // `--batch`: each recipient's packet being filled this tick, indexed by
+    // address (addresses are handed out from 1 upward), as a zone would index
+    // it by player id.
+    let mut pending: Vec<Vec<u8>> = Vec::new();
+    let mut full_rng = Rng(o.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut entry_buf = [0u8; 512];
 
     // Stagger joins over the first two seconds.
     let join_gap = (2_000 / o.peers.max(1) as u64).max(1);
@@ -451,6 +511,11 @@ fn main() -> ExitCode {
                 if let Event::Packet(pk) = e {
                     match pk[0] {
                         S2C_POSITION => p.positions_received += 1,
+                        BATCH_39 | EXT_40 => {
+                            if let Some(b) = o.batch {
+                                p.positions_received += ((pk.len() - b.header) / b.entry) as u64;
+                            }
+                        }
                         CHAT if pk.len() >= 9 => {
                             let id = u64::from_le_bytes(pk[1..9].try_into().unwrap());
                             assert!(
@@ -486,6 +551,9 @@ fn main() -> ExitCode {
                 }
                 Event::Disconnected(reason) => {
                     connected.retain(|&a| a != from);
+                    if let Some(b) = pending.get_mut(from as usize) {
+                        *b = Vec::new();
+                    }
                     if measuring || now > end {
                         *reasons.entry(format!("{reason:?}")).or_insert(0u64) += 1;
                     }
@@ -508,13 +576,43 @@ fn main() -> ExitCode {
                                 priority: Priority::Normal,
                                 droppable: true,
                             };
+                            let mut sent = 0u64;
                             for k in 1..=n {
                                 let to = connected[(i + k) % connected.len()];
-                                srv(|| server.send_with(&to, &s2c_pos, flags));
+                                let Some(b) = o.batch else {
+                                    srv(|| server.send_with(&to, &s2c_pos, flags));
+                                    sent += 1;
+                                    continue;
+                                };
+                                if full_rng.chance(b.full_pct) {
+                                    srv(|| server.send_with(&to, &s2c_pos, flags));
+                                    sent += 1;
+                                    continue;
+                                }
+                                // Encode an entry from the position, as a zone
+                                // would; this is inside the timed step.
+                                let entry = &mut entry_buf[..b.entry];
+                                for (j, e) in entry.iter_mut().enumerate() {
+                                    *e = s2c_pos[1 + j % 15];
+                                }
+                                if pending.len() <= to as usize {
+                                    pending.resize_with(to as usize + 1, Vec::new);
+                                }
+                                let buf = &mut pending[to as usize];
+                                if buf.len() + b.entry > b.max {
+                                    srv(|| server.send_with(&to, buf, flags));
+                                    sent += 1;
+                                    buf.clear();
+                                }
+                                if buf.is_empty() {
+                                    buf.push(if b.header == 1 { BATCH_39 } else { EXT_40 });
+                                    buf.resize(b.header, 0);
+                                }
+                                buf.extend_from_slice(entry);
                             }
                             if measuring {
                                 t.positions_relayed += n as u64;
-                                t.packets_out += n as u64;
+                                t.packets_out += sent;
                             }
                         }
                         CHAT => {
@@ -537,6 +635,24 @@ fn main() -> ExitCode {
                     srv(|| server.recycle(pk));
                 }
                 _ => {}
+            }
+        }
+        // End of the tick: what each recipient's batch holds goes out now.
+        let flags = SendFlags {
+            reliable: false,
+            priority: Priority::Normal,
+            droppable: true,
+        };
+        for (to, buf) in pending
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, b)| !b.is_empty())
+        {
+            let to = to as u32;
+            srv(|| server.send_with(&to, buf, flags));
+            buf.clear();
+            if measuring {
+                t.packets_out += 1;
             }
         }
         while let Some((to, d)) = srv(|| server.poll_transmit()) {
@@ -594,7 +710,7 @@ fn main() -> ExitCode {
 
     if o.json {
         println!(
-            "{{\"peers\":{},\"seconds\":{},\"cipher\":\"{}\",\"loss\":{},\"latency_ms\":{},\"jitter_ms\":{},\"fanout\":{},\"position_ms\":{},\"chat_interval_ms\":{},\"churn_ms\":{},\"seed\":{},\
+            "{{\"peers\":{},\"seconds\":{},\"cipher\":\"{}\",\"loss\":{},\"latency_ms\":{},\"jitter_ms\":{},\"fanout\":{},\"position_ms\":{},\"chat_interval_ms\":{},\"churn_ms\":{},\"seed\":{},\"batch\":\"{}\",\
 \"server_cpu_pct\":{:.2},\"server_ns_per_packet\":{:.0},\"packets_in_per_s\":{:.0},\"packets_out_per_s\":{:.0},\"datagrams_in_per_s\":{:.0},\"datagrams_out_per_s\":{:.0},\"kbit_in\":{:.0},\"kbit_out\":{:.0},\
 \"server_heap_bytes\":{},\"heap_per_peer\":{:.0},\"server_heap_growth\":{},\"server_allocs_per_s\":{:.1},\"joins\":{},\"leaves\":{},\"timeouts\":{},\"stable_peers\":{},\"chats_missing\":{},\"chats_still_queued\":{},\"stable_dropped_by_server\":{},\"server_disconnects\":{{{}}},\"wall_s\":{:.1}}}",
             o.peers,
@@ -608,6 +724,10 @@ fn main() -> ExitCode {
             o.chat_interval_ms,
             o.churn_ms,
             o.seed,
+            o.batch.map_or("off".into(), |b| format!(
+                "{}:{}:{} full {}%",
+                b.entry, b.header, b.max, b.full_pct
+            )),
             cpu,
             per_packet_ns,
             t.packets_in as f64 / secs,
