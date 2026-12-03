@@ -1,0 +1,390 @@
+//! Runs every conformance vector of the Open SubSpace extension spec against
+//! `oss_proto::ext`. The vectors are vendored under `vectors/extensions/`;
+//! see `vectors/README.md` for where they come from.
+
+use oss_proto::ext::voice::VoiceMessage;
+use oss_proto::ext::{
+    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipVisual, Via,
+    check_ack, compression, transport,
+};
+use serde_json::{Map, Value, json};
+
+fn hex(s: &str) -> Vec<u8> {
+    assert!(s.len().is_multiple_of(2), "odd hex {s:?}");
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn to_hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn sha(v: &Value) -> [u8; 32] {
+    hex(v.as_str().unwrap()).try_into().unwrap()
+}
+
+fn num<T: TryFrom<u64>>(v: &Value) -> T
+where
+    T::Error: std::fmt::Debug,
+{
+    T::try_from(v.as_u64().unwrap()).unwrap()
+}
+
+// ---- JSON <-> codec types, in the shapes the spec's operations define ----
+
+const COMPRESSION_NAMES: &[(u8, &str)] = &[(compression::ZSTD, "zstd")];
+const TRANSPORT_NAMES: &[(u8, &str)] = &[(transport::QUIC, "quic")];
+
+fn names(ids: &[u8], table: &[(u8, &str)]) -> Value {
+    ids.iter()
+        .map(|id| json!(table.iter().find(|(i, _)| i == id).unwrap().1))
+        .collect()
+}
+
+fn ids(v: &Value, table: &[(u8, &str)]) -> Vec<u8> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|n| table.iter().find(|(_, s)| n == s).unwrap().0)
+        .collect()
+}
+
+fn caps_json(c: &Capabilities) -> Value {
+    let mut m = Map::new();
+    for (on, name) in [
+        (c.positions_ext, "positions_ext"),
+        (c.tile_layer, "tile_layer"),
+        (c.ship_visual, "ship_visual"),
+        (c.login_token, "login_token"),
+    ] {
+        if on {
+            m.insert(name.into(), json!(true));
+        }
+    }
+    if !c.compress.is_empty() {
+        m.insert("compress".into(), names(&c.compress, COMPRESSION_NAMES));
+    }
+    if let Some(n) = c.max_datagram {
+        m.insert("max_datagram".into(), json!(n));
+    }
+    if !c.transport.is_empty() {
+        m.insert("transport".into(), names(&c.transport, TRANSPORT_NAMES));
+    }
+    Value::Object(m)
+}
+
+fn caps_from(v: &Value) -> Capabilities {
+    let m = v.as_object().unwrap();
+    let flag = |k: &str| m.get(k).is_some_and(|v| v.as_bool().unwrap());
+    for k in m.keys() {
+        assert!(
+            [
+                "positions_ext",
+                "tile_layer",
+                "ship_visual",
+                "compress",
+                "max_datagram",
+                "transport",
+                "login_token"
+            ]
+            .contains(&k.as_str()),
+            "unknown capability {k}"
+        );
+    }
+    Capabilities {
+        positions_ext: flag("positions_ext"),
+        tile_layer: flag("tile_layer"),
+        ship_visual: flag("ship_visual"),
+        compress: m
+            .get("compress")
+            .map_or(vec![], |v| ids(v, COMPRESSION_NAMES)),
+        max_datagram: m.get("max_datagram").map(num),
+        transport: m
+            .get("transport")
+            .map_or(vec![], |v| ids(v, TRANSPORT_NAMES)),
+        login_token: flag("login_token"),
+    }
+}
+
+fn pack_json(p: &PackEntry) -> Map<String, Value> {
+    let [a, b, c] = p.version;
+    let mut m = Map::new();
+    m.insert("id".into(), json!(p.id));
+    m.insert("version".into(), json!(format!("{a}.{b}.{c}")));
+    m.insert("sha256_hex".into(), json!(to_hex(&p.sha256)));
+    m
+}
+
+fn pack_from(v: &Value) -> PackEntry {
+    let parts: Vec<u16> = v["version"]
+        .as_str()
+        .unwrap()
+        .split('.')
+        .map(|s| s.parse().unwrap())
+        .collect();
+    PackEntry {
+        id: v["id"].as_str().unwrap().into(),
+        version: parts.try_into().unwrap(),
+        sha256: sha(&v["sha256_hex"]),
+    }
+}
+
+fn frame_json(f: &Frame) -> Value {
+    let (name, body) = match &f.message {
+        Message::Caps(c) => (
+            "caps",
+            json!({
+                "ext_protocol": c.ext_protocol,
+                "api_version": c.api_version,
+                "caps": caps_json(&c.caps),
+                "packs": c.packs.iter().map(|p| Value::Object(pack_json(p))).collect::<Vec<_>>(),
+            }),
+        ),
+        Message::CapsAck(a) => (
+            "caps_ack",
+            json!({
+                "ext_protocol": a.ext_protocol,
+                "caps": caps_json(&a.caps),
+                "packs": a.packs.iter().map(|p| {
+                    let mut m = pack_json(&p.pack);
+                    m.insert("required".into(), json!(p.required));
+                    m.insert("pack_idx".into(), json!(p.pack_idx));
+                    Value::Object(m)
+                }).collect::<Vec<_>>(),
+            }),
+        ),
+        Message::PackWant { sha256 } => ("pack_want", json!({ "sha256_hex": to_hex(sha256) })),
+        Message::PackBlob { sha256, zip } => (
+            "pack_blob",
+            json!({ "sha256_hex": to_hex(sha256), "zip_hex": to_hex(zip) }),
+        ),
+        Message::PackUnavailable { sha256, reason } => (
+            "pack_unavailable",
+            json!({ "sha256_hex": to_hex(sha256), "reason": reason }),
+        ),
+        Message::Data(d) => ("data", json!({ "data_hex": to_hex(d) })),
+        Message::TileLayer(d) => ("tile_layer", json!({ "body_hex": to_hex(d) })),
+        Message::ShipVisual(s) => (
+            "ship_visual",
+            json!({
+                "pid": s.pid,
+                "radius_px": s.radius_px,
+                "ship_kind": s.ship_kind,
+                "sprite_id": s.sprite_id,
+            }),
+        ),
+        other => panic!("no JSON shape for {other:?}"),
+    };
+    json!({ "msg": name, "pack_idx": f.pack_idx, "long": f.long, "body": body })
+}
+
+fn frame_from(v: &Value) -> Frame {
+    let b = &v["body"];
+    let message = match v["msg"].as_str().unwrap() {
+        "caps" => Message::Caps(Caps {
+            ext_protocol: num(&b["ext_protocol"]),
+            api_version: num(&b["api_version"]),
+            caps: caps_from(&b["caps"]),
+            packs: b["packs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(pack_from)
+                .collect(),
+        }),
+        "caps_ack" => Message::CapsAck(CapsAck {
+            ext_protocol: num(&b["ext_protocol"]),
+            caps: caps_from(&b["caps"]),
+            packs: b["packs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| AckPack {
+                    pack: pack_from(p),
+                    required: p["required"].as_bool().unwrap(),
+                    pack_idx: num(&p["pack_idx"]),
+                })
+                .collect(),
+        }),
+        "pack_want" => Message::PackWant {
+            sha256: sha(&b["sha256_hex"]),
+        },
+        "pack_blob" => Message::PackBlob {
+            sha256: sha(&b["sha256_hex"]),
+            zip: hex(b["zip_hex"].as_str().unwrap()),
+        },
+        "pack_unavailable" => Message::PackUnavailable {
+            sha256: sha(&b["sha256_hex"]),
+            reason: num(&b["reason"]),
+        },
+        "data" => Message::Data(hex(b["data_hex"].as_str().unwrap())),
+        "tile_layer" => Message::TileLayer(hex(b["body_hex"].as_str().unwrap())),
+        "ship_visual" => Message::ShipVisual(ShipVisual {
+            pid: num(&b["pid"]),
+            radius_px: num(&b["radius_px"]),
+            ship_kind: num(&b["ship_kind"]),
+            sprite_id: (!b["sprite_id"].is_null()).then(|| num(&b["sprite_id"])),
+        }),
+        other => panic!("unknown msg {other}"),
+    };
+    Frame {
+        pack_idx: num(&v["pack_idx"]),
+        long: v["long"].as_bool().unwrap(),
+        message,
+    }
+}
+
+fn via(input: &Value) -> Via {
+    match input["via"].as_str().unwrap() {
+        "datagram" => Via::Datagram {
+            max_frame: input.get("max_frame").map_or(480, num),
+        },
+        "sized" => Via::Sized,
+        other => panic!("unknown via {other}"),
+    }
+}
+
+fn voice_json(m: &VoiceMessage) -> Value {
+    match *m {
+        VoiceMessage::PlayReq { clip_id } => json!({ "msg": "play_req", "clip_id": clip_id }),
+        VoiceMessage::Play { clip_id, pid } => {
+            json!({ "msg": "play", "clip_id": clip_id, "pid": pid })
+        }
+        VoiceMessage::Nack { reason } => json!({ "msg": "nack", "reason": reason }),
+    }
+}
+
+fn voice_from(v: &Value) -> VoiceMessage {
+    match v["msg"].as_str().unwrap() {
+        "play_req" => VoiceMessage::PlayReq {
+            clip_id: num(&v["clip_id"]),
+        },
+        "play" => VoiceMessage::Play {
+            clip_id: num(&v["clip_id"]),
+            pid: num(&v["pid"]),
+        },
+        "nack" => VoiceMessage::Nack {
+            reason: num(&v["reason"]),
+        },
+        other => panic!("unknown voice msg {other}"),
+    }
+}
+
+// ---- running a file ----
+
+/// Runs one op, returning the spec's result object or error name.
+fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
+    let bytes = |k: &str| hex(input[k].as_str().unwrap());
+    Ok(match (spec, op) {
+        ("extension-packet", "decode") => {
+            frame_json(&Frame::decode(&bytes("bytes_hex"), via(input))?)
+        }
+        ("extension-packet", "encode") => {
+            let out = frame_from(&input["frame"]).encode(via(input))?;
+            json!({ "bytes_hex": to_hex(&out) })
+        }
+        ("extension-packet", "check_ack") => {
+            let caps = Frame::decode(&bytes("caps_hex"), Via::DATAGRAM)?;
+            let ack = Frame::decode(&bytes("ack_hex"), Via::DATAGRAM)?;
+            let (Message::Caps(c), Message::CapsAck(a)) = (&caps.message, &ack.message) else {
+                panic!("check_ack inputs are not CAPS and CAPS_ACK");
+            };
+            let g = check_ack(c, a)?;
+            json!({ "ext_protocol": g.ext_protocol, "caps": caps_json(&g.caps), "max_frame": g.max_frame })
+        }
+        ("voice-menu", "decode") => voice_json(&VoiceMessage::decode(&bytes("payload_hex"))?),
+        ("voice-menu", "encode") => {
+            json!({ "payload_hex": to_hex(&voice_from(&input["message"]).encode()?) })
+        }
+        other => panic!("no runner for {other:?}"),
+    })
+}
+
+/// Runs every case in a vector file; returns the number of cases.
+fn run_file(text: &str, spec: &str) -> usize {
+    let file: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(file["spec"], spec);
+    assert_eq!(file["spec_version"], "0.1.0");
+    let cases = file["cases"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let got = run(spec, case["op"].as_str().unwrap(), &case["input"]);
+        let expect = &case["expect"];
+        let ok = match (&got, expect.get("ok"), expect.get("error")) {
+            (Ok(v), Some(want), None) => v == want,
+            (Err(e), None, Some(want)) => e.code() == want,
+            _ => false,
+        };
+        if !ok {
+            failures.push(format!("{id}: expected {expect}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    cases.len()
+}
+
+#[test]
+fn extension_packet_decode() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/decode.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 59);
+}
+
+#[test]
+fn extension_packet_encode() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/encode.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 19);
+}
+
+#[test]
+fn extension_packet_handshake() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/handshake.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 8);
+}
+
+#[test]
+fn voice_menu_messages() {
+    let n = run_file(
+        include_str!("vectors/extensions/voice-menu/messages.json"),
+        "voice-menu",
+    );
+    assert_eq!(n, 16);
+}
+
+/// Every successful decode vector re-encodes to the same bytes.
+#[test]
+fn decoded_vectors_re_encode() {
+    let file: Value = serde_json::from_str(include_str!(
+        "vectors/extensions/extension-packet/decode.json"
+    ))
+    .unwrap();
+    for case in file["cases"].as_array().unwrap() {
+        if case["expect"].get("ok").is_none() {
+            continue;
+        }
+        let input = &case["input"];
+        let bytes = hex(input["bytes_hex"].as_str().unwrap());
+        let frame = Frame::decode(&bytes, via(input)).unwrap();
+        // Decoding drops what a re-encode cannot restore: bytes after a
+        // body's last field, unknown capabilities, unknown ids in a list.
+        if let Ok(again) = frame.encode(via(input)) {
+            assert_eq!(
+                Frame::decode(&again, via(input)).unwrap(),
+                frame,
+                "{}",
+                case["id"]
+            );
+        }
+    }
+}

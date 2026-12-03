@@ -13,6 +13,8 @@
 //! * [`directory`] and [`billing`]: the directory-server and billing-server
 //!   protocols.
 //! * [`wire`]: reader/writer helpers, [`Packet`] and [`FixedStr`].
+//! * [`ext`]: the Open SubSpace extension frame (provisional type `0x40`), its
+//!   capability handshake, and the Voice Menu pack payloads.
 #![no_std]
 
 extern crate alloc;
@@ -26,6 +28,7 @@ pub mod common;
 pub mod control;
 pub mod directory;
 mod error;
+pub mod ext;
 pub mod objects;
 pub mod position;
 pub mod rng;
