@@ -14,6 +14,7 @@ A versioned, implementation-driven description of the SubSpace/Continuum network
 | [game-packets.md](game-packets.md) | every server-to-client and client-to-server game packet |
 | [extension.md](extension.md) | the Open SubSpace extension frame (provisional type `0x40`), its capability handshake and the Voice Menu payloads |
 | [positions-ext.md](positions-ext.md) | design for `POS_EXT`, extended positions for peers granted `positions_ext` (not implemented) |
+| [tile-layer.md](tile-layer.md) | `TILE_LAYER`, the live tile overlay a server sends to peers granted `tile_layer` (codec in `oss_proto::ext::tile`) |
 | [packets/](packets/README.md) | one page per implemented packet (game, transport, billing, directory): byte layout and evidence |
 | [settings.md](settings.md) | the 1428-byte arena settings packet and its configuration keys |
 | [checksums.md](checksums.md) | file, position and security checksums; the game RNG |

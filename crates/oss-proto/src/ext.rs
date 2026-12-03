@@ -9,8 +9,8 @@
 //! The wire format is specified in the `extension-packet` page of the
 //! Open SubSpace extension spec (version 0.1.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
-//! [`voice`] holds the first pack's `DATA` payloads, and [`pos`] the
-//! extended positions (`POS_EXT`).
+//! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
+//! positions (`POS_EXT`), and [`tile`] the live tile overlay (`TILE_LAYER`).
 //!
 //! # Provisional type byte
 //!
@@ -41,6 +41,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 pub mod pos;
+pub mod tile;
 pub mod voice;
 
 /// Extension frame type byte, both directions. **Provisional**: see the
@@ -75,7 +76,7 @@ pub mod msg {
     pub const PACK_UNAVAILABLE: u8 = 0x05;
     /// Opaque pack data (both directions).
     pub const DATA: u8 = 0x10;
-    /// Live tile overlay (S2C).
+    /// Live tile overlay (S2C), see [`tile`](super::tile).
     pub const TILE_LAYER: u8 = 0x11;
     /// Ship drawing and collision override (S2C).
     pub const SHIP_VISUAL: u8 = 0x12;
@@ -151,6 +152,9 @@ pub enum ExtError {
     UnknownProto(u8),
     /// `msg` is not known. Ignore the frame.
     UnknownMsg(u8),
+    /// A message body's `kind` is not known (for example a
+    /// [`tile::TileLayer`] body). Ignore the message.
+    UnknownKind(u8),
     /// More bytes follow the header than `len` says.
     LengthMismatch,
     /// The frame exceeds its size limit.
@@ -171,6 +175,7 @@ impl ExtError {
             Self::WrongType(_) => "wrong_type",
             Self::UnknownProto(_) => "unknown_proto",
             Self::UnknownMsg(_) => "unknown_msg",
+            Self::UnknownKind(_) => "unknown_kind",
             Self::LengthMismatch => "length_mismatch",
             Self::Oversize => "oversize",
             Self::BadPackIdx => "bad_pack_idx",
@@ -180,9 +185,13 @@ impl ExtError {
     }
 
     /// True for the errors a receiver must ignore without any complaint: a
-    /// newer `proto` or an unknown `msg`, which a later peer may send.
+    /// newer `proto`, an unknown `msg` or an unknown body `kind`, which a later
+    /// peer may send.
     pub fn is_ignorable(&self) -> bool {
-        matches!(self, Self::UnknownProto(_) | Self::UnknownMsg(_))
+        matches!(
+            self,
+            Self::UnknownProto(_) | Self::UnknownMsg(_) | Self::UnknownKind(_)
+        )
     }
 }
 
@@ -192,6 +201,7 @@ impl fmt::Display for ExtError {
             Self::WrongType(t) => write!(f, "extension frame: wrong type 0x{t:02X}"),
             Self::UnknownProto(p) => write!(f, "extension frame: unknown proto {p}"),
             Self::UnknownMsg(m) => write!(f, "extension frame: unknown msg 0x{m:02X}"),
+            Self::UnknownKind(k) => write!(f, "extension message: unknown kind {k}"),
             Self::Malformed(what) => write!(f, "extension frame: malformed {what}"),
             other => write!(f, "extension frame: {}", other.code()),
         }
@@ -311,7 +321,7 @@ pub enum Message {
     },
     /// `DATA` (both): the payload of the pack at the frame's `pack_idx`.
     Data(Vec<u8>),
-    /// `TILE_LAYER` (S2C): opaque in this version.
+    /// `TILE_LAYER` (S2C): the body, read with [`tile::TileLayer::decode`].
     TileLayer(Vec<u8>),
     /// `SHIP_VISUAL` (S2C).
     ShipVisual(ShipVisual),

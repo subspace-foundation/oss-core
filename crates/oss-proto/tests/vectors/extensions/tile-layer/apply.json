@@ -1,0 +1,639 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "tile-layer",
+  "spec_version": "0.1.0",
+  "description": "Applying TILE_LAYER messages to an arena's overlay.",
+  "cases": [
+    {
+      "id": "apply-nothing",
+      "description": "With no messages the effective tile is the map tile.",
+      "section": "the-overlay",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            0
+          ],
+          "overlay_cells": 0,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-cover-empty",
+      "description": "An overlay wall on an empty map cell.",
+      "section": "the-overlay",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "0101000c000a0007"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            7
+          ],
+          "overlay_cells": 1,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-replaces-map-tile",
+      "description": "An overlay cell replaces the map tile under it.",
+      "section": "the-overlay",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "0101000a000a0009"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            9,
+            171,
+            0
+          ],
+          "overlay_cells": 1,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-clear-shows-map",
+      "description": "Clearing an overlay cell shows the map tile again; it cannot remove a map wall.",
+      "section": "the-overlay",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "0101000a000a0009"
+          },
+          {
+            "body_hex": "0101000a000a0000"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            0
+          ],
+          "overlay_cells": 0,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-later-change-wins",
+      "description": "Within one SET, the later change of a position stays.",
+      "section": "set-kind-1",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "0102000c000a00070c000a0008"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            8
+          ],
+          "overlay_cells": 1,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-fill-then-set",
+      "description": "A FILL, then a SET hole in it.",
+      "section": "fill-kind-2",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "020a000a000300010014"
+          },
+          {
+            "body_hex": "0101000b000a0000"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            20,
+            171,
+            20
+          ],
+          "overlay_cells": 2,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-fill-count",
+      "description": "A 10 x 10 FILL makes 100 overlay cells.",
+      "section": "fill-kind-2",
+      "op": "apply",
+      "input": {
+        "map": [],
+        "bodies": [
+          {
+            "body_hex": "02000000000a000a0001"
+          }
+        ],
+        "probe": [
+          {
+            "x": 9,
+            "y": 9
+          },
+          {
+            "x": 10,
+            "y": 9
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            1,
+            0
+          ],
+          "overlay_cells": 100,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-fill-zero-clears",
+      "description": "A FILL with tile 0 clears part of the overlay.",
+      "section": "fill-kind-2",
+      "op": "apply",
+      "input": {
+        "map": [],
+        "bodies": [
+          {
+            "body_hex": "02000000000a000a0001"
+          },
+          {
+            "body_hex": "020000000005000a0000"
+          }
+        ],
+        "probe": [
+          {
+            "x": 4,
+            "y": 0
+          },
+          {
+            "x": 5,
+            "y": 0
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            0,
+            1
+          ],
+          "overlay_cells": 50,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-reset",
+      "description": "RESET clears every overlay cell; the map stays.",
+      "section": "reset-kind-3",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "02000000006400640004"
+          },
+          {
+            "body_hex": "03"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            0
+          ],
+          "overlay_cells": 0,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-reset-then-set",
+      "description": "Changes after a RESET apply to the empty overlay.",
+      "section": "reset-kind-3",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "02000000006400640004"
+          },
+          {
+            "body_hex": "03"
+          },
+          {
+            "body_hex": "0101000c000a0006"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            6
+          ],
+          "overlay_cells": 1,
+          "skipped": []
+        }
+      }
+    },
+    {
+      "id": "apply-bad-message-skipped",
+      "description": "A refused body is skipped whole and later ones still apply.",
+      "section": "layout",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "0102000c000a00070d000a00aa"
+          },
+          {
+            "body_hex": "0101000a000a0002"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          },
+          {
+            "x": 13,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            2,
+            171,
+            0,
+            0
+          ],
+          "overlay_cells": 1,
+          "skipped": [
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "apply-unknown-kind-skipped",
+      "description": "A body of unknown kind is skipped.",
+      "section": "layout",
+      "op": "apply",
+      "input": {
+        "map": [
+          {
+            "x": 10,
+            "y": 10,
+            "tile": 3
+          },
+          {
+            "x": 11,
+            "y": 10,
+            "tile": 171
+          }
+        ],
+        "bodies": [
+          {
+            "body_hex": "09"
+          },
+          {
+            "body_hex": "0101000c000a0001"
+          }
+        ],
+        "probe": [
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 11,
+            "y": 10
+          },
+          {
+            "x": 12,
+            "y": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            3,
+            171,
+            1
+          ],
+          "overlay_cells": 1,
+          "skipped": [
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "apply-whole-map",
+      "description": "A FILL of the whole map, then probes at the corners.",
+      "section": "fill-kind-2",
+      "op": "apply",
+      "input": {
+        "map": [],
+        "bodies": [
+          {
+            "body_hex": "02000000000004000401"
+          }
+        ],
+        "probe": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 1023,
+            "y": 1023
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "tiles": [
+            1,
+            1
+          ],
+          "overlay_cells": 1048576,
+          "skipped": []
+        }
+      }
+    }
+  ]
+}

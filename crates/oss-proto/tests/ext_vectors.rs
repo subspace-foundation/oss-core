@@ -3,6 +3,7 @@
 //! see `vectors/README.md` for where they come from.
 
 use oss_proto::ext::pos::{PosExt, PosRecord};
+use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::VoiceMessage;
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipVisual, Via,
@@ -367,6 +368,88 @@ fn pos_from(v: &Value) -> PosExt {
     }
 }
 
+fn tile_json(m: &TileLayer) -> Value {
+    match m {
+        TileLayer::Set(changes) => json!({
+            "kind": "set",
+            "changes": changes
+                .iter()
+                .map(|c| json!({ "x": c.x, "y": c.y, "tile": c.tile }))
+                .collect::<Vec<_>>(),
+        }),
+        TileLayer::Fill { x, y, w, h, tile } => {
+            json!({ "kind": "fill", "x": x, "y": y, "w": w, "h": h, "tile": tile })
+        }
+        TileLayer::Reset => json!({ "kind": "reset" }),
+    }
+}
+
+fn tile_change(v: &Value) -> TileChange {
+    TileChange {
+        x: num(&v["x"]),
+        y: num(&v["y"]),
+        tile: num(&v["tile"]),
+    }
+}
+
+fn tile_from(v: &Value) -> TileLayer {
+    match v["kind"].as_str().unwrap() {
+        "set" => TileLayer::Set(
+            v["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(tile_change)
+                .collect(),
+        ),
+        "fill" => TileLayer::Fill {
+            x: num(&v["x"]),
+            y: num(&v["y"]),
+            w: num(&v["w"]),
+            h: num(&v["h"]),
+            tile: num(&v["tile"]),
+        },
+        "reset" => TileLayer::Reset,
+        other => panic!("tile-layer kind {other:?}"),
+    }
+}
+
+/// The `apply` op: map tiles, bodies applied in order to an empty overlay
+/// (a refused body is skipped), then the effective tile at each probe.
+fn tile_apply(input: &Value) -> Value {
+    let map: Vec<TileChange> = input["map"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(tile_change)
+        .collect();
+    let map_tile = |x: u16, y: u16| {
+        map.iter()
+            .find(|t| t.x == x && t.y == y)
+            .map_or(0, |t| t.tile)
+    };
+    let mut overlay = Overlay::new();
+    let mut skipped = Vec::new();
+    for (i, b) in input["bodies"].as_array().unwrap().iter().enumerate() {
+        if overlay
+            .apply_body(&hex(b["body_hex"].as_str().unwrap()))
+            .is_err()
+        {
+            skipped.push(i);
+        }
+    }
+    let tiles: Vec<u8> = input["probe"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let (x, y) = (num(&p["x"]), num(&p["y"]));
+            overlay.effective(x, y, map_tile(x, y))
+        })
+        .collect();
+    json!({ "tiles": tiles, "overlay_cells": overlay.cells(), "skipped": skipped })
+}
+
 // ---- running a file ----
 
 /// Runs one op, returning the spec's result object or error name.
@@ -397,9 +480,35 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
         ("positions-ext", "encode") => {
             json!({ "bytes_hex": to_hex(&pos_from(input).encode()?) })
         }
+        ("tile-layer", "decode") => tile_json(&TileLayer::decode(&bytes("body_hex"))?),
+        ("tile-layer", "encode") => {
+            json!({ "body_hex": to_hex(&tile_from(&input["message"]).encode()?) })
+        }
+        ("tile-layer", "apply") => tile_apply(input),
         other => panic!("no runner for {other:?}"),
     })
 }
+
+/// Vector cases that are wrong in the vendored spec commit, by
+/// `<spec>/<case id>`, with the result this codec gives instead. Each one must
+/// still be present and still disagree, so the entry goes when a fixed copy is
+/// vendored.
+///
+/// `encode-reset-trailing-ignored` expects `RESET` to encode to `03ffff`: the
+/// trailing bytes are ones a decoder ignores, which no encoder can produce.
+/// `encode-fill-whole-map` expects 11 bytes for a 10-byte `FILL` body: one
+/// stray `00` after `tile` (its decode twin passes, the byte being ignored).
+/// Reported in subspace-foundation/subspace-extensions#18.
+const KNOWN_BAD: &[(&str, &str)] = &[
+    (
+        "tile-layer/encode-reset-trailing-ignored",
+        r#"{"body_hex":"03"}"#,
+    ),
+    (
+        "tile-layer/encode-fill-whole-map",
+        r#"{"body_hex":"02000000000004000400"}"#,
+    ),
+];
 
 /// Runs every case in a vector file; returns the number of cases.
 fn run_file(text: &str, spec: &str) -> usize {
@@ -417,6 +526,13 @@ fn run_file(text: &str, spec: &str) -> usize {
             (Err(e), None, Some(want)) => e.code() == want,
             _ => false,
         };
+        let key = format!("{spec}/{id}");
+        if let Some((_, instead)) = KNOWN_BAD.iter().find(|(k, _)| *k == key) {
+            let instead: Value = serde_json::from_str(instead).unwrap();
+            assert!(!ok, "{key} now passes: remove it from KNOWN_BAD");
+            assert_eq!(got.as_ref().ok(), Some(&instead), "{key}");
+            continue;
+        }
         if !ok {
             failures.push(format!("{id}: expected {expect}, got {got:?}"));
         }
@@ -477,6 +593,60 @@ fn positions_ext_encode() {
         "positions-ext",
     );
     assert_eq!(n, 19);
+}
+
+/// Every `KNOWN_BAD` entry names a case that is still in the vendored files,
+/// so an entry cannot outlive its case unnoticed.
+#[test]
+fn known_bad_cases_exist() {
+    let files = [include_str!("vectors/extensions/tile-layer/messages.json")];
+    for (key, _) in KNOWN_BAD {
+        let found = files.iter().any(|text| {
+            let file: Value = serde_json::from_str(text).unwrap();
+            file["cases"].as_array().unwrap().iter().any(|c| {
+                format!(
+                    "{}/{}",
+                    file["spec"].as_str().unwrap(),
+                    c["id"].as_str().unwrap()
+                ) == *key
+            })
+        });
+        assert!(found, "{key} is in KNOWN_BAD but no vendored case has it");
+    }
+}
+
+#[test]
+fn tile_layer_messages() {
+    let n = run_file(
+        include_str!("vectors/extensions/tile-layer/messages.json"),
+        "tile-layer",
+    );
+    assert_eq!(n, 39);
+}
+
+#[test]
+fn tile_layer_apply() {
+    let n = run_file(
+        include_str!("vectors/extensions/tile-layer/apply.json"),
+        "tile-layer",
+    );
+    assert_eq!(n, 13);
+}
+
+/// Every successful `TILE_LAYER` decode vector re-encodes to the same bytes,
+/// apart from trailing bytes the decoder ignores.
+#[test]
+fn tile_layer_decoded_vectors_re_encode() {
+    let file: Value =
+        serde_json::from_str(include_str!("vectors/extensions/tile-layer/messages.json")).unwrap();
+    for case in file["cases"].as_array().unwrap() {
+        if case["op"] != "decode" || case["expect"].get("ok").is_none() {
+            continue;
+        }
+        let bytes = hex(case["input"]["body_hex"].as_str().unwrap());
+        let again = TileLayer::decode(&bytes).unwrap().encode().unwrap();
+        assert_eq!(again[..], bytes[..again.len()], "{}", case["id"]);
+    }
 }
 
 /// Every successful `POS_EXT` decode vector re-encodes to the same bytes,
