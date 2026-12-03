@@ -2,6 +2,7 @@
 //! `oss_proto::ext`. The vectors are vendored under `vectors/extensions/`;
 //! see `vectors/README.md` for where they come from.
 
+use oss_proto::ext::compress;
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
@@ -174,6 +175,7 @@ fn frame_json(f: &Frame) -> Value {
         ),
         Message::Data(d) => ("data", json!({ "data_hex": to_hex(d) })),
         Message::TileLayer(d) => ("tile_layer", json!({ "body_hex": to_hex(d) })),
+        Message::Compressed(d) => ("compressed", json!({ "body_hex": to_hex(d) })),
         Message::ShipVisual(s) => (
             "ship_visual",
             json!({
@@ -230,6 +232,7 @@ fn frame_from(v: &Value) -> Frame {
         },
         "data" => Message::Data(hex(b["data_hex"].as_str().unwrap())),
         "tile_layer" => Message::TileLayer(hex(b["body_hex"].as_str().unwrap())),
+        "compressed" => Message::Compressed(hex(b["body_hex"].as_str().unwrap())),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
             radius_px: num(&b["radius_px"]),
@@ -522,6 +525,33 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
                 .collect();
             json!({ "due": due })
         }
+        ("compression", "decompress") => {
+            let dir = compress_dir(input);
+            let granted = match input["granted"].as_str() {
+                Some("zstd") => Some(compression::ZSTD),
+                Some(other) => panic!("unknown algorithm {other}"),
+                None => None,
+            };
+            let frame = Frame::decode(&bytes("frame_hex"), Via::Sized)?;
+            let Message::Compressed(body) = &frame.message else {
+                panic!("decompress input is not COMPRESSED");
+            };
+            match compress::decompress(dir, granted, body)? {
+                Some(packet) => json!({ "packet_hex": to_hex(&packet) }),
+                None => json!({ "ignored": true }),
+            }
+        }
+        ("compression", "may_compress") => {
+            let ext_msg = input.get("msg").map(num::<u8>);
+            json!({ "compress": compress::may_compress_parts(
+                compress_dir(input),
+                input["granted"].as_bool().unwrap(),
+                input["reliable"].as_bool().unwrap(),
+                num(&input["type"]),
+                ext_msg,
+                num(&input["len"]),
+            ) })
+        }
         other => panic!("no runner for {other:?}"),
     })
 }
@@ -529,9 +559,14 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
 /// Vector cases that are wrong in the vendored spec commit, by
 /// `<spec>/<case id>`, with the result this codec gives instead. Each one must
 /// still be present and still disagree, so the entry goes when a fixed copy is
-/// vendored. Empty since `tile-layer` 0.1.1 fixed the two cases reported in
-/// subspace-foundation/subspace-extensions#18.
-const KNOWN_BAD: &[(&str, &str)] = &[];
+/// vendored.
+///
+/// - `decode-unknown-msg-0x06`: `extension-packet` 0.5.0 assigned msg `0x06` to
+///   `COMPRESSED` but kept this older case, which still calls it unassigned.
+const KNOWN_BAD: &[(&str, &str)] = &[(
+    "extension-packet/decode-unknown-msg-0x06",
+    r#"{"msg":"compressed","pack_idx":65535,"long":false,"body":{"body_hex":""}}"#,
+)];
 
 /// Runs every case in a vector file; returns the number of cases.
 fn run_file(text: &str, spec: &str) -> usize {
@@ -542,7 +577,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3.", "0.4."],
+        "extension-packet" => &["0.3.", "0.4.", "0.5."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -576,13 +611,39 @@ fn run_file(text: &str, spec: &str) -> usize {
     cases.len()
 }
 
+fn compress_dir(input: &Value) -> compress::Dir {
+    match input["dir"].as_str().unwrap() {
+        "s2c" => compress::Dir::S2C,
+        "c2s" => compress::Dir::C2S,
+        other => panic!("unknown dir {other}"),
+    }
+}
+
+#[test]
+fn compression_decompress() {
+    let n = run_file(
+        include_str!("vectors/extensions/compression/decompress.json"),
+        "compression",
+    );
+    assert_eq!(n, 39);
+}
+
+#[test]
+fn compression_may_compress() {
+    let n = run_file(
+        include_str!("vectors/extensions/compression/may_compress.json"),
+        "compression",
+    );
+    assert_eq!(n, 19);
+}
+
 #[test]
 fn extension_packet_decode() {
     let n = run_file(
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 72);
+    assert_eq!(n, 75);
 }
 
 #[test]
@@ -591,7 +652,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 24);
+    assert_eq!(n, 26);
 }
 
 #[test]
@@ -652,7 +713,10 @@ fn positions_ext_encode() {
 /// so an entry cannot outlive its case unnoticed.
 #[test]
 fn known_bad_cases_exist() {
-    let files = [include_str!("vectors/extensions/tile-layer/messages.json")];
+    let files = [
+        include_str!("vectors/extensions/tile-layer/messages.json"),
+        include_str!("vectors/extensions/extension-packet/decode.json"),
+    ];
     for (key, _) in KNOWN_BAD {
         let found = files.iter().any(|text| {
             let file: Value = serde_json::from_str(text).unwrap();

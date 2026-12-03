@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.3.0",
+  "spec_version": "0.5.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -1406,6 +1406,62 @@
       },
       "expect": {
         "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-compressed-worked-example",
+      "description": "COMPRESSED passes its body on as bytes (the compression page's worked example).",
+      "section": "compressed-both-0x06",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010600ffff1b0001b804000028b52ffd60b803400000400110000000b00483250061",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "compressed",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "01b804000028b52ffd60b803400000400110000000b00483250061"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-compressed-long",
+      "description": "COMPRESSED in a sized transfer with the long flag.",
+      "section": "compressed-both-0x06",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010601ffff000001b804000028b52ffd60b803400000400110000000b00483250061",
+        "via": "sized"
+      },
+      "expect": {
+        "ok": {
+          "msg": "compressed",
+          "pack_idx": 65535,
+          "long": true,
+          "body": {
+            "body_hex": "01b804000028b52ffd60b803400000400110000000b00483250061"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-compressed-on-pack-idx",
+      "description": "COMPRESSED is a control message: pack_idx 0 is refused.",
+      "section": "compressed-both-0x06",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010600000002000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
       },
       "tags": [
         "negative"

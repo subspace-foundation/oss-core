@@ -7,11 +7,12 @@
 //! that, packs exchange opaque [`Message::Data`] on their `pack_idx`.
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.4.0, draft), together with
+//! Open SubSpace extension spec (version 0.5.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
-//! [`rate`] the faster position rate (`position_rate`).
+//! [`rate`] the faster position rate (`position_rate`), and [`compress`] the
+//! zstd-compressed large reliable packets (`COMPRESSED`).
 //!
 //! # Provisional type byte
 //!
@@ -41,6 +42,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod compress;
 pub mod pos;
 pub mod rate;
 pub mod tile;
@@ -76,6 +78,9 @@ pub mod msg {
     pub const PACK_BLOB: u8 = 0x04;
     /// A requested pack cannot be sent (S2C).
     pub const PACK_UNAVAILABLE: u8 = 0x05;
+    /// A large reliable packet, compressed (both directions), see
+    /// [`compress`](super::compress).
+    pub const COMPRESSED: u8 = 0x06;
     /// Opaque pack data (both directions).
     pub const DATA: u8 = 0x10;
     /// Live tile overlay (S2C), see [`tile`](super::tile).
@@ -367,6 +372,8 @@ pub enum Message {
         /// 1 not found, 2 refused, 3 busy; other values as received.
         reason: u8,
     },
+    /// `COMPRESSED` (both): the body, read with [`compress::decompress`].
+    Compressed(Vec<u8>),
     /// `DATA` (both): the payload of the pack at the frame's `pack_idx`.
     Data(Vec<u8>),
     /// `TILE_LAYER` (S2C): the body, read with [`tile::TileLayer::decode`].
@@ -386,6 +393,7 @@ impl Message {
             Self::PackWant { .. } => msg::PACK_WANT,
             Self::PackBlob { .. } => msg::PACK_BLOB,
             Self::PackUnavailable { .. } => msg::PACK_UNAVAILABLE,
+            Self::Compressed(_) => msg::COMPRESSED,
             Self::Data(_) => msg::DATA,
             Self::TileLayer(_) => msg::TILE_LAYER,
             Self::ShipVisual(_) => msg::SHIP_VISUAL,
@@ -413,6 +421,7 @@ fn known_msg(m: u8) -> bool {
             | msg::PACK_WANT
             | msg::PACK_BLOB
             | msg::PACK_UNAVAILABLE
+            | msg::COMPRESSED
             | msg::DATA
             | msg::TILE_LAYER
             | msg::SHIP_VISUAL
@@ -768,6 +777,7 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
             reason: r.u8()?,
         },
         msg::DATA => Message::Data(payload.to_vec()),
+        msg::COMPRESSED => Message::Compressed(payload.to_vec()),
         msg::TILE_LAYER => Message::TileLayer(payload.to_vec()),
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
@@ -952,7 +962,9 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
             out.extend_from_slice(sha256);
             out.push(*reason);
         }
-        Message::Data(d) | Message::TileLayer(d) => out.extend_from_slice(d),
+        Message::Data(d) | Message::TileLayer(d) | Message::Compressed(d) => {
+            out.extend_from_slice(d)
+        }
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());

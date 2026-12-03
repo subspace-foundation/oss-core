@@ -1,0 +1,397 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "compression",
+  "spec_version": "0.1.0",
+  "description": "Which packets a sender may compress.",
+  "cases": [
+    {
+      "id": "large-reliable-data",
+      "description": "A 4000-byte reliable DATA frame.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 4000,
+        "msg": 16
+      },
+      "expect": {
+        "ok": {
+          "compress": true
+        }
+      }
+    },
+    {
+      "id": "threshold",
+      "description": "Exactly 1024 bytes.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 1024,
+        "msg": 16
+      },
+      "expect": {
+        "ok": {
+          "compress": true
+        }
+      }
+    },
+    {
+      "id": "below-threshold",
+      "description": "1023 bytes is too small.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 1023,
+        "msg": 16
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      }
+    },
+    {
+      "id": "not-granted",
+      "description": "Without the grant nothing is compressed.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": false,
+        "reliable": true,
+        "type": 64,
+        "len": 4000,
+        "msg": 16
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      }
+    },
+    {
+      "id": "unreliable",
+      "description": "An unreliable packet is never compressed.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": false,
+        "type": 64,
+        "len": 4000,
+        "msg": 16
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      }
+    },
+    {
+      "id": "c2s-data",
+      "description": "A large C2S DATA frame.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "c2s",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 2000,
+        "msg": 16
+      },
+      "expect": {
+        "ok": {
+          "compress": true
+        }
+      }
+    },
+    {
+      "id": "s2c-game-packet",
+      "description": "A large reliable S2C game packet (0x03 is not a position in this direction).",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 3,
+        "len": 3000
+      },
+      "expect": {
+        "ok": {
+          "compress": true
+        }
+      }
+    },
+    {
+      "id": "core-packet",
+      "description": "Core packets are the transport.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 0,
+        "len": 3000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "c2s-position",
+      "description": "C2S positions are never compressed.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "c2s",
+        "granted": true,
+        "reliable": true,
+        "type": 3,
+        "len": 2000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "s2c-position-05",
+      "description": "S2C 0x05 carries positions.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 5,
+        "len": 2000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "s2c-position-28",
+      "description": "S2C 0x28 carries positions.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 40,
+        "len": 2000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "s2c-position-39",
+      "description": "S2C 0x39 carries positions.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 57,
+        "len": 2000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "s2c-position-3a",
+      "description": "S2C 0x3A carries positions.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 58,
+        "len": 2000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "map-file",
+      "description": "Maps stay zlib.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 42,
+        "len": 50000
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "caps",
+      "description": "CAPS must be readable before the grant.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "c2s",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 1500,
+        "msg": 1
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "caps-ack",
+      "description": "CAPS_ACK must be readable before the grant.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 1500,
+        "msg": 2
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-blob",
+      "description": "Pack archives are already compressed.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 90000,
+        "msg": 4
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pos-ext",
+      "description": "POS_EXT carries positions.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 1400,
+        "msg": 19
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "nested",
+      "description": "No nesting.",
+      "section": "sending",
+      "op": "may_compress",
+      "input": {
+        "dir": "s2c",
+        "granted": true,
+        "reliable": true,
+        "type": 64,
+        "len": 1400,
+        "msg": 6
+      },
+      "expect": {
+        "ok": {
+          "compress": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

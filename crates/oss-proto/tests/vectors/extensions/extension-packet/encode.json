@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.3.0",
+  "spec_version": "0.5.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -648,6 +648,51 @@
       },
       "expect": {
         "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-compressed",
+      "description": "COMPRESSED with its body as bytes.",
+      "section": "compressed-both-0x06",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "compressed",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "01b804000028b52ffd60b803400000400110000000b00483250061"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010600ffff1b0001b804000028b52ffd60b803400000400110000000b00483250061"
+        }
+      }
+    },
+    {
+      "id": "encode-compressed-on-pack-idx",
+      "description": "COMPRESSED on a pack index is refused.",
+      "section": "compressed-both-0x06",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "compressed",
+          "pack_idx": 0,
+          "long": false,
+          "body": {
+            "body_hex": "0102"
+          }
+        }
+      },
+      "expect": {
+        "error": "bad_pack_idx"
       },
       "tags": [
         "negative"
