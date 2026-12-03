@@ -169,7 +169,8 @@ Every run delivered every reliable packet.
 |---|---|---|---|
 | original | 1,747,800 | 2,122 | 3.0% (2.93–3.08) |
 | batched | 1,027,700 | 2,133 | 6.3% (6.18–6.54) |
-| `POS_EXT` | 100,100 (−94.3%) | 793,600 | **8.8%** (8.73–9.19) |
+| `POS_EXT` | 100,100 (−94.3%) | 793,600 | 8.8% (8.73–9.19) |
+| `POS_EXT`, allocation-free flush | 100,100 (−94.3%) | 2,136 | **6.7%** (6.62–7.25) |
 
 The zone's frames confirm the transport model above:
 - 100,100 frames per second against the 104,751 modelled.
@@ -177,7 +178,7 @@ The zone's frames confirm the transport model above:
 
 Re-run on the same day, the transport medians (three runs each) were 4.44% against 2.83% with VIE (−36%) and 10.78% against 10.34% with OpenSec (−4%). Modelling every frame at the measured average of 365 bytes, `--batch 20:13:365`, is the pessimistic bound: 2.96% (−33%) and 10.86% (+1%).
 
-The zone's figure is above the estimate because of the allocations. The flush allocates about 8 times per frame: `PosExt::batch` returns new `Vec`s, and so does `Frame::encode`. The other two relays were taken down to about 2,100 a second, and none of that is per packet. The fix is an encoder that writes into the caller's buffer ([oss-core#15](https://github.com/subspace-foundation/oss-core/issues/15)), and a flush that reuses it ([oss-server#29](https://github.com/subspace-foundation/oss-server/issues/29)).
+The first zone figure was above the estimate because of the allocations. The flush allocated about 8 times per frame: `PosExt::batch` returns new `Vec`s, and so does `Frame::encode`. The other two relays had been taken down to about 2,100 a second, none of it per packet. `PosExtWriter` encodes frames into a buffer it keeps ([oss-core#15](https://github.com/subspace-foundation/oss-core/issues/15)), and the zone's flush now reuses one ([oss-server#29](https://github.com/subspace-foundation/oss-server/issues/29)). Re-measured on the same machine with the same `--compare`, three runs, medians: allocations fell to 2,136 a second, the same as the other relays, and the zone to 6.7%. The original and batched runs alongside it gave 3.2% and 6.5%. That is the top of the estimate. What is left is the per-recipient queue `POS_EXT` shares with batching, not allocation.
 
 **Against the budget**, whole server on this machine, VIE:
 
@@ -185,9 +186,9 @@ The zone's figure is above the estimate because of the allocations. The flush al
 |---|---|---|---|
 | original | 2.8% | 4.45% | about 7.3% |
 | batched | 6.1% | 4.19% | about 10.3% |
-| `POS_EXT`, 19-byte | 8.8% (measured; allocating) | 2.72–2.83% | about 11.6% |
+| `POS_EXT`, 19-byte | 6.7% | 2.72–2.83% | about 9.5% |
 
-The original and batched rows are the earlier runs. On the 2026-12-03 runs the original is about 7.4% (3.0 + 4.44), and the `POS_EXT` row uses those runs. With OpenSec the totals are about 13.5%, 15.4% and 19.1%. Until the `POS_EXT` flush stops allocating, it is the dearest of the three for the whole server, although it is the cheapest for the transport. With the zone at the original encoding's 3.0%, it would be about 5.8% with VIE. Everything fits 20% here, but only because the machine is fast. On the machine the budget was measured against, the original encoding needs about 27% (VIE) for this scenario, as described in [Fan-out](#fan-out-what-asss-relay-rules-cost). Only the ratios carry over: `POS_EXT` takes about 36–39% off the transport with VIE and 4% with OpenSec. It does not close the budget for a quarter-map arena on that machine by itself.
+The original and batched rows are the earlier runs. On the 2026-12-03 runs the original is about 7.4% (3.0 + 4.44), and the `POS_EXT` row uses those runs. With OpenSec the totals are about 13.5%, 15.4% and 17.0%. With VIE, `POS_EXT` costs the whole server more than the original packets and less than batching. With OpenSec it is still the dearest of the three, although it is the cheapest for the transport. Its zone half now costs what batching's does, and the per-recipient queue both keep is what separates them from the original's 3.0%. With the zone at 3.0%, `POS_EXT` would be about 5.8% with VIE. Everything fits 20% here, but only because the machine is fast. On the machine the budget was measured against, the original encoding needs about 27% (VIE) for this scenario, as described in [Fan-out](#fan-out-what-asss-relay-rules-cost). Only the ratios carry over: `POS_EXT` takes about 36–39% off the transport with VIE and 4% with OpenSec. It does not close the budget for a quarter-map arena on that machine by itself.
 
 For context, the whole map (`--fanout 82`, one run) gives the same picture:
 
