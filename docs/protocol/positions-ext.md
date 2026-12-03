@@ -83,18 +83,19 @@ Summarised from [performance.md](../performance.md#extended-positions-pos_ext), 
 |---|---|---|---|---|---|
 | original (`0x28`/`0x05`) | 1,719,773 | 87,825 | 4.45% | 10.72% | 2.8% |
 | batched (`0x39`/`0x3A`, 56% still full) | 1,016,128 | 67,707 | 4.19% | 9.27% | 6.1% |
-| `POS_EXT`, 23-byte record | 116,127 | 114,377 | 3.15% | 11.80% | 2.8–6.1% (estimate) |
-| **`POS_EXT`, 19-byte record** | **104,751** | **102,261** | **2.72%** | **10.26%** | 2.8–6.1% (estimate) |
+| `POS_EXT`, 23-byte record | 116,127 | 114,377 | 3.15% | 11.80% | not built |
+| **`POS_EXT`, 19-byte record** | **104,751** | **102,261** | **2.72%** | **10.26%** | **8.8%** (measured) |
 
-On this machine every row fits the 20% budget; on the machine the budget was set against, the original encoding needs about 27% of a core with VIE, so the relative change is what carries over: **`POS_EXT` cuts the position packets by 94% and the transport's CPU by 39% with VIE and 4% with OpenSec.** It does not by itself close the budget on that machine, and it is not a replacement for deciding how much a crowded arena relays.
+On this machine every row fits the 20% budget; on the machine the budget was set against, the original encoding needs about 27% of a core with VIE, so the relative change is what carries over: **`POS_EXT` cuts the position packets by 94% and the transport's CPU by 36–39% with VIE and 4% with OpenSec.** It does not by itself close the budget on that machine, and it is not a replacement for deciding how much a crowded arena relays.
 
-The zone's share with `POS_EXT` is an estimate: it lies between the original encoding (the same relay decisions, nothing to remember per recipient) and batching (a queue per recipient, plus the per-recipient bounty memory `POS_EXT` does not need). The follow-up measures it.
+The zone's share was estimated at 2.8–6.1%, between the original encoding and batching. Measured with the real encoder in oss-server's soak ([oss-server#27](https://github.com/subspace-foundation/oss-server/issues/27)) it is **8.8%**. The relay allocates about 8 times per frame, 794,000 times a second, because `PosExt::batch` and `Frame::encode` return new `Vec`s. An encoder that writes into the caller's buffer ([oss-core#15](https://github.com/subspace-foundation/oss-core/issues/15)) and an allocation-free flush ([oss-server#29](https://github.com/subspace-foundation/oss-server/issues/29)) are the fix. Until then `POS_EXT` costs the zone more than it saves the transport. The wire format is not the cause and does not change.
 
 ## Implementation and follow-up
 
 - **Codec:** `oss_proto::ext::pos`. `PosExt` and `PosRecord` encode and decode the frame body, and `Message::PosExt` carries it in the extension frame. `PosExt::batch` packs a tick's records, in order, into as few messages as fit the datagram frame limit (at most 255 records each). `is_newer` is the modulo-2^32 time order a receiver keeps the newest record by. The decoder never panics and allocates nothing beyond what the body's bytes can hold.
 - **Vectors:** 34 decode and 19 encode cases in `crates/oss-proto/tests/vectors/extensions/positions-ext/`, run by `tests/ext_vectors.rs`. They were written from the spec page by an encoder independent of the codec. They are proposed for the spec repository in [subspace-extensions#15](https://github.com/subspace-foundation/subspace-extensions/issues/15).
 - **Still to do**, tracked by [oss-core#10](https://github.com/subspace-foundation/oss-core/issues/10):
-  - the server's relay: [oss-server#26](https://github.com/subspace-foundation/oss-server/issues/26);
+  - the server's relay: [oss-server#26](https://github.com/subspace-foundation/oss-server/issues/26) (done);
   - the client's decoder: [oss-client#42](https://github.com/subspace-foundation/oss-client/issues/42);
-  - a `POS_EXT` mode in the zone soak, which measures the zone's own share with the real encoder in place of the estimate above: [oss-server#27](https://github.com/subspace-foundation/oss-server/issues/27).
+  - a `POS_EXT` mode in the zone soak: [oss-server#27](https://github.com/subspace-foundation/oss-server/issues/27) (done; the zone's share is measured above);
+  - an encoder that writes `POS_EXT` frames into a caller's buffer: [oss-core#15](https://github.com/subspace-foundation/oss-core/issues/15), for an allocation-free relay: [oss-server#29](https://github.com/subspace-foundation/oss-server/issues/29).
