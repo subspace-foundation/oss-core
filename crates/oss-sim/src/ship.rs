@@ -163,6 +163,9 @@ pub struct Ship {
     /// the position each tick) instead of jumping to the reported position.
     pub lerp: Vel,
     pub lerp_ticks: u32,
+    /// Remote ships: the tick of the last position report, which sets how long the
+    /// next correction glides for.
+    pub last_report_tick: Option<u32>,
     /// Afterburners were burning energy on the last tick.
     pub afterburning: bool,
     /// -1 reverse, 0 none, 1 forward thrust on the last tick (for exhaust effects).
@@ -211,6 +214,7 @@ impl Ship {
             remote: false,
             lerp: Vel::default(),
             lerp_ticks: 0,
+            last_report_tick: None,
             flagger: false,
             turrets: 0,
             afterburning: false,

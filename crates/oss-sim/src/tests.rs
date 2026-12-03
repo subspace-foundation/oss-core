@@ -803,6 +803,24 @@ fn remote_ship_glides_to_small_corrections_and_jumps_big_ones() {
     assert_eq!(w.ships[i].pos.pixels().x, 8130);
 }
 
+/// A correction glides in over the ticks since the ship's previous report,
+/// 6 to 20, so it is over about when the next one comes, and lands exactly.
+#[test]
+fn remote_ship_glides_over_the_report_interval() {
+    for (gap, glide) in [(10, 10), (2, 6), (50, 20)] {
+        let mut w = open_world();
+        let i = w.add_remote_ship(7, 0, 1);
+        w.set_remote_state(i, &report(8000, 8000, 0), 0);
+        hold(ShipInput::default(), gap, &mut w);
+        w.set_remote_state(i, &report(8017, 8000, 0), 0);
+        assert_eq!(w.ships[i].lerp_ticks, glide, "reports {gap} ticks apart");
+        hold(ShipInput::default(), glide - 1, &mut w);
+        assert!(w.ships[i].pos.pixels().x < 8017, "{gap}: not there early");
+        hold(ShipInput::default(), 1, &mut w);
+        assert_eq!(w.ships[i].pos.pixels().x, 8017, "{gap}: there on time");
+    }
+}
+
 #[test]
 fn remote_ship_is_carried_forward_off_walls() {
     // Wall at x = 520 tiles; the ship flies right at 1600 px/10s (1.6 px/tick).

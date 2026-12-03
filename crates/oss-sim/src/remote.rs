@@ -12,12 +12,23 @@ use crate::world::{Event, World, move_axis};
 
 /// Longest a reported position is carried forward (1 s).
 const MAX_EXTRAPOLATION: u32 = 100;
-/// Ticks over which a small correction is blended in (60 ms). Continuum glides
-/// for 200 ms, but for all that time the ship is drawn partly where it used to
-/// be: measured with two players 100 ms apart, the target a shooter aims at is
-/// off by 10 px (p95) with 200 ms and 6 px with 60 ms, while a step of 2 px or
-/// more between frames stays rare (about 1% of frames, 6% with no glide).
-const LERP_TICKS: u32 = 6;
+/// Shortest glide for a small correction (60 ms). Continuum glides for 200 ms,
+/// but for all that time the ship is drawn partly where it used to be: measured
+/// with two players 100 ms apart and reports every 50 ms, the target a shooter
+/// aims at is off by 10 px (p95) with 200 ms and 6 px with 60 ms, while a step
+/// of 2 px or more between frames stays rare (about 1% of frames, 6% with no
+/// glide).
+const MIN_LERP_TICKS: u32 = 6;
+/// Longest glide (200 ms, as Continuum).
+const MAX_LERP_TICKS: u32 = 20;
+
+/// How long a correction glides for: the ticks since the ship's previous report,
+/// within [`MIN_LERP_TICKS`]..=[`MAX_LERP_TICKS`]. A glide that ends before the
+/// next report would make the drawn speed pulse once per report; one that runs
+/// on past it is cut short by the next correction anyway.
+fn glide_ticks(since_last: Option<u32>) -> u32 {
+    since_last.map_or(MAX_LERP_TICKS, |t| t.clamp(MIN_LERP_TICKS, MAX_LERP_TICKS))
+}
 /// Corrections of four tiles or more on either axis jump instead of gliding.
 const SNAP_DISTANCE: i64 = 64 * POS_SCALE;
 
@@ -108,8 +119,11 @@ impl World {
         }
         let (pos, v) = (probe.pos, probe.vel);
 
+        let tick = self.tick;
         let ship = &mut self.ships[index];
         let was_alive = ship.is_alive();
+        let since_last = ship.last_report_tick.map(|t| tick.wrapping_sub(t));
+        ship.last_report_tick = Some(tick);
         ship.state = ShipState::Alive;
         ship.vel = v;
         let (dx, dy) = (pos.x - ship.pos.x, pos.y - ship.pos.y);
@@ -120,16 +134,17 @@ impl World {
             ship.prev_pos = pos;
             ship.lerp_ticks = 0;
         } else {
-            // Close: glide the difference in over the next `LERP_TICKS` ticks.
-            // What does not divide evenly (under `LERP_TICKS` thousandths of
-            // a pixel) is applied at once, so the glide lands exactly.
-            let n = LERP_TICKS as i64;
+            // Close: glide the difference in until about when the next report
+            // is due. What does not divide evenly (under 20 millionths of a
+            // pixel) is applied at once, so the glide lands exactly.
+            let g = glide_ticks(since_last);
+            let n = g as i64;
             ship.pos = Pos::new(ship.pos.x + dx % n, ship.pos.y + dy % n);
             ship.lerp = Vel {
-                x: (dx / LERP_TICKS as i64) as i32,
-                y: (dy / LERP_TICKS as i64) as i32,
+                x: (dx / n) as i32,
+                y: (dy / n) as i32,
             };
-            ship.lerp_ticks = LERP_TICKS;
+            ship.lerp_ticks = g;
         }
         ship.rotation = (st.direction as u32 % 40) * 1000;
         ship.toggles = st.toggles;
