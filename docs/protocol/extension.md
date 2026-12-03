@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.2.0, `voice-menu` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -39,7 +39,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x05` | `PACK_UNAVAILABLE` | S2C | `sha256[32]`, `u8 reason` (1 not found, 2 refused, 3 busy) |
 | `0x10` | `DATA` | both | opaque, owned by the pack at `pack_idx` |
 | `0x11` | `TILE_LAYER` | S2C | `u8 kind` and its fields: the live tile overlay, see [tile-layer.md](tile-layer.md). The frame carries it as bytes (`Message::TileLayer`); `ext::tile` reads it |
-| `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px`, `u8 ship_kind` (0–7), `u8 vis_flags` (bit 0: `u16 sprite_id` follows) |
+| `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px` (0–1024, 0 the stock radius), `u8 ship_kind` (0–7), `u8 vis_flags`; bit 0 set: `u16 sprite_id` (1–65535) and `u16 sheet_pack_idx` (the receiver's `pack_idx` of the sheet's pack, never `0xFFFF`) follow. Out-of-range values are `malformed` both ways (`ShipVisual`, `ShipSprite`) |
 
 `0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).
 
