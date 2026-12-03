@@ -1466,7 +1466,7 @@ impl Connection {
 /// once) is sent again: `rto` doubled for each resend so far, never more than
 /// `cap` ([`Config::rto_max_ms`]) unless `rto` itself is. Doubling keeps a
 /// stalled path from being flooded at the short timeout a fast path measures,
-/// and keeps the time before [`Config::max_retries`] gives up near 20 s.
+/// and keeps the time before [`Config::max_retries`] gives up about 22 s after the first send.
 fn resend_after(rto: u64, cap: u64, sends: u32) -> u64 {
     let doublings = sends.saturating_sub(1).min(16);
     (rto << doublings).min(cap.max(rto))
