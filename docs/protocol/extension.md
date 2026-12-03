@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -41,7 +41,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x11` | `TILE_LAYER` | S2C | opaque in this version |
 | `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px`, `u8 ship_kind` (0–7), `u8 vis_flags` (bit 0: `u16 sprite_id` follows) |
 
-`0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md), not yet implemented.
+`0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).
 
 A pack entry is `u8 id_len` (1–64), the id (lower-case letters, digits, `.`, `-`, `_`), `u16` major, minor and patch, and the archive's `sha256[32]`. Bytes after a body's last field are ignored, so later minor versions can append fields.
 

@@ -9,7 +9,8 @@
 //! The wire format is specified in the `extension-packet` page of the
 //! Open SubSpace extension spec (version 0.1.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
-//! [`voice`] holds the first pack's `DATA` payloads.
+//! [`voice`] holds the first pack's `DATA` payloads, and [`pos`] the
+//! extended positions (`POS_EXT`).
 //!
 //! # Provisional type byte
 //!
@@ -39,6 +40,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod pos;
 pub mod voice;
 
 /// Extension frame type byte, both directions. **Provisional**: see the
@@ -77,6 +79,8 @@ pub mod msg {
     pub const TILE_LAYER: u8 = 0x11;
     /// Ship drawing and collision override (S2C).
     pub const SHIP_VISUAL: u8 = 0x12;
+    /// Extended positions (S2C), see [`pos`](super::pos).
+    pub const POS_EXT: u8 = 0x13;
 }
 
 /// Capability ids.
@@ -311,6 +315,8 @@ pub enum Message {
     TileLayer(Vec<u8>),
     /// `SHIP_VISUAL` (S2C).
     ShipVisual(ShipVisual),
+    /// `POS_EXT` (S2C), sent only to peers granted `positions_ext`.
+    PosExt(pos::PosExt),
 }
 
 impl Message {
@@ -325,6 +331,7 @@ impl Message {
             Self::Data(_) => msg::DATA,
             Self::TileLayer(_) => msg::TILE_LAYER,
             Self::ShipVisual(_) => msg::SHIP_VISUAL,
+            Self::PosExt(_) => msg::POS_EXT,
         }
     }
 }
@@ -351,6 +358,7 @@ fn known_msg(m: u8) -> bool {
             | msg::DATA
             | msg::TILE_LAYER
             | msg::SHIP_VISUAL
+            | msg::POS_EXT
     )
 }
 
@@ -668,6 +676,7 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 sprite_id,
             })
         }
+        msg::POS_EXT => Message::PosExt(pos::PosExt::decode(payload)?),
         _ => return Err(ExtError::UnknownMsg(m)),
     })
 }
@@ -826,6 +835,7 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
                 None => out.push(0),
             }
         }
+        Message::PosExt(p) => out.extend_from_slice(&p.encode()?),
     }
     Ok(())
 }
