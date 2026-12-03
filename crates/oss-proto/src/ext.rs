@@ -279,17 +279,54 @@ pub struct CapsAck {
     pub packs: Vec<AckPack>,
 }
 
+/// Largest `SHIP_VISUAL` `radius_px`; above it the message is malformed.
+pub const MAX_SHIP_RADIUS_PX: u16 = 1024;
+
 /// `SHIP_VISUAL` (S2C).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShipVisual {
     /// Player id.
     pub pid: u16,
-    /// Collision radius in pixels; 0 is the stock radius.
+    /// Collision radius in pixels, 0 to [`MAX_SHIP_RADIUS_PX`]; 0 is the stock
+    /// radius.
     pub radius_px: u16,
     /// Ship 0–7.
     pub ship_kind: u8,
-    /// Sprite from one of the player's packs, if any.
-    pub sprite_id: Option<u16>,
+    /// A ship sheet from one of the receiver's packs, if any.
+    pub sprite: Option<ShipSprite>,
+}
+
+/// The sprite a `SHIP_VISUAL` draws: a ship sheet in one of the packs the
+/// receiver was sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShipSprite {
+    /// Ship sheet id, 1–65535.
+    pub sprite_id: u16,
+    /// The receiver's `pack_idx` of the pack holding the sheet, 0–`0xFFFE`.
+    /// It differs between receivers, so each one is sent its own.
+    pub sheet_pack_idx: u16,
+}
+
+impl ShipVisual {
+    /// Checks the fields the spec bounds: `radius_px`, `ship_kind`, and a
+    /// sprite's `sprite_id` (not 0) and `sheet_pack_idx` (not `0xFFFF`).
+    fn check(&self) -> Result<(), ExtError> {
+        if self.radius_px > MAX_SHIP_RADIUS_PX {
+            return Err(ExtError::Malformed("radius_px"));
+        }
+        if self.ship_kind > 7 {
+            return Err(ExtError::Malformed("ship_kind"));
+        }
+        if let Some(sprite) = self.sprite {
+            if sprite.sprite_id == 0 {
+                return Err(ExtError::Malformed("sprite_id"));
+            }
+            if sprite.sheet_pack_idx == CONTROL {
+                return Err(ExtError::Malformed("sheet_pack_idx"));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// An extension message body. Later versions of the spec may add messages.
@@ -667,15 +704,31 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
         msg::DATA => Message::Data(payload.to_vec()),
         msg::TILE_LAYER => Message::TileLayer(payload.to_vec()),
         msg::SHIP_VISUAL => {
+            // Field by field, so a short body is `truncated` before a bad
+            // value further on is judged.
             let pid = r.u16()?;
             let radius_px = r.u16()?;
+            if radius_px > MAX_SHIP_RADIUS_PX {
+                return Err(ExtError::Malformed("radius_px"));
+            }
             let ship_kind = r.u8()?;
             if ship_kind > 7 {
                 return Err(ExtError::Malformed("ship_kind"));
             }
             let flags = r.u8()?;
-            let sprite_id = if flags & 0x01 != 0 {
-                Some(r.u16()?)
+            let sprite = if flags & 0x01 != 0 {
+                let sprite_id = r.u16()?;
+                if sprite_id == 0 {
+                    return Err(ExtError::Malformed("sprite_id"));
+                }
+                let sheet_pack_idx = r.u16()?;
+                if sheet_pack_idx == CONTROL {
+                    return Err(ExtError::Malformed("sheet_pack_idx"));
+                }
+                Some(ShipSprite {
+                    sprite_id,
+                    sheet_pack_idx,
+                })
             } else {
                 None
             };
@@ -683,7 +736,7 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 pid,
                 radius_px,
                 ship_kind,
-                sprite_id,
+                sprite,
             })
         }
         msg::POS_EXT => Message::PosExt(pos::PosExt::decode(payload)?),
@@ -831,16 +884,15 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
         }
         Message::Data(d) | Message::TileLayer(d) => out.extend_from_slice(d),
         Message::ShipVisual(s) => {
-            if s.ship_kind > 7 {
-                return Err(ExtError::Malformed("ship_kind"));
-            }
+            s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
             out.extend_from_slice(&s.radius_px.to_le_bytes());
             out.push(s.ship_kind);
-            match s.sprite_id {
-                Some(id) => {
+            match s.sprite {
+                Some(sprite) => {
                     out.push(0x01);
-                    out.extend_from_slice(&id.to_le_bytes());
+                    out.extend_from_slice(&sprite.sprite_id.to_le_bytes());
+                    out.extend_from_slice(&sprite.sheet_pack_idx.to_le_bytes());
                 }
                 None => out.push(0),
             }
@@ -926,6 +978,56 @@ mod tests {
         assert_eq!(Frame::decode(&bytes, via).unwrap(), f);
     }
 
+    /// The encoder refuses what the decoder would call malformed, so a server
+    /// cannot send a `SHIP_VISUAL` no client accepts.
+    #[test]
+    fn ship_visual_out_of_range_is_not_encoded() {
+        let ok = ShipVisual {
+            pid: 1,
+            radius_px: MAX_SHIP_RADIUS_PX,
+            ship_kind: 7,
+            sprite: Some(ShipSprite {
+                sprite_id: 1,
+                sheet_pack_idx: 0xFFFE,
+            }),
+        };
+        let encode = |v: ShipVisual| Frame::control(Message::ShipVisual(v)).encode(Via::DATAGRAM);
+        roundtrip(Frame::control(Message::ShipVisual(ok)), Via::DATAGRAM);
+        let sprite = ok.sprite.unwrap();
+        for (bad, field) in [
+            (
+                ShipVisual {
+                    radius_px: MAX_SHIP_RADIUS_PX + 1,
+                    ..ok
+                },
+                "radius_px",
+            ),
+            (ShipVisual { ship_kind: 8, ..ok }, "ship_kind"),
+            (
+                ShipVisual {
+                    sprite: Some(ShipSprite {
+                        sprite_id: 0,
+                        ..sprite
+                    }),
+                    ..ok
+                },
+                "sprite_id",
+            ),
+            (
+                ShipVisual {
+                    sprite: Some(ShipSprite {
+                        sheet_pack_idx: CONTROL,
+                        ..sprite
+                    }),
+                    ..ok
+                },
+                "sheet_pack_idx",
+            ),
+        ] {
+            assert_eq!(encode(bad), Err(ExtError::Malformed(field)), "{field}");
+        }
+    }
+
     #[test]
     fn every_message_round_trips() {
         let caps = Capabilities {
@@ -976,13 +1078,16 @@ mod tests {
                 pid: 42,
                 radius_px: 20,
                 ship_kind: 7,
-                sprite_id: Some(5),
+                sprite: Some(ShipSprite {
+                    sprite_id: 5,
+                    sheet_pack_idx: 0xFFFE,
+                }),
             })),
             Frame::control(Message::ShipVisual(ShipVisual {
                 pid: 1,
                 radius_px: 0,
                 ship_kind: 0,
-                sprite_id: None,
+                sprite: None,
             })),
         ];
         for f in frames {

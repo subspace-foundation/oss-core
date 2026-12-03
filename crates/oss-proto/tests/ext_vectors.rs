@@ -6,8 +6,8 @@ use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::VoiceMessage;
 use oss_proto::ext::{
-    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipVisual, Via,
-    check_ack, compression, transport,
+    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipSprite,
+    ShipVisual, Via, check_ack, compression, transport,
 };
 use serde_json::{Map, Value, json};
 
@@ -174,7 +174,8 @@ fn frame_json(f: &Frame) -> Value {
                 "pid": s.pid,
                 "radius_px": s.radius_px,
                 "ship_kind": s.ship_kind,
-                "sprite_id": s.sprite_id,
+                "sprite_id": s.sprite.map(|v| v.sprite_id),
+                "sheet_pack_idx": s.sprite.map(|v| v.sheet_pack_idx),
             }),
         ),
         other => panic!("no JSON shape for {other:?}"),
@@ -227,7 +228,10 @@ fn frame_from(v: &Value) -> Frame {
             pid: num(&b["pid"]),
             radius_px: num(&b["radius_px"]),
             ship_kind: num(&b["ship_kind"]),
-            sprite_id: (!b["sprite_id"].is_null()).then(|| num(&b["sprite_id"])),
+            sprite: (!b["sprite_id"].is_null()).then(|| ShipSprite {
+                sprite_id: num(&b["sprite_id"]),
+                sheet_pack_idx: num(&b["sheet_pack_idx"]),
+            }),
         }),
         other => panic!("unknown msg {other}"),
     };
@@ -500,9 +504,19 @@ const KNOWN_BAD: &[(&str, &str)] = &[];
 fn run_file(text: &str, spec: &str) -> usize {
     let file: Value = serde_json::from_str(text).unwrap();
     assert_eq!(file["spec"], spec);
-    // Any 0.1.x page: a patch release fixes cases without changing the format.
+    // The page's minor versions this codec implements, any patch release (a
+    // patch fixes cases without changing the format). `extension-packet` is at
+    // 0.2 (SHIP_VISUAL's `sheet_pack_idx`); its `handshake.json` is unchanged
+    // since 0.1.0.
+    let minors: &[&str] = match spec {
+        "extension-packet" => &["0.1.", "0.2."],
+        _ => &["0.1."],
+    };
     let version = file["spec_version"].as_str().unwrap();
-    assert!(version.starts_with("0.1."), "{spec} spec_version {version}");
+    assert!(
+        minors.iter().any(|m| version.starts_with(m)),
+        "{spec} spec_version {version}"
+    );
     let cases = file["cases"].as_array().unwrap();
     let mut failures = Vec::new();
     for case in cases {
@@ -535,7 +549,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 59);
+    assert_eq!(n, 65);
 }
 
 #[test]
@@ -544,7 +558,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 19);
+    assert_eq!(n, 20);
 }
 
 #[test]

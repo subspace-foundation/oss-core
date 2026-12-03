@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.1.0",
+  "spec_version": "0.2.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -341,18 +341,19 @@
             "pid": 42,
             "radius_px": 20,
             "ship_kind": 4,
-            "sprite_id": null
+            "sprite_id": null,
+            "sheet_pack_idx": null
           }
         }
       }
     },
     {
       "id": "decode-ship-visual-sprite",
-      "description": "SHIP_VISUAL with a sprite id.",
+      "description": "SHIP_VISUAL with a sprite id and its sheet's pack index.",
       "section": "ship_visual-s2c-0x12",
       "op": "decode",
       "input": {
-        "bytes_hex": "40011200ffff08000201300007010900",
+        "bytes_hex": "40011200ffff0a0002013000070109000200",
         "via": "datagram"
       },
       "expect": {
@@ -364,7 +365,8 @@
             "pid": 258,
             "radius_px": 48,
             "ship_kind": 7,
-            "sprite_id": 9
+            "sprite_id": 9,
+            "sheet_pack_idx": 2
           }
         }
       }
@@ -1145,7 +1147,7 @@
     },
     {
       "id": "decode-ship-visual-sprite-missing",
-      "description": "The sprite flag is set but the sprite id is missing.",
+      "description": "The sprite flag is set but the sprite id and pack index are missing.",
       "section": "ship_visual-s2c-0x12",
       "op": "decode",
       "input": {
@@ -1158,6 +1160,118 @@
       "tags": [
         "negative"
       ]
+    },
+    {
+      "id": "decode-ship-visual-pack-idx-missing",
+      "description": "The sprite id is present but its sheet's pack index is not.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff08000100100002010900",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ship-visual-radius-too-large",
+      "description": "radius_px 1025 is above the limit.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0600010001040200",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ship-visual-sprite-zero",
+      "description": "sprite_id 0 is malformed.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0a0001001000020100000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ship-visual-sheet-pack-ffff",
+      "description": "sheet_pack_idx 0xFFFF is malformed.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0a000100100002010900ffff",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ship-visual-radius-1024",
+      "description": "radius_px 1024 is the largest allowed.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0600010000040200",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ship_visual",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "pid": 1,
+            "radius_px": 1024,
+            "ship_kind": 2,
+            "sprite_id": null,
+            "sheet_pack_idx": null
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-ship-visual-worked-example",
+      "description": "The worked example: pid 42, radius 48, ship 4, sheet 7 of pack_idx 1.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0a002a003000040107000100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ship_visual",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "pid": 42,
+            "radius_px": 48,
+            "ship_kind": 4,
+            "sprite_id": 7,
+            "sheet_pack_idx": 1
+          }
+        }
+      }
     }
   ]
 }

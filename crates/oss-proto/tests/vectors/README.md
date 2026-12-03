@@ -21,7 +21,11 @@ case counts, so a partial copy fails. To update them, copy the files again
 from a newer commit and change the commit above and the counts in the test.
 
 - `extension-packet/decode.json`, `encode.json`, `handshake.json`: the
-  extension frame and the `CAPS`/`CAPS_ACK` grant check.
+  extension frame and the `CAPS`/`CAPS_ACK` grant check. `decode.json` and
+  `encode.json` are from `d02f396fd80d77da3bbfff9681a3acf396e74ce5`
+  (`extension-packet` 0.2.0, draft: `SHIP_VISUAL` gained `sheet_pack_idx`
+  and bounds on `radius_px` and `sprite_id`); `handshake.json` is unchanged
+  there.
 - `voice-menu/messages.json`: Voice Menu `DATA` payloads.
 - `positions-ext/decode.json`, `encode.json`: `POS_EXT` frame bodies. These
   were written here, from the spec page's layout by an encoder independent of
