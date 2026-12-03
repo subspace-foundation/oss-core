@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.3.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.5.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, `compression` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -37,6 +37,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x03` | `PACK_WANT` | C2S | `sha256[32]` |
 | `0x04` | `PACK_BLOB` | S2C | `sha256[32]`, `u32 zip_len`, archive (normally a long frame in a sized transfer) |
 | `0x05` | `PACK_UNAVAILABLE` | S2C | `sha256[32]`, `u8 reason` (1 not found, 2 refused, 3 busy) |
+| `0x06` | `COMPRESSED` | both | `u8 algorithm` (`0x01` zstd), `u32 raw_len` (1–16 MiB), one zstd frame: a whole packet, compressed. Control (`pack_idx` `0xFFFF`), sent reliably; see [Compression](#compression) |
 | `0x10` | `DATA` | both | opaque, owned by the pack at `pack_idx` |
 | `0x11` | `TILE_LAYER` | S2C | `u8 kind` and its fields: the live tile overlay, see [tile-layer.md](tile-layer.md). The frame carries it as bytes (`Message::TileLayer`); `ext::tile` reads it |
 | `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px` (0–1024, 0 the stock radius), `u8 ship_kind` (0–7), `u8 vis_flags`; bit 0 set: `u16 sprite_id` (1–65535) and `u16 sheet_pack_idx` (the receiver's `pack_idx` of the sheet's pack, never `0xFFFF`) follow. Out-of-range values are `malformed` both ways (`ShipVisual`, `ShipSprite`) |
@@ -61,6 +62,16 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
+
+## Compression
+
+With `compress` granted (zstd is the only algorithm), either side may send a large reliable packet as a `COMPRESSED` frame instead (`ext::compress`). `compress` returns the frame only when the rules allow it and it is shorter than the packet; otherwise the packet goes as it is. `decompress` returns the packet inside, which is then handled as if it had arrived reliably by itself (an inner `0x40` frame as if by sized transfer); without the grant it returns `None` and the frame is ignored, so a peer that did not negotiate compression is unaffected.
+
+- **What is compressed:** reliable packets of at least 1024 bytes. Never core type `0x00`, C2S position `0x03`, S2C positions and map packets (`0x05`, `0x28`, `0x39`, `0x3A`, `0x2A`: maps stay zlib), `CAPS` and `CAPS_ACK`, `PACK_BLOB` and `POS_EXT` (already compact), or `COMPRESSED` itself.
+- **What is accepted:** one zstd frame with no dictionary, a window of at most 8 MiB, a content size (if given) equal to `raw_len`, output of exactly `raw_len` bytes and a matching checksum (if present), and nothing after the frame. Decoding stops as soon as the output would pass `raw_len`, so a small frame cannot expand into a large allocation: block headers are checked before any block is decoded, and an RLE or raw block that would overrun is refused without decoding it.
+- **Errors**, in the spec's order: short body `truncated`; other algorithm, `raw_len` 0 or a bad frame header `malformed`; `raw_len` over 16 MiB or output past it `oversize`; an undecodable block or checksum mismatch `malformed`; input ending early (including inside the checksum) `truncated`; short output or trailing bytes `length_mismatch`; an inner packet that is never compressed `malformed`.
+
+The codec uses `ruzstd` (MIT, pure Rust, `no_std`), behind the `zstd` feature, which is on by default. Without it the sending rules, body and header checks stay available and only `compress` and `decompress` are absent.
 
 ## Position rate
 
