@@ -624,6 +624,55 @@ impl World {
         }
     }
 
+    /// Moves projectile `i` on by `ticks` ticks of flight, as if it had been
+    /// fired that long ago: walls stop or bounce it as in a normal step, and
+    /// its spawn and end ticks move back by as much. Ships are not checked: a
+    /// hit in the past cannot be replayed. Returns `false` when the projectile
+    /// would already be gone (it struck a wall, fell into a wormhole, or its
+    /// life ran out), so the caller drops it.
+    pub(crate) fn fly_ahead(&mut self, i: usize, ticks: u32) -> bool {
+        let tick = self.tick;
+        let terrain = Terrain {
+            map: &self.map,
+            bricks: &self.bricks,
+        };
+        let pr = &mut self.projectiles[i];
+        pr.spawn_tick = pr.spawn_tick.wrapping_sub(ticks);
+        pr.end_tick = pr.end_tick.wrapping_sub(ticks);
+        if tick_reached(tick, pr.end_tick) {
+            return false;
+        }
+        if pr.kind == ProjectileKind::Mine {
+            return true;
+        }
+        let walls = pr.kind != ProjectileKind::Thor;
+        for _ in 0..ticks {
+            let hit_x = move_axis(&terrain, pr, 0, walls);
+            let hit_y = move_axis(&terrain, pr, 1, walls);
+            if hit_x || hit_y {
+                match pr.kind {
+                    ProjectileKind::Bullet | ProjectileKind::Shrapnel if !pr.bouncing => {
+                        return false;
+                    }
+                    ProjectileKind::Bomb => {
+                        if pr.bounces_left == 0 {
+                            return false;
+                        }
+                        pr.bounces_left -= 1;
+                    }
+                    ProjectileKind::Burst => pr.armed = true,
+                    _ => {}
+                }
+            }
+            let p = pr.pos.pixels();
+            if self.map.tile_at_pixel(p.x, p.y) == tile::WORMHOLE {
+                return false;
+            }
+        }
+        pr.prev_pos = pr.pos;
+        true
+    }
+
     fn step_projectile(&mut self, i: usize) -> Outcome {
         let tick = self.tick;
         let terrain = Terrain {
