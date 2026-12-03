@@ -559,14 +559,8 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
 /// Vector cases that are wrong in the vendored spec commit, by
 /// `<spec>/<case id>`, with the result this codec gives instead. Each one must
 /// still be present and still disagree, so the entry goes when a fixed copy is
-/// vendored.
-///
-/// - `decode-unknown-msg-0x06`: `extension-packet` 0.5.0 assigned msg `0x06` to
-///   `COMPRESSED` but kept this older case, which still calls it unassigned.
-const KNOWN_BAD: &[(&str, &str)] = &[(
-    "extension-packet/decode-unknown-msg-0x06",
-    r#"{"msg":"compressed","pack_idx":65535,"long":false,"body":{"body_hex":""}}"#,
-)];
+/// vendored. There are none at the moment.
+const KNOWN_BAD: &[(&str, &str)] = &[];
 
 /// Runs every case in a vector file; returns the number of cases.
 fn run_file(text: &str, spec: &str) -> usize {
