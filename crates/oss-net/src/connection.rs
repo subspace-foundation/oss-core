@@ -27,9 +27,13 @@ pub struct Config {
     pub send_window: usize,
     /// Transmissions of one reliable packet before giving up on the peer.
     pub max_retries: u32,
-    /// Lower bound of the retransmission timeout.
+    /// Lower bound of the retransmission timeout. The timeout itself is the
+    /// measured round trip plus four deviations; the floor only matters on
+    /// fast, steady paths. See `docs/protocol/transport.md`, "Reliable
+    /// delivery", for why 60 ms.
     pub rto_min_ms: u64,
-    /// Upper bound of the retransmission timeout.
+    /// Upper bound of the retransmission timeout, and of the wait between two
+    /// sends of one reliable packet however often it has been resent.
     pub rto_max_ms: u64,
     /// Disconnect after this long without receiving anything.
     pub timeout_ms: u64,
@@ -71,7 +75,7 @@ impl Config {
             recv_window: 32,
             send_window: 24,
             max_retries: 15,
-            rto_min_ms: 250,
+            rto_min_ms: 60,
             rto_max_ms: 2_000,
             timeout_ms: 30_000,
             max_big: 65_536,
@@ -744,6 +748,14 @@ impl Connection {
         self.rtt_avg
     }
 
+    /// The current retransmission timeout (ms): the smoothed round trip plus
+    /// four deviations, within [`Config::rto_min_ms`] and
+    /// [`Config::rto_max_ms`]. A reliable packet unacknowledged this long after
+    /// its first send is sent again.
+    pub fn rto_ms(&self) -> u64 {
+        self.rto()
+    }
+
     /// Round-trip time of the last accepted time sync (ticks), if any.
     pub fn sync_rtt_ticks(&self) -> Option<u32> {
         self.sync_rtt
@@ -1361,8 +1373,9 @@ impl Connection {
 
         // Give up on the peer if a due reliable has used all its retries.
         let rto = self.rto();
+        let cap = self.cfg.rto_max_ms;
         let due = |r: &InFlight| {
-            r.sends == 0 || now.saturating_sub(r.last_sent) >= u64::from(r.sends) * rto
+            r.sends == 0 || now.saturating_sub(r.last_sent) >= resend_after(rto, cap, r.sends)
         };
         if self
             .in_flight
@@ -1437,7 +1450,7 @@ impl Connection {
         }
         let rto = self.rto();
         for r in &self.in_flight {
-            t = t.min(r.last_sent + u64::from(r.sends.max(1)) * rto);
+            t = t.min(r.last_sent + resend_after(rto, self.cfg.rto_max_ms, r.sends.max(1)));
         }
         if !self.pending.is_empty() || self.unreliable_len() > 0 || !self.acks.is_empty() {
             t = 0;
@@ -1447,4 +1460,14 @@ impl Connection {
         }
         Some(t)
     }
+}
+
+/// How long after its last send a reliable packet sent `sends` times (at least
+/// once) is sent again: `rto` doubled for each resend so far, never more than
+/// `cap` ([`Config::rto_max_ms`]) unless `rto` itself is. Doubling keeps a
+/// stalled path from being flooded at the short timeout a fast path measures,
+/// and keeps the time before [`Config::max_retries`] gives up about 22 s after the first send.
+fn resend_after(rto: u64, cap: u64, sends: u32) -> u64 {
+    let doublings = sends.saturating_sub(1).min(16);
+    (rto << doublings).min(cap.max(rto))
 }

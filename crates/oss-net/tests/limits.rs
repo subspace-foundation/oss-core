@@ -193,11 +193,12 @@ fn growing_the_window_keeps_buffered_packets() {
     drain(&mut client, &mut got);
     assert_eq!(got.len(), 50);
     got.clear();
-    // One reliable per datagram: sequence numbers 50..74.
+    // One reliable per datagram: sequence numbers 50..74, all at one
+    // instant, so none is due for a resend while they are collected.
     let mut datagrams = Vec::new();
     for i in 50..74u8 {
         server.send(&ADDR, &[0x71, i], true);
-        server.tick(5_000 + u64::from(i) * 10);
+        server.tick(5_000);
         while let Some((_, d)) = server.poll_transmit() {
             datagrams.push(d);
         }

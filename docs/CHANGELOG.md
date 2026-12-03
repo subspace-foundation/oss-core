@@ -4,6 +4,10 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-net (a lost reliable is resent sooner)
+
+**Behaviour change.** The default `Config::rto_min_ms` is 60 ms; it was 250. The retransmission timeout is still the measured round trip plus four deviations, so on a lossy path a lost weapon packet or kill message is now resent after about that, rather than after at least 250 ms. Resends now back off by doubling (`RTO·2^(k−1)`, at most `rto_max_ms`), where they were linear, so a stalled path is not flooded and the connection still gives up about 22 s after the first send at the floor (about 26 s at 250 ms). New `Connection::rto_ms()` reports the current timeout. A consumer that sets `rto_min_ms` itself keeps its own value. The reasons are in [protocol/transport.md](protocol/transport.md#reliable-delivery).
+
 ### oss-proto (extension frame and capability handshake)
 
 **New, additive.** Module `oss_proto::ext` encodes and decodes the Open SubSpace extension frame, spec 0.1.0 (draft): `Frame::decode`/`Frame::encode` with `Via::Datagram { max_frame }` or `Via::Sized`, the messages `CAPS`, `CAPS_ACK`, `PACK_WANT`, `PACK_BLOB`, `PACK_UNAVAILABLE`, `DATA`, `TILE_LAYER` and `SHIP_VISUAL`, and `check_ack`, which refuses a `CAPS_ACK` that grants anything the `CAPS` did not offer. `ext::voice::VoiceMessage` covers the Voice Menu `DATA` payloads. Errors are `ExtError`, named as in the spec (`code()`); `is_ignorable()` marks an unknown `proto` or `msg`.

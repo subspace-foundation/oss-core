@@ -62,11 +62,13 @@ Continuum uses extra setup steps (`00 10`, `00 11`), described in [encryption](e
 - Each direction has its own sequence counter. It starts at 0, increases by one per reliable datagram, and is signed (negative values are invalid).
 - **Receiving `00 03`**: if `seq − expected ≥ window` (32 on servers), drop it **without** acking; the sender will retransmit. Otherwise ack it, even if it is a duplicate or was already delivered. Store it, then deliver stored payloads strictly in order. Each delivered payload is processed as a complete packet, and can itself be a cluster, a big-data slice, a sized chunk or another core packet. A reliable nested directly inside a reliable is rejected.
 - **Acks** are not cumulative: `00 04 seq` acknowledges exactly one packet. Senders normally batch the acks from one pass into a cluster.
-- **Retransmission** uses `RTO = clamp(avg + 4·dev, 250 ms, 2000 ms)`. The estimate starts at avg 200 ms and dev 100 ms, and is updated only from acks of packets sent exactly once:
+- **Retransmission** uses `RTO = clamp(avg + 4·dev, 60 ms, 2000 ms)`. The estimate starts at avg 200 ms and dev 100 ms, and is updated only from acks of packets sent exactly once:
   - `dev ← (3·dev + |avg − sample|) / 4`
   - `avg ← (7·avg + sample) / 8`
-- Backoff is linear: a packet sent *k* times is resent once `k·RTO` has passed since its last send.
-- After 15 transmissions without an ack, the connection is dropped.
+- Backoff doubles: a packet sent *k* times is resent once `RTO·2^(k−1)` has passed since its last send, never more than 2000 ms.
+- After 15 transmissions without an ack, the connection is dropped when the 15th send's timeout runs out: about 22 s after the first send at the 60 ms floor, about 26 s at 250 ms (it was 30 s at 250 ms with linear backoff).
+- **Why the floor is 60 ms (it was 250).** The game sends its weapon packets and kill messages reliably, so a lost one is drawn a whole RTO late. At 250 ms the floor, not the path, set that delay on every round trip under about 200 ms: at a 100 ms round trip with 1% loss, the slowest 5% of kill messages were seen about 370 ms after they happened, against a median of about 110. `avg + 4·dev` already covers the path's own jitter, and an ack comes back on the peer's next flush (every 10 ms on the server, every frame on the client), so a lower floor adds few spurious resends: in `oss-net`'s simulation of the latency audit's lossy profiles, resends stay at what the losses need. 60 ms leaves room for a client's frame and the server's tick on top of a very short round trip. TCP's floor is 200 ms or more because receivers there may hold an ack back for up to 200 ms; nothing here does.
+- **Why the backoff doubles (it was linear).** The first resend is unchanged: one RTO after the first send. Later ones, on a path that has stopped answering, wait 2, 4, 8 … times as long, up to 2 s. Linear backoff at a 60 ms floor would resend every 60–120 ms through an outage and give up after only about 7 s. With doubling, a path that stops answering gets five resends in the first 2 s (at 60, 180, 420, 900 and 1860 ms) and then about one every 2 s (the cap), and the connection gives up after about 22 s.
 - Only a limited number of reliables are in flight at once; ASSS's limit grows with its bandwidth estimate.
 
 ## Clustering (`00 0E`)
