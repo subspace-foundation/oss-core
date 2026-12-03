@@ -782,13 +782,16 @@ fn remote_ship_glides_to_small_corrections_and_jumps_big_ones() {
     let i = w.add_remote_ship(7, 0, 1);
     w.set_remote_state(i, &report(8000, 8000, 0), 0);
     assert_eq!(w.ships[i].pos.pixels().x, 8000);
-    // 20 px off: no jump, but there after 200 ms.
+    // 20 px off: no jump, halfway after 30 ms and there after 60 ms.
     w.set_remote_state(i, &report(8020, 8000, 0), 0);
     assert_eq!(w.ships[i].pos.pixels().x, 8000);
-    hold(ShipInput::default(), 10, &mut w);
+    hold(ShipInput::default(), 3, &mut w);
     let x = w.ships[i].pos.pixels().x;
     assert!((8008..=8012).contains(&x), "{x}");
-    hold(ShipInput::default(), 15, &mut w);
+    hold(ShipInput::default(), 3, &mut w);
+    assert_eq!(w.ships[i].pos.pixels().x, 8020);
+    // and stays there once the glide is over
+    hold(ShipInput::default(), 20, &mut w);
     assert_eq!(w.ships[i].pos.pixels().x, 8020);
     // 100 px off: jump.
     w.set_remote_state(i, &report(8120, 8000, 0), 0);
