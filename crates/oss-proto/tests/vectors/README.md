@@ -28,12 +28,11 @@ from a newer commit and change the commit above and the counts in the test.
   there. All three were updated from
   `616d369fab5b5c6df215b0582316e2d2c4383f04` (`extension-packet` 0.3.0,
   draft: the `position_rate` capability), which 0.4.0 left unchanged.
-  `decode.json` and `encode.json` were then updated from
+  `encode.json` was then updated from
   `fb6b6664d027dd798ea6c889ac41b6f0a173703a` (`extension-packet` 0.5.0,
-  draft: the `COMPRESSED` message). One older case there,
-  `decode-unknown-msg-0x06`, still expects `0x06` to be unknown; the test lists
-  it in `KNOWN_BAD` with the result 0.5.0 actually gives, until a fixed copy
-  is vendored.
+  draft: the `COMPRESSED` message), and `decode.json` from
+  `0f743f9b690044fb1a75bbeda3a843945194d6d1` (`extension-packet` 0.5.1,
+  draft: the unknown-msg case moved from `0x06` to `0x07`).
 - `extension-packet/transport.json`: the core transport limits a granted
   `max_datagram` sets, from `f0b115f0c95e46c61358572b16602b30a144a515`
   (`extension-packet` 0.4.0, draft).

@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.5.0",
+  "spec_version": "0.5.1",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -743,12 +743,12 @@
       ]
     },
     {
-      "id": "decode-unknown-msg-0x06",
-      "description": "msg 0x06 is not assigned in version 1.",
+      "id": "decode-unknown-msg-0x07",
+      "description": "msg 0x07 is not assigned in version 1.",
       "section": "unknown-proto-and-msg",
       "op": "decode",
       "input": {
-        "bytes_hex": "40010600ffff0000",
+        "bytes_hex": "40010700ffff0000",
         "via": "datagram"
       },
       "expect": {
