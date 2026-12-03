@@ -1,6 +1,6 @@
 # Extended positions (`POS_EXT`): design
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). **Status: design, not implemented.** This page proposes the record, the batching and the one rule for clients that have the capability; it has no codec or vectors yet ([the follow-up](#implementation-and-follow-up)). The normative draft is the `positions-ext` page of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions). Load figures are in [performance.md](../performance.md#extended-positions-pos_ext).
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). **Status: codec implemented (`oss_proto::ext::pos`); server relay and client decoder not yet.** This page proposes the record, the batching and the one rule for clients that have the capability ([implementation and follow-up](#implementation-and-follow-up)). The normative draft is the `positions-ext` page of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions). Load figures are in [performance.md](../performance.md#extended-positions-pos_ext).
 
 ## What it is for
 
@@ -92,4 +92,9 @@ The zone's share with `POS_EXT` is an estimate: it lies between the original enc
 
 ## Implementation and follow-up
 
-The codec is not implemented here. It is filed as [oss-core#10](https://github.com/subspace-foundation/oss-core/issues/10): the `oss-proto` codec and round-trip tests, conformance vectors on the spec page, the server's relay (one encoder per granted peer) and the client's decoder. That issue also re-measures the zone's own share with the real encoder in place of the estimate above.
+- **Codec:** `oss_proto::ext::pos`. `PosExt` and `PosRecord` encode and decode the frame body, and `Message::PosExt` carries it in the extension frame. `PosExt::batch` packs a tick's records, in order, into as few messages as fit the datagram frame limit (at most 255 records each). `is_newer` is the modulo-2^32 time order a receiver keeps the newest record by. The decoder never panics and allocates nothing beyond what the body's bytes can hold.
+- **Vectors:** 34 decode and 19 encode cases in `crates/oss-proto/tests/vectors/extensions/positions-ext/`, run by `tests/ext_vectors.rs`. They were written from the spec page by an encoder independent of the codec. They are proposed for the spec repository in [subspace-extensions#15](https://github.com/subspace-foundation/subspace-extensions/issues/15).
+- **Still to do**, tracked by [oss-core#10](https://github.com/subspace-foundation/oss-core/issues/10):
+  - the server's relay: [oss-server#26](https://github.com/subspace-foundation/oss-server/issues/26);
+  - the client's decoder: [oss-client#42](https://github.com/subspace-foundation/oss-client/issues/42);
+  - a `POS_EXT` mode in the zone soak, which measures the zone's own share with the real encoder in place of the estimate above: [oss-server#27](https://github.com/subspace-foundation/oss-server/issues/27).

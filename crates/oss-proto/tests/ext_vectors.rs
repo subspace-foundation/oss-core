@@ -2,6 +2,7 @@
 //! `oss_proto::ext`. The vectors are vendored under `vectors/extensions/`;
 //! see `vectors/README.md` for where they come from.
 
+use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::voice::VoiceMessage;
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipVisual, Via,
@@ -272,6 +273,100 @@ fn voice_from(v: &Value) -> VoiceMessage {
     }
 }
 
+const REC_KEYS: &[&str] = &[
+    "pid",
+    "dt",
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "rotation",
+    "status",
+    "bounty",
+    "energy",
+    "extra_hex",
+    "weapon",
+    "latency",
+    "ext_hex",
+];
+
+fn pos_json(p: &PosExt) -> Value {
+    let records: Vec<Value> = p
+        .records
+        .iter()
+        .map(|r| {
+            let mut m = Map::new();
+            m.insert("pid".into(), json!(r.pid));
+            m.insert("dt".into(), json!(r.dt));
+            m.insert("x".into(), json!(r.x));
+            m.insert("y".into(), json!(r.y));
+            m.insert("vx".into(), json!(r.vx));
+            m.insert("vy".into(), json!(r.vy));
+            m.insert("rotation".into(), json!(r.rotation));
+            m.insert("status".into(), json!(r.status));
+            m.insert("bounty".into(), json!(r.bounty));
+            if let Some(e) = r.energy {
+                m.insert("energy".into(), json!(e));
+            }
+            if let Some(x) = &r.extra {
+                m.insert("extra_hex".into(), json!(to_hex(x)));
+            }
+            if let Some(w) = r.weapon {
+                m.insert("weapon".into(), json!(w));
+            }
+            if let Some(l) = r.latency {
+                m.insert("latency".into(), json!(l));
+            }
+            if let Some(e) = &r.ext {
+                m.insert("ext_hex".into(), json!(to_hex(e)));
+            }
+            Value::Object(m)
+        })
+        .collect();
+    json!({ "base_time": p.base_time, "records": records })
+}
+
+fn int<T: TryFrom<i64>>(v: &Value) -> T
+where
+    T::Error: std::fmt::Debug,
+{
+    T::try_from(v.as_i64().unwrap()).unwrap()
+}
+
+fn pos_from(v: &Value) -> PosExt {
+    let records = v["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            for k in r.as_object().unwrap().keys() {
+                assert!(REC_KEYS.contains(&k.as_str()), "unknown record key {k}");
+            }
+            let opt = |k: &str| r.get(k).filter(|v| !v.is_null());
+            PosRecord {
+                pid: num(&r["pid"]),
+                dt: int(&r["dt"]),
+                x: int(&r["x"]),
+                y: int(&r["y"]),
+                vx: int(&r["vx"]),
+                vy: int(&r["vy"]),
+                rotation: num(&r["rotation"]),
+                status: num(&r["status"]),
+                bounty: num(&r["bounty"]),
+                energy: opt("energy").map(num),
+                extra: opt("extra_hex").map(|h| hex(h.as_str().unwrap()).try_into().unwrap()),
+                weapon: opt("weapon").map(num),
+                latency: opt("latency").map(num),
+                ext: opt("ext_hex").map(|h| hex(h.as_str().unwrap())),
+            }
+        })
+        .collect();
+    PosExt {
+        base_time: num(&v["base_time"]),
+        records,
+    }
+}
+
 // ---- running a file ----
 
 /// Runs one op, returning the spec's result object or error name.
@@ -297,6 +392,10 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
         ("voice-menu", "decode") => voice_json(&VoiceMessage::decode(&bytes("payload_hex"))?),
         ("voice-menu", "encode") => {
             json!({ "payload_hex": to_hex(&voice_from(&input["message"]).encode()?) })
+        }
+        ("positions-ext", "decode") => pos_json(&PosExt::decode(&bytes("bytes_hex"))?),
+        ("positions-ext", "encode") => {
+            json!({ "bytes_hex": to_hex(&pos_from(input).encode()?) })
         }
         other => panic!("no runner for {other:?}"),
     })
@@ -360,6 +459,41 @@ fn voice_menu_messages() {
         "voice-menu",
     );
     assert_eq!(n, 16);
+}
+
+#[test]
+fn positions_ext_decode() {
+    let n = run_file(
+        include_str!("vectors/extensions/positions-ext/decode.json"),
+        "positions-ext",
+    );
+    assert_eq!(n, 34);
+}
+
+#[test]
+fn positions_ext_encode() {
+    let n = run_file(
+        include_str!("vectors/extensions/positions-ext/encode.json"),
+        "positions-ext",
+    );
+    assert_eq!(n, 19);
+}
+
+/// Every successful `POS_EXT` decode vector re-encodes to the same bytes,
+/// apart from trailing bytes the decoder ignores.
+#[test]
+fn positions_ext_decoded_vectors_re_encode() {
+    let file: Value =
+        serde_json::from_str(include_str!("vectors/extensions/positions-ext/decode.json")).unwrap();
+    for case in file["cases"].as_array().unwrap() {
+        if case["expect"].get("ok").is_none() {
+            continue;
+        }
+        let bytes = hex(case["input"]["bytes_hex"].as_str().unwrap());
+        let msg = PosExt::decode(&bytes).unwrap();
+        let again = msg.encode().unwrap();
+        assert_eq!(again[..], bytes[..again.len()], "{}", case["id"]);
+    }
 }
 
 /// Every successful decode vector re-encodes to the same bytes.

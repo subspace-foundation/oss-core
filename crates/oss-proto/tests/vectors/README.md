@@ -23,3 +23,8 @@ from a newer commit and change the commit above and the counts in the test.
 - `extension-packet/decode.json`, `encode.json`, `handshake.json`: the
   extension frame and the `CAPS`/`CAPS_ACK` grant check.
 - `voice-menu/messages.json`: Voice Menu `DATA` payloads.
+- `positions-ext/decode.json`, `encode.json`: `POS_EXT` frame bodies. These
+  were written here, from the spec page's layout by an encoder independent of
+  `ext::pos`, and are proposed to the spec repository unchanged in
+  subspace-extensions#15. Once they merge there, they are vendored from that
+  commit like the rest.
