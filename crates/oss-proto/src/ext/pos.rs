@@ -467,9 +467,25 @@ impl PosExtWriter {
     /// open. A record too big for any frame never fits; [`push`](Self::push)
     /// refuses it.
     pub fn fits(&self, rec: &PosRecord) -> bool {
+        self.fits_len(rec.encoded_len())
+    }
+
+    fn fits_len(&self, len: usize) -> bool {
         let used = self.buf.len().saturating_sub(COUNT_AT + 1);
         let used = if self.count == 0 { 0 } else { used };
-        self.count < MAX_RECORDS && used + rec.encoded_len() <= self.budget
+        self.count < MAX_RECORDS && used + len <= self.budget
+    }
+
+    /// Starts a frame if none is open.
+    fn open(&mut self) {
+        if self.count == 0 {
+            self.buf.clear();
+            self.buf.extend_from_slice(&[TYPE, PROTO, msg::POS_EXT, 0]);
+            self.buf.extend_from_slice(&CONTROL.to_le_bytes());
+            self.buf.extend_from_slice(&[0, 0]);
+            self.buf.extend_from_slice(&self.base_time.to_le_bytes());
+            self.buf.push(0);
+        }
     }
 
     /// Adds `rec` to the open frame, opening one if none is. Fails, writing
@@ -481,14 +497,7 @@ impl PosExtWriter {
         if !self.fits(rec) {
             return Err(ExtError::Oversize);
         }
-        if self.count == 0 {
-            self.buf.clear();
-            self.buf.extend_from_slice(&[TYPE, PROTO, msg::POS_EXT, 0]);
-            self.buf.extend_from_slice(&CONTROL.to_le_bytes());
-            self.buf.extend_from_slice(&[0, 0]);
-            self.buf.extend_from_slice(&self.base_time.to_le_bytes());
-            self.buf.push(0);
-        }
+        self.open();
         rec.encode_into(&mut self.buf)?;
         self.count += 1;
         Ok(())
@@ -531,6 +540,104 @@ impl PosExtWriter {
             send(frame);
         }
         Ok(())
+    }
+
+    /// As [`write_all`](Self::write_all), for records encoded once in
+    /// `store`, taken in the order of `indexes`: the bytes are copied, not
+    /// encoded again. A server sending the same update to many recipients
+    /// encodes it once this way, as the original position packets are.
+    /// Gives the same frames as `write_all` with the same records.
+    ///
+    /// Errors with [`ExtError::Oversize`] for a record too big for any
+    /// frame; frames before it have already been handed on. Panics if an
+    /// index is not one `store` gave.
+    pub fn write_all_encoded(
+        &mut self,
+        store: &EncodedRecords,
+        indexes: impl IntoIterator<Item = usize>,
+        mut send: impl FnMut(&[u8]),
+    ) -> Result<(), ExtError> {
+        self.count = 0;
+        for i in indexes {
+            let rec = store.get(i);
+            if !self.fits_len(rec.len()) {
+                if self.count == 0 {
+                    return Err(ExtError::Oversize);
+                }
+                send(self.finish().unwrap_or_default());
+                if !self.fits_len(rec.len()) {
+                    return Err(ExtError::Oversize);
+                }
+            }
+            self.open();
+            self.buf.extend_from_slice(rec);
+            self.count += 1;
+        }
+        if let Some(frame) = self.finish() {
+            send(frame);
+        }
+        Ok(())
+    }
+}
+
+/// Records encoded once, each checked as [`PosExtWriter::push`] checks it,
+/// for [`PosExtWriter::write_all_encoded`] to copy into many recipients'
+/// frames. Keeps its buffers when [`clear`](Self::clear)ed, so reusing one
+/// allocates nothing once warm.
+///
+/// ```
+/// use oss_proto::ext::pos::{EncodedRecords, PosExtWriter, PosRecord};
+///
+/// let mut store = EncodedRecords::default();
+/// let a = store.push(&PosRecord::new(1, 0, 256, 256)).unwrap();
+/// let b = store.push(&PosRecord::new(2, 0, 512, 512)).unwrap();
+///
+/// let mut w = PosExtWriter::new(480).unwrap();
+/// let mut frames = Vec::new();
+/// w.write_all_encoded(&store, [b, a], |f| frames.push(f.to_vec())).unwrap();
+/// assert_eq!(frames.len(), 1);
+/// assert_eq!(frames[0].len(), 8 + 5 + 2 * 19);
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct EncodedRecords {
+    bytes: Vec<u8>,
+    /// Where each record ends in `bytes`.
+    ends: Vec<usize>,
+}
+
+impl EncodedRecords {
+    /// Encodes `rec` and returns its index. Fails, storing nothing, with
+    /// [`ExtError::Malformed`] for a record [`PosExt::encode`] would refuse.
+    pub fn push(&mut self, rec: &PosRecord) -> Result<usize, ExtError> {
+        let start = self.bytes.len();
+        if let Err(e) = rec.encode_into(&mut self.bytes) {
+            self.bytes.truncate(start);
+            return Err(e);
+        }
+        self.ends.push(self.bytes.len());
+        Ok(self.ends.len() - 1)
+    }
+
+    /// The encoded bytes of record `i`. Panics if `i` is out of range.
+    pub fn get(&self, i: usize) -> &[u8] {
+        let start = if i == 0 { 0 } else { self.ends[i - 1] };
+        &self.bytes[start..self.ends[i]]
+    }
+
+    /// How many records are stored.
+    pub fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    /// Whether none are.
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Forgets every record, keeping the buffers.
+    pub fn clear(&mut self) {
+        self.bytes.clear();
+        self.ends.clear();
     }
 }
 
@@ -764,5 +871,80 @@ mod tests {
                 let _ = PosExt::decode(&b);
             }
         }
+    }
+
+    /// A mix of tails and sizes, so frames split at different points.
+    fn varied(n: u16) -> Vec<PosRecord> {
+        (0..n)
+            .map(|i| {
+                let mut r = PosRecord::new(i, -(i as i16), i32::from(i) * 300, -2_000);
+                r.rotation = (i % 40) as u8;
+                r.bounty = i * 7;
+                match i % 5 {
+                    0 => r.energy = Some(i),
+                    1 => r.extra = Some([i as u8; 10]),
+                    2 => r.weapon = Some(0x1234),
+                    3 => r.ext = Some(alloc::vec![9; usize::from(i % 30)]),
+                    _ => {}
+                }
+                if i % 3 == 0 {
+                    r.latency = Some(i as u8);
+                }
+                r
+            })
+            .collect()
+    }
+
+    /// Written once and copied, records give exactly the frames that
+    /// encoding each one gives, at any frame limit and in any order.
+    #[test]
+    fn encoded_records_give_the_same_frames() {
+        let recs = varied(300);
+        let mut store = EncodedRecords::default();
+        for r in &recs {
+            store.push(r).unwrap();
+        }
+        assert_eq!(store.len(), recs.len());
+        // reversed, with repeats: a recipient's own order of shared updates
+        let order: Vec<usize> = (0..recs.len()).rev().chain([5, 5, 0]).collect();
+        for max_frame in [100, 200, 480, 1400, 70_000] {
+            let mut a = PosExtWriter::new(max_frame).unwrap();
+            let mut b = PosExtWriter::new(max_frame).unwrap();
+            a.set_base_time(77);
+            b.set_base_time(77);
+            let (mut fa, mut fb) = (Vec::new(), Vec::new());
+            a.write_all(order.iter().map(|&i| &recs[i]), |f| fa.push(f.to_vec()))
+                .unwrap();
+            b.write_all_encoded(&store, order.iter().copied(), |f| fb.push(f.to_vec()))
+                .unwrap();
+            assert!(fa.len() > 1 || max_frame == 70_000, "{max_frame}: splits");
+            assert_eq!(fa, fb, "max_frame {max_frame}");
+        }
+    }
+
+    #[test]
+    fn encoded_records_refuse_what_push_refuses() {
+        let mut store = EncodedRecords::default();
+        let mut bad = PosRecord::new(1, 0, 0, 0);
+        bad.rotation = MAX_ROTATION + 1;
+        assert!(matches!(store.push(&bad), Err(ExtError::Malformed(_))));
+        assert!(store.is_empty(), "nothing stored on error");
+        let i = store.push(&PosRecord::new(2, 0, 0, 0)).unwrap();
+        assert_eq!((i, store.get(i).len()), (0, RECORD_LEN));
+
+        // a record too big for any frame of this limit
+        let mut big = PosRecord::new(3, 0, 0, 0);
+        big.extra = Some([0; 10]);
+        let j = store.push(&big).unwrap();
+        let mut w = PosExtWriter::new(HEADER_LEN + BODY_HEADER_LEN + RECORD_LEN).unwrap();
+        let mut sent = 0;
+        assert_eq!(
+            w.write_all_encoded(&store, [i, j, i], |_| sent += 1),
+            Err(ExtError::Oversize)
+        );
+        assert_eq!(sent, 1, "the frame before it was handed on");
+
+        store.clear();
+        assert!(store.is_empty());
     }
 }
