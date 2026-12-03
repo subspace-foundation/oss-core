@@ -135,7 +135,7 @@ impl World {
             ship.lerp_ticks = 0;
         } else {
             // Close: glide the difference in until about when the next report
-            // is due. What does not divide evenly (under 20 thousandths of a
+            // is due. What does not divide evenly (under 20 millionths of a
             // pixel) is applied at once, so the glide lands exactly.
             let g = glide_ticks(since_last);
             let n = g as i64;
