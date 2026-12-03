@@ -1,4 +1,4 @@
-//! `COMPRESSED`: larglet fail = |e| Walk { end: at, error: Some((index, e)), checksum_cut: false }; reliable packets sent compressed with zstd once
+//! `COMPRESSED`: large reliable packets sent compressed with zstd once
 //! `compress` is granted (spec page `compression` 0.1.0, draft).
 //!
 //! A sender wraps a reliable game packet of at least [`MIN_LEN`] bytes in one
@@ -349,7 +349,9 @@ mod codec {
         };
         fd.init(&mut src)
             .map_err(|_| ExtError::Malformed("zstd frame header"))?;
-        let mut out = Vec::new();
+        // Never more than raw_len: reserved once, and a chunk that would pass
+        // it is refused before it is appended.
+        let mut out = Vec::with_capacity(raw_len);
         let mut index = 0;
         loop {
             // A structural error decides once decoding reaches its block.
@@ -363,10 +365,10 @@ mod codec {
                 .map_err(|_| ExtError::Malformed("zstd block cannot be decoded"))?;
             index += 1;
             if let Some(chunk) = fd.collect() {
+                if out.len() + chunk.len() > raw_len {
+                    return Err(ExtError::Oversize);
+                }
                 out.extend_from_slice(&chunk);
-            }
-            if out.len() > raw_len {
-                return Err(ExtError::Oversize);
             }
             if finished {
                 break;
