@@ -33,6 +33,9 @@ Always build with `--release`.
 | `--cipher` | `vie` | `none`, `vie` or `opensec` |
 | `--seed` | 1 | random seed |
 | `--batch` / `--batch-full` | off / 0 | relay positions batched per tick instead of one `0x28` each; see [Extended positions](#extended-positions-pos_ext) |
+| `--transfer` / `--transfer-ms` | 0 / 10000 | the server sends each player a reliable transfer of this many KB this often; see [Large reliables](#large-reliables-with-a-granted-max_datagram) |
+| `--transfer-big` | off | send transfers as one big packet (`00 08/09`) instead of a sized transfer (`00 0A`) |
+| `--max-datagram` | off | both ends use the limits a granted `max_datagram` of N sets |
 
 **What the fan-out means.** SubSpace servers don't send every player's position to everyone: far-away players are updated rarely or not at all. A real server's arena logic, such as radar range and weapon relay, is not simulated here; only the transport cost of the resulting traffic is measured.
 
@@ -197,6 +200,34 @@ For context, the whole map (`--fanout 82`, one run) gives the same picture:
 | original | 406,135 | 1.26% | 3.50% |
 | batched, 56% full | 278,863 | 1.36% | 3.45% |
 | `POS_EXT`, 23-byte | 55,338 | 1.12% | 3.78% |
+
+## Large reliables with a granted `max_datagram`
+
+Measured 2026-12-03 for [oss-core#6](https://github.com/subspace-foundation/oss-core/issues/6): Apple M5 Max, macOS, Rust 1.100.0, release build. A granted `max_datagram` of N (spec page `extension-packet`, "Core transport with `max_datagram`") raises the largest datagram to N, transfer slices to N − 32 and the reliable window to 64. `--max-datagram N` makes both ends switch as soon as they connect: the client with `Connection::use_limits` when it connects, the server when it sees the connection, as each would on `CAPS_ACK`.
+
+The scenario: 50 players, 30 s, no churn, VIE, 40 ms one-way latency plus 0–10 ms jitter. Each player receives a 64 KB sized transfer every 5 s (300 transfers in the measured period) and sends a reliable chat every 2 s that the server broadcasts to all, so small reliables share each connection with the transfers. Transfer time runs from queueing the transfer on the server to the whole payload arriving at the client. Chat latency runs from the server queueing a chat to the client receiving it. Every run delivered every transfer and every chat. The counts are deterministic.
+
+```sh
+cargo run --release -p oss-net --example soak -- --peers 50 --seconds 30 --churn-ms 0 \
+  --chat-interval 2000 --transfer 64 --transfer-ms 5000 --loss 2 [--max-datagram 1200]
+```
+
+| Loss each way | Limits | Transfer time, mean / p95 / max (ms) | Per transfer | Chat latency p95 / max (ms) |
+|---|---|---|---|---|
+| 0% | classic | 899 / 990 / 1,030 | 583 kbit/s | 100 / 150 |
+| 0% | `max_datagram` 1200 | **60** / 60 / 60 | 8,738 kbit/s | 60 / 60 |
+| 2% | classic | 1,604 / 2,690 / 4,740 | 327 kbit/s | 560 / 1,710 |
+| 2% | `max_datagram` 1200 | **245** / 310 / 810 | 2,136 kbit/s | 260 / 810 |
+| 5% | classic | 3,229 / 7,630 / 13,390 | 162 kbit/s | 1,560 / 5,380 |
+| 5% | `max_datagram` 1200 | **403** / 810 / 2,560 | 1,300 kbit/s | 400 / 2,550 |
+
+With the grant a 64 KB transfer is 57 slices of 1,168 bytes, which fit one 64-packet window: it arrives one trip after it is sent, and a loss costs one retransmission timeout (250 ms at this latency) rather than another round of a 24-packet window refilled 25 slices at a time. Classic limits need 137 slices of 480 bytes. Under loss the grant makes transfers 6.5–8× faster at the mean, and the p95 wait of chats queued behind a transfer falls to between a half and a quarter. Bytes sent by the server fell by 1% without loss and by 8–12% with it: fewer datagrams carry fewer headers, and fewer of them are retransmitted.
+
+With `--transfer-big` (one 64 KB big packet, all slices queued at once) the classic times are 556, 1,222 and 2,418 ms mean at 0, 2 and 5% loss and the granted ones the same as sized. Without the grant, a big packet's slices sit ahead of every later reliable on the connection: chat p95 at 2% loss is 1,270 ms, against 260 ms with the grant. With OpenSec and a 1400-byte grant, 30 players, 2% loss, transfers take 206 ms mean.
+
+**Without `--transfer`** nothing changes: the default 500-player run gives the same delivery and disconnect counts and the same CPU (0.86% against 0.89% with `--max-datagram 1200`).
+
+**Slices are cut to fit.** N counts the whole datagram, encryption included. OpenSec adds 21 bytes, so an N − 32 slice with its 6-byte reliable header and 6-byte sized header would come to N + 1. `oss-net` now cuts a slice to what fits in `max_send` after the cipher's overhead. That also fixes the same one-byte overshoot with classic limits (a 513-byte datagram for each full sized slice under OpenSec), which receivers tolerated because they accept 520 bytes plus overhead. VIE and unencrypted sessions are unchanged.
 
 ## Change found by the harness
 

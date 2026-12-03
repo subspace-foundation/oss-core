@@ -7,7 +7,7 @@
 //! that, packs exchange opaque [`Message::Data`] on their `pack_idx`.
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.3.0, draft), together with
+//! Open SubSpace extension spec (version 0.4.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
@@ -609,6 +609,50 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         max_frame: g
             .max_datagram
             .map_or(DEFAULT_FRAME_LIMIT, |n| usize::from(n) - DATAGRAM_OVERHEAD),
+    })
+}
+
+/// The core transport limits for a session, from its granted `max_datagram`
+/// (spec page `extension-packet`, "Core transport with `max_datagram`").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransportLimits {
+    /// Largest core datagram on the wire, headers and encryption included.
+    pub max_datagram: usize,
+    /// Extension frame limit for datagrams.
+    pub max_frame: usize,
+    /// Largest slice of a big packet (`00 08`/`00 09`) or a sized transfer
+    /// (`00 0A`), before its own header. A sender whose cipher adds more than
+    /// the spec's headroom cuts slices smaller so datagrams stay within
+    /// `max_datagram`.
+    pub chunk: usize,
+    /// Reliable window in packets, or `None` for the original protocol's.
+    pub reliable_window: Option<u16>,
+}
+
+/// Reliable window with `max_datagram` granted.
+pub const GRANTED_RELIABLE_WINDOW: u16 = 64;
+
+/// The transport limits a granted `max_datagram` of `granted` sets, or the
+/// original transport's for `None`. An N outside [`MAX_DATAGRAM_RANGE`] is
+/// [`ExtError::Malformed`].
+pub fn transport_limits(granted: Option<u16>) -> Result<TransportLimits, ExtError> {
+    let Some(n) = granted else {
+        return Ok(TransportLimits {
+            max_datagram: DEFAULT_FRAME_LIMIT + DATAGRAM_OVERHEAD,
+            max_frame: DEFAULT_FRAME_LIMIT,
+            chunk: DEFAULT_FRAME_LIMIT,
+            reliable_window: None,
+        });
+    };
+    if !MAX_DATAGRAM_RANGE.contains(&n) {
+        return Err(ExtError::Malformed("max_datagram"));
+    }
+    let n = usize::from(n);
+    Ok(TransportLimits {
+        max_datagram: n,
+        max_frame: n - DATAGRAM_OVERHEAD,
+        chunk: n - DATAGRAM_OVERHEAD,
+        reliable_window: Some(GRANTED_RELIABLE_WINDOW),
     })
 }
 

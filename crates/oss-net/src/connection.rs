@@ -91,6 +91,44 @@ impl Default for Config {
     }
 }
 
+/// Larger transport limits, as a granted `max_datagram` sets them (spec page
+/// `extension-packet`, "Core transport with `max_datagram`").
+///
+/// A connection starts with its [`Config`]'s limits, which interoperate with
+/// every original peer. Two peers that negotiated larger ones switch with
+/// [`Connection::accept_limits`] and [`Connection::use_limits`], in the order
+/// the spec gives, so neither ever sends what the other would drop. Limits only
+/// grow: a call never lowers anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Largest datagram on the wire, encryption included.
+    pub max_datagram: usize,
+    /// Largest slice of a big packet (`00 08/09`) or sized transfer (`00 0A`).
+    pub chunk: usize,
+    /// Reliable window: packets accepted ahead of the next expected one, and
+    /// reliables kept unacknowledged at once.
+    pub window: u32,
+}
+
+impl Limits {
+    /// The reliable window a granted `max_datagram` sets.
+    pub const GRANTED_WINDOW: u32 = 64;
+
+    /// Bytes of each datagram left for the core, reliable and encryption
+    /// headers around a slice: `max_datagram` − `chunk`.
+    pub const HEADROOM: usize = 32;
+
+    /// The limits of a granted `max_datagram` of `n` bytes (512–1400).
+    pub fn granted(n: u16) -> Self {
+        let max_datagram = usize::from(n);
+        Self {
+            max_datagram,
+            chunk: max_datagram - Self::HEADROOM,
+            window: Self::GRANTED_WINDOW,
+        }
+    }
+}
+
 /// Why a connection ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisconnectReason {
@@ -238,6 +276,9 @@ enum State {
 
 /// Maximum nesting of clusters/reliables processed recursively.
 const MAX_DEPTH: u32 = 4;
+/// The reliable header (`00 03` and a 4-byte sequence number) around each
+/// reliable packet.
+const RELIABLE_HEADER: usize = 6;
 
 /// How long a client connection holds the next rung of a step down when the
 /// rung it left closed something on the server and the driver did not take a
@@ -635,6 +676,69 @@ impl Connection {
         self.pending.len() + self.in_flight.len()
     }
 
+    /// The limits this connection accepts from the peer and sends with now.
+    pub fn limits(&self) -> (Limits, Limits) {
+        let accept = Limits {
+            max_datagram: self.cfg.max_recv,
+            chunk: self.cfg.chunk_size,
+            window: self.cfg.recv_window,
+        };
+        let send = Limits {
+            max_datagram: self.cfg.max_send,
+            chunk: self.cfg.chunk_size,
+            window: self.cfg.send_window as u32,
+        };
+        (accept, send)
+    }
+
+    /// Starts accepting datagrams of up to `limits.max_datagram` bytes and
+    /// reliables up to `limits.window` ahead. Reliables already buffered out of
+    /// order are kept. Accepting more than the peer sends is harmless, so a
+    /// client calls this when it offers `max_datagram` (sends `CAPS`), before it
+    /// knows what is granted. Never lowers a limit.
+    pub fn accept_limits(&mut self, limits: Limits) {
+        self.cfg.max_recv = self.cfg.max_recv.max(limits.max_datagram);
+        let old = self.recv_ring.len();
+        let new = (limits.window.max(1) as usize).max(old);
+        self.cfg.recv_window = self.cfg.recv_window.max(new as u32);
+        if new == old {
+            return;
+        }
+        // Slot `i` held the sequence number in `expected..expected + old` that
+        // is `i` modulo `old`; move it to its slot modulo `new`.
+        let mut ring: Vec<Option<Vec<u8>>> = (0..new).map(|_| None).collect();
+        let base = self.expected.rem_euclid(old as i32) as usize;
+        for (i, slot) in self.recv_ring.drain(..).enumerate() {
+            if let Some(p) = slot {
+                let ahead = (i + old - base) % old;
+                let seq = self.expected.wrapping_add(ahead as i32);
+                ring[seq.rem_euclid(new as i32) as usize] = Some(p);
+            }
+        }
+        self.recv_ring = ring;
+    }
+
+    /// Starts sending with `limits`: datagrams of up to `limits.max_datagram`
+    /// bytes, transfer slices of `limits.chunk`, and up to `limits.window`
+    /// reliables in flight. Also accepts them ([`Connection::accept_limits`]).
+    /// Call it only once the peer accepts them: a server when it sends the
+    /// `CAPS_ACK` granting them, a client when it receives that `CAPS_ACK`.
+    /// Never lowers a limit; packets already queued keep their slicing.
+    pub fn use_limits(&mut self, limits: Limits) {
+        self.accept_limits(limits);
+        self.cfg.max_send = self.cfg.max_send.max(limits.max_datagram);
+        self.cfg.chunk_size = self.cfg.chunk_size.max(limits.chunk);
+        let window = limits.window as usize;
+        if window > self.cfg.send_window {
+            // Keep sized transfers filling the larger window: scale the refill
+            // threshold and batch with it.
+            let scale = |v: usize| v * window / self.cfg.send_window.max(1);
+            self.cfg.sized_threshold = scale(self.cfg.sized_threshold);
+            self.cfg.sized_batch = scale(self.cfg.sized_batch);
+            self.cfg.send_window = window;
+        }
+    }
+
     /// Smoothed round-trip time from reliable acknowledgements (ms).
     pub fn rtt_ms(&self) -> u64 {
         self.rtt_avg
@@ -730,8 +834,16 @@ impl Connection {
         self.unreliable.iter().map(VecDeque::len).sum()
     }
 
+    /// Slice size for big (`header` 2) and sized (`header` 6) transfers: the
+    /// configured chunk, cut down if the slice with its own header, the
+    /// reliable header and the cipher's overhead would not fit in `max_send`.
+    fn slice_size(&self, header: usize) -> usize {
+        let fits = self.max_plain().saturating_sub(RELIABLE_HEADER + header);
+        self.cfg.chunk_size.min(fits).max(1)
+    }
+
     fn send_big(&mut self, packet: &[u8]) {
-        let n = self.cfg.chunk_size.max(1);
+        let n = self.slice_size(2);
         let chunks: Vec<&[u8]> = packet.chunks(n).collect();
         let last = chunks.len() - 1;
         for (i, c) in chunks.into_iter().enumerate() {
@@ -1184,10 +1296,13 @@ impl Connection {
         if unacked >= self.cfg.sized_threshold {
             return;
         }
+        if self.sized_out.is_empty() {
+            return;
+        }
+        let n = self.slice_size(6);
         let Some(s) = self.sized_out.front_mut() else {
             return;
         };
-        let n = self.cfg.chunk_size.max(1);
         let total = s.data.len() as u32;
         let mut queued = Vec::new();
         for _ in 0..self.cfg.sized_batch {
