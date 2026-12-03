@@ -505,7 +505,9 @@ impl Grant {
 pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
     let (o, g) = (&caps.caps, &ack.caps);
     // Decoded values are always in range; hand-built ones may not be.
-    if g.max_datagram.is_some_and(|n| !MAX_DATAGRAM_RANGE.contains(&n)) {
+    if g.max_datagram
+        .is_some_and(|n| !MAX_DATAGRAM_RANGE.contains(&n))
+    {
         return Err(ExtError::Malformed("max_datagram"));
     }
     let subset = |granted: &[u8], offered: &[u8]| granted.iter().all(|id| offered.contains(id));
