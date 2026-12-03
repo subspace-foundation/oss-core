@@ -173,7 +173,7 @@ Every run delivered every reliable packet.
 
 The zone's frames confirm the transport model above:
 - 100,100 frames per second against the 104,751 modelled.
-- 17.4 records in 365 bytes a frame, which is 20.2 bytes a record against the modelled 20. Every record carries the latency byte, and every fifth carries a weapon word.
+- 17.4 records in 365 bytes a frame on average. After the 13-byte frame header, that is 20.2 bytes a record against the modelled 20.
 
 Re-run on the same day, the transport medians (three runs each) were 4.44% against 2.83% with VIE (−36%) and 10.78% against 10.34% with OpenSec (−4%). Modelling every frame at the measured average of 365 bytes, `--batch 20:13:365`, is the pessimistic bound: 2.96% (−33%) and 10.86% (+1%).
 
@@ -187,7 +187,7 @@ The zone's figure is above the estimate because of the allocations. The flush al
 | batched | 6.1% | 4.19% | about 10.3% |
 | `POS_EXT`, 19-byte | 8.8% (measured; allocating) | 2.72–2.83% | about 11.6% |
 
-With OpenSec the totals are about 13.5%, 15.4% and 19.1%. Until the `POS_EXT` flush stops allocating, it is the dearest of the three for the whole server, although it is the cheapest for the transport. With the zone at the original encoding's 3.0%, it would be about 5.8% with VIE. Everything fits 20% here, but only because the machine is fast. On the machine the budget was measured against, the original encoding needs about 27% (VIE) for this scenario, as described in [Fan-out](#fan-out-what-asss-relay-rules-cost). Only the ratios carry over: `POS_EXT` takes about 36–39% off the transport with VIE and 4% with OpenSec. It does not close the budget for a quarter-map arena on that machine by itself.
+The original and batched rows are the earlier runs. On the 2026-12-03 runs the original is about 7.4% (3.0 + 4.44), and the `POS_EXT` row uses those runs. With OpenSec the totals are about 13.5%, 15.4% and 19.1%. Until the `POS_EXT` flush stops allocating, it is the dearest of the three for the whole server, although it is the cheapest for the transport. With the zone at the original encoding's 3.0%, it would be about 5.8% with VIE. Everything fits 20% here, but only because the machine is fast. On the machine the budget was measured against, the original encoding needs about 27% (VIE) for this scenario, as described in [Fan-out](#fan-out-what-asss-relay-rules-cost). Only the ratios carry over: `POS_EXT` takes about 36–39% off the transport with VIE and 4% with OpenSec. It does not close the budget for a quarter-map arena on that machine by itself.
 
 For context, the whole map (`--fanout 82`, one run) gives the same picture:
 
