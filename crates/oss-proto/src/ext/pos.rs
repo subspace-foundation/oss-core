@@ -8,7 +8,9 @@
 //! `docs/protocol/positions-ext.md` for the design.
 //!
 //! [`PosExt::batch`] packs a tick's records into as few frames as fit a frame
-//! limit, and [`is_newer`] is the modulo-2^32 time order a receiver uses to
+//! limit. [`PosExtWriter`] does the same straight into whole encoded frames in
+//! a buffer it keeps, allocating nothing once warm, for a server that relays
+//! every tick. [`is_newer`] is the modulo-2^32 time order a receiver uses to
 //! keep the newest record per `pid`.
 //!
 //! ```
@@ -29,7 +31,7 @@
 
 use alloc::vec::Vec;
 
-use super::{ExtError, Frame, HEADER_LEN, Message, Rd};
+use super::{CONTROL, ExtError, Frame, HEADER_LEN, Message, PROTO, Rd, TYPE, msg};
 
 /// Size of the frame body's header: `base_time` and `count`.
 pub const BODY_HEADER_LEN: usize = 5;
@@ -377,6 +379,158 @@ impl PosExt {
     /// This message as a control [`Frame`].
     pub fn into_frame(self) -> Frame {
         Frame::control(Message::PosExt(self))
+    }
+}
+
+/// Writes `POS_EXT` frames, extension header included, into a buffer it keeps
+/// and reuses, so relaying positions every tick allocates nothing once the
+/// buffer has grown to one frame.
+///
+/// Records go into the open frame with [`push`](Self::push) while they
+/// [`fit`](Self::fits). [`finish`](Self::finish) closes the frame and lends its
+/// bytes, ready to send as a datagram; the next push opens a new one. Frames
+/// are split exactly as [`PosExt::batch`] splits them (at the frame limit and
+/// at [`MAX_RECORDS`]), and each is byte-for-byte what [`Frame::encode`] gives
+/// for that [`PosExt`] as a control frame.
+///
+/// ```
+/// use oss_proto::ext::pos::{PosExtWriter, PosRecord};
+///
+/// let mut w = PosExtWriter::new(480).unwrap();
+/// w.set_base_time(100_000);
+/// let mut sent = Vec::new();
+/// for pid in 0..30 {
+///     let rec = PosRecord::new(pid, 0, 0, 0);
+///     if !w.fits(&rec) {
+///         sent.push(w.finish().unwrap().len());
+///     }
+///     w.push(&rec).unwrap();
+/// }
+/// sent.extend(w.finish().map(|f| f.len()));
+/// // 24 records of 19 bytes fill a 480-byte frame; 6 are left for a second.
+/// assert_eq!(sent, [8 + 5 + 24 * 19, 8 + 5 + 6 * 19]);
+/// ```
+///
+/// [`write_all`](Self::write_all) runs that loop for a whole tick.
+#[derive(Debug, Clone)]
+pub struct PosExtWriter {
+    buf: Vec<u8>,
+    base_time: u32,
+    /// Bytes of records one frame may hold.
+    budget: usize,
+    /// Records in the open frame; 0 when none is open.
+    count: usize,
+}
+
+/// Where `base_time` and `count` sit in a frame.
+const BASE_AT: usize = HEADER_LEN;
+const COUNT_AT: usize = HEADER_LEN + 4;
+
+impl PosExtWriter {
+    /// A writer for frames of at most `max_frame` bytes, header included: the
+    /// session's datagram frame limit. Allocates one frame's worth of buffer.
+    /// Fails with [`ExtError::Oversize`] if not even an empty frame fits.
+    pub fn new(max_frame: usize) -> Result<Self, ExtError> {
+        let mut w = Self {
+            buf: Vec::new(),
+            base_time: 0,
+            budget: 0,
+            count: 0,
+        };
+        w.set_max_frame(max_frame)?;
+        w.buf
+            .reserve(max_frame.min(HEADER_LEN + usize::from(u16::MAX)));
+        Ok(w)
+    }
+
+    /// Changes the frame limit (as when the session's grant changes), for the
+    /// next frame opened. Discards an open frame that was not finished.
+    pub fn set_max_frame(&mut self, max_frame: usize) -> Result<(), ExtError> {
+        let budget = max_frame
+            .checked_sub(HEADER_LEN + BODY_HEADER_LEN)
+            .ok_or(ExtError::Oversize)?;
+        // The header's length field is a u16.
+        self.budget = budget.min(usize::from(u16::MAX) - BODY_HEADER_LEN);
+        self.count = 0;
+        Ok(())
+    }
+
+    /// Sets the base time of the open frame and of every frame after it.
+    pub fn set_base_time(&mut self, base_time: u32) {
+        self.base_time = base_time;
+        if self.count > 0 {
+            self.buf[BASE_AT..BASE_AT + 4].copy_from_slice(&base_time.to_le_bytes());
+        }
+    }
+
+    /// Whether `rec` fits in the open frame, or in an empty one when none is
+    /// open. A record too big for any frame never fits; [`push`](Self::push)
+    /// refuses it.
+    pub fn fits(&self, rec: &PosRecord) -> bool {
+        let used = self.buf.len().saturating_sub(COUNT_AT + 1);
+        let used = if self.count == 0 { 0 } else { used };
+        self.count < MAX_RECORDS && used + rec.encoded_len() <= self.budget
+    }
+
+    /// Adds `rec` to the open frame, opening one if none is. Fails, writing
+    /// nothing, with [`ExtError::Malformed`] for a record [`PosExt::encode`]
+    /// would refuse, and with [`ExtError::Oversize`] if it does not
+    /// [`fit`](Self::fits): [`finish`](Self::finish) the frame first.
+    pub fn push(&mut self, rec: &PosRecord) -> Result<(), ExtError> {
+        rec.check()?;
+        if !self.fits(rec) {
+            return Err(ExtError::Oversize);
+        }
+        if self.count == 0 {
+            self.buf.clear();
+            self.buf.extend_from_slice(&[TYPE, PROTO, msg::POS_EXT, 0]);
+            self.buf.extend_from_slice(&CONTROL.to_le_bytes());
+            self.buf.extend_from_slice(&[0, 0]);
+            self.buf.extend_from_slice(&self.base_time.to_le_bytes());
+            self.buf.push(0);
+        }
+        rec.encode_into(&mut self.buf)?;
+        self.count += 1;
+        Ok(())
+    }
+
+    /// Closes the open frame and lends its encoded bytes, or `None` if no
+    /// record was pushed since the last frame. The bytes stay valid until the
+    /// writer is next changed.
+    pub fn finish(&mut self) -> Option<&[u8]> {
+        if self.count == 0 {
+            return None;
+        }
+        // Both fit: count <= MAX_RECORDS and the body <= u16::MAX by budget.
+        self.buf[COUNT_AT] = self.count as u8;
+        let body = (self.buf.len() - HEADER_LEN) as u16;
+        self.buf[6..8].copy_from_slice(&body.to_le_bytes());
+        self.count = 0;
+        Some(&self.buf)
+    }
+
+    /// Writes `records` as frames, handing each finished frame to `send`, in
+    /// order. Discards an open frame that was not finished first.
+    ///
+    /// Errors as [`push`](Self::push) does for a malformed record or one too
+    /// big for any frame. Unlike [`PosExt::batch`], frames before the bad
+    /// record have already been handed on; the rest are not.
+    pub fn write_all<'r>(
+        &mut self,
+        records: impl IntoIterator<Item = &'r PosRecord>,
+        mut send: impl FnMut(&[u8]),
+    ) -> Result<(), ExtError> {
+        self.count = 0;
+        for rec in records {
+            if !self.fits(rec) && self.count > 0 {
+                send(self.finish().unwrap_or_default());
+            }
+            self.push(rec)?;
+        }
+        if let Some(frame) = self.finish() {
+            send(frame);
+        }
+        Ok(())
     }
 }
 
