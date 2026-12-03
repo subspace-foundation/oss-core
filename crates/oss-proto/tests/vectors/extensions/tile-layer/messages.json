@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "tile-layer",
-  "spec_version": "0.1.0",
+  "spec_version": "0.1.1",
   "description": "Decoding and encoding TILE_LAYER bodies.",
   "cases": [
     {
@@ -222,7 +222,7 @@
       },
       "expect": {
         "ok": {
-          "body_hex": "0200000000000400040000"
+          "body_hex": "02000000000004000400"
         }
       }
     },
@@ -267,22 +267,6 @@
       "expect": {
         "ok": {
           "kind": "reset"
-        }
-      }
-    },
-    {
-      "id": "encode-reset-trailing-ignored",
-      "description": "Bytes after the last field of a kind are ignored.",
-      "section": "layout",
-      "op": "encode",
-      "input": {
-        "message": {
-          "kind": "reset"
-        }
-      },
-      "expect": {
-        "ok": {
-          "body_hex": "03ffff"
         }
       }
     },
