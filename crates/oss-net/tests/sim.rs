@@ -66,6 +66,8 @@ struct Sim {
     s2c: Link,
     client_events: Vec<Event>,
     server_events: Vec<Event>,
+    /// Drop every client-to-server datagram (a path that stalls one way).
+    drop_c2s: bool,
 }
 
 impl Sim {
@@ -94,6 +96,7 @@ impl Sim {
             s2c: Link::default(),
             client_events: Vec::new(),
             server_events: Vec::new(),
+            drop_c2s: false,
         }
     }
 
@@ -113,7 +116,9 @@ impl Sim {
         self.client.tick(cn);
         self.server.tick(self.now);
         while let Some(d) = self.client.poll_transmit() {
-            self.c2s.push(&mut self.rng, self.net, self.now, d);
+            if !self.drop_c2s {
+                self.c2s.push(&mut self.rng, self.net, self.now, d);
+            }
         }
         while let Some((_, d)) = self.server.poll_transmit() {
             self.s2c.push(&mut self.rng, self.net, self.now, d);
@@ -512,5 +517,155 @@ fn garbage_never_panics() {
             while c.poll_transmit().is_some() {}
             while server.poll_transmit().is_some() {}
         }
+    }
+}
+
+// ---- retransmission timing ---------------------------------------------------
+
+/// Sends `n` reliables from the client, one every `gap` ms, and runs until all
+/// are acknowledged, so the client's round-trip estimate settles.
+fn warm_up(sim: &mut Sim, n: u32, gap: u64) {
+    for i in 0..n {
+        sim.client.send(&make(i, 20), true);
+        for _ in 0..gap / 10 {
+            sim.step();
+        }
+    }
+    for _ in 0..200 {
+        sim.step();
+    }
+}
+
+/// On a fast, steady path the timeout follows the measured round trip (plus
+/// four deviations) down to the 60 ms floor instead of stopping at 250 ms, and
+/// a lost reliable is resent that soon.
+#[test]
+fn a_lost_reliable_is_resent_after_the_measured_timeout() {
+    let net = Net {
+        loss: 0,
+        dup: 0,
+        min_delay: 10,
+        jitter: 0,
+    };
+    let mut sim = Sim::new(11, net, false);
+    sim.connect();
+    warm_up(&mut sim, 40, 50);
+    let rto = sim.client.rto_ms();
+    assert!(
+        (60..=80).contains(&rto),
+        "a 20-30 ms round trip gives the floor or just above it, got {rto} ms"
+    );
+    let before = sim.client.stats().retransmits;
+    sim.drop_c2s = true;
+    sim.client.send(&make(999, 20), true);
+    sim.step();
+    sim.drop_c2s = false;
+    let sent = sim.now;
+    while sim.client.stats().retransmits == before {
+        sim.step();
+        assert!(sim.now - sent < 1_000, "never resent");
+    }
+    let waited = sim.now - sent;
+    assert!(
+        waited >= rto && waited <= rto + 20,
+        "resent after {waited} ms with a {rto} ms timeout"
+    );
+    assert!(waited < 250, "sooner than the old floor");
+}
+
+/// When the path stalls, each resend waits twice as long as the one before, up
+/// to `rto_max_ms` (2 s), and the connection gives up after 15 sends, about
+/// 20 s on: no burst of resends at the short timeout, and no early drop.
+#[test]
+fn resends_back_off_to_the_cap_and_give_up_after_about_twenty_seconds() {
+    let net = Net {
+        loss: 0,
+        dup: 0,
+        min_delay: 10,
+        jitter: 0,
+    };
+    let mut sim = Sim::new(12, net, false);
+    sim.connect();
+    warm_up(&mut sim, 40, 50);
+    let rto = sim.client.rto_ms();
+    sim.drop_c2s = true;
+    sim.client.send(&make(998, 20), true);
+    let start = sim.now;
+    let mut resends = Vec::new();
+    let mut last = sim.client.stats().retransmits;
+    loop {
+        sim.step();
+        let r = sim.client.stats().retransmits;
+        if r != last {
+            resends.push(sim.now - start);
+            last = r;
+        }
+        if sim
+            .client_events
+            .iter()
+            .any(|e| matches!(e, Event::Disconnected(DisconnectReason::ReliableRetries)))
+        {
+            break;
+        }
+        assert!(sim.now - start < 40_000, "never gave up: {resends:?}");
+    }
+    let gave_up = sim.now - start;
+    assert_eq!(resends.len(), 14, "15 sends in all: {resends:?}");
+    let gaps: Vec<u64> = std::iter::once(resends[0])
+        .chain(resends.windows(2).map(|w| w[1] - w[0]))
+        .collect();
+    for (i, g) in gaps.iter().enumerate() {
+        let want = (rto << i).min(2_000);
+        assert!(
+            *g >= want && *g <= want + 20,
+            "gap {i} was {g} ms, expected {want} ms: {gaps:?}"
+        );
+    }
+    assert!(
+        (15_000..=25_000).contains(&gave_up),
+        "gave up after {gave_up} ms"
+    );
+}
+
+/// The latency audit's lossy profiles (round trips of 100 ms ±20 with 1% loss
+/// each way and 180 ms ±40 with 3%, split evenly between the directions):
+/// every reliable arrives, and resends stay close to what the
+/// loss itself needs (a lost packet or a lost ack each cost one) rather than
+/// piling up spurious ones from a timeout shorter than the path.
+#[test]
+fn no_resend_storm_on_the_lossy_profiles() {
+    for (loss, min_delay, jitter) in [(1, 40, 20), (3, 70, 40)] {
+        let net = Net {
+            loss,
+            dup: 0,
+            min_delay,
+            jitter,
+        };
+        let mut sim = Sim::new(13 + loss, net, false);
+        sim.connect();
+        let n = 600u32;
+        let before = sim.client.stats();
+        for i in 0..n {
+            sim.client.send(&make(i, 30), true);
+            for _ in 0..5 {
+                sim.step();
+            }
+        }
+        sim.run_until(60_000, |s| {
+            packets(&s.server_events)
+                .iter()
+                .filter(|p| p[0] >= 0x40)
+                .count()
+                >= n as usize
+        });
+        let resent = sim.client.stats().retransmits - before.retransmits;
+        // Each loss of a reliable or its ack costs about one resend: about
+        // 2 × loss of them. Allow twice that before calling it a storm.
+        let allowed = u64::from(n) * 2 * loss * 2 / 100 + 5;
+        eprintln!(
+            "loss {loss}%, {min_delay}+{jitter} ms: {resent} resends for {n} reliables (allowed {allowed}), rto {} ms",
+            sim.client.rto_ms()
+        );
+        assert!(resent <= allowed, "{resent} resends for {n} reliables");
     }
 }
