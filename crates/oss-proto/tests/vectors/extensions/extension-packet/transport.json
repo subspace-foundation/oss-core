@@ -1,0 +1,117 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.4.0",
+  "description": "The core transport limits a granted max_datagram sets.",
+  "cases": [
+    {
+      "id": "limits-not-granted",
+      "description": "No max_datagram granted: the original transport.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": null
+      },
+      "expect": {
+        "ok": {
+          "max_datagram": 512,
+          "max_frame": 480,
+          "chunk": 480,
+          "reliable_window": null
+        }
+      }
+    },
+    {
+      "id": "limits-minimum",
+      "description": "The smallest N still switches to the 64-packet window.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": 512
+      },
+      "expect": {
+        "ok": {
+          "max_datagram": 512,
+          "max_frame": 480,
+          "chunk": 480,
+          "reliable_window": 64
+        }
+      }
+    },
+    {
+      "id": "limits-1000",
+      "description": "A 1000-byte grant.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": 1000
+      },
+      "expect": {
+        "ok": {
+          "max_datagram": 1000,
+          "max_frame": 968,
+          "chunk": 968,
+          "reliable_window": 64
+        }
+      }
+    },
+    {
+      "id": "limits-1200",
+      "description": "The recommended largest N.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": 1200
+      },
+      "expect": {
+        "ok": {
+          "max_datagram": 1200,
+          "max_frame": 1168,
+          "chunk": 1168,
+          "reliable_window": 64
+        }
+      }
+    },
+    {
+      "id": "limits-maximum",
+      "description": "The largest N allowed.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": 1400
+      },
+      "expect": {
+        "ok": {
+          "max_datagram": 1400,
+          "max_frame": 1368,
+          "chunk": 1368,
+          "reliable_window": 64
+        }
+      }
+    },
+    {
+      "id": "limits-below-range",
+      "description": "N below 512.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": 511
+      },
+      "expect": {
+        "error": "malformed"
+      }
+    },
+    {
+      "id": "limits-above-range",
+      "description": "N above 1400.",
+      "section": "core-transport-with-max_datagram",
+      "op": "transport_limits",
+      "input": {
+        "max_datagram": 1401
+      },
+      "expect": {
+        "error": "malformed"
+      }
+    }
+  ]
+}

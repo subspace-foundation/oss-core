@@ -27,7 +27,10 @@ from a newer commit and change the commit above and the counts in the test.
   and bounds on `radius_px` and `sprite_id`); `handshake.json` is unchanged
   there. All three were updated from
   `616d369fab5b5c6df215b0582316e2d2c4383f04` (`extension-packet` 0.3.0,
-  draft: the `position_rate` capability).
+  draft: the `position_rate` capability), which 0.4.0 left unchanged.
+- `extension-packet/transport.json`: the core transport limits a granted
+  `max_datagram` sets, from `f0b115f0c95e46c61358572b16602b30a144a515`
+  (`extension-packet` 0.4.0, draft).
 - `position-rate/thin.json`: the thinning rule for a fast sender's positions,
   from `616d369fab5b5c6df215b0582316e2d2c4383f04` (`position-rate` 0.1.0, draft).
 - `voice-menu/messages.json`: Voice Menu `DATA` payloads.

@@ -33,8 +33,8 @@ use std::time::{Duration, Instant};
 
 use oss_net::opensec::{Entropy, OpenSecAcceptor, OpenSecClientHandshake, ServerKey};
 use oss_net::{
-    Config, Connection, Event, Handshake, NullAcceptor, Priority, SendFlags, Server, VieAcceptor,
-    VieClientHandshake,
+    Config, Connection, Event, Handshake, Limits, NullAcceptor, Priority, SendFlags, Server,
+    VieAcceptor, VieClientHandshake,
 };
 
 // ---- heap tracking --------------------------------------------------------------
@@ -117,6 +117,10 @@ struct Opts {
     json: bool,
     max_cpu: Option<f64>,
     batch: Option<Batch>,
+    transfer_kb: usize,
+    transfer_ms: u64,
+    transfer_big: bool,
+    max_datagram: Option<u16>,
 }
 
 /// `--batch`: relayed positions are queued per recipient during a tick and
@@ -150,6 +154,10 @@ impl Default for Opts {
             json: false,
             max_cpu: None,
             batch: None,
+            transfer_kb: 0,
+            transfer_ms: 10_000,
+            transfer_big: false,
+            max_datagram: None,
         }
     }
 }
@@ -177,6 +185,14 @@ options (defaults in brackets):
                        (10:1:480 is 0x39; 20:13:480 a POS_EXT frame) [off]
   --batch-full PCT     with --batch, PCT of relayed positions still go out at
                        once as a full 16-byte 0x28 [0]
+  --transfer KB        the server sends each player a KB-kilobyte reliable
+                       transfer (a map or pack download); 0 = none [0]
+  --transfer-ms MS     interval between one player's transfers [10000]
+  --transfer-big       send transfers as one big packet (00 08/09) instead of
+                       a sized transfer (00 0A); at most 64 KB
+  --max-datagram N     both ends use the limits a granted max_datagram of N
+                       sets (512..=1400): larger datagrams and slices, and a
+                       64-packet reliable window [off: classic limits]
 ";
 
 fn parse() -> Result<Opts, String> {
@@ -231,12 +247,25 @@ fn parse() -> Result<Opts, String> {
                     None => return Err("--batch-full needs --batch first".into()),
                 }
             }
+            "--transfer" => o.transfer_kb = num(val()?)? as usize,
+            "--transfer-ms" => o.transfer_ms = num(val()?)?.max(10),
+            "--transfer-big" => o.transfer_big = true,
+            "--max-datagram" => {
+                let n = num(val()?)?;
+                if !(512..=1400).contains(&n) {
+                    return Err(format!("--max-datagram {n}: need 512..=1400"));
+                }
+                o.max_datagram = Some(n as u16);
+            }
             "-h" | "--help" => return Err(HELP.into()),
             other => return Err(format!("unknown option {other}\n\n{HELP}")),
         }
     }
     if !["none", "vie", "opensec"].contains(&o.cipher.as_str()) {
         return Err(format!("unknown cipher {}", o.cipher));
+    }
+    if o.transfer_big && o.transfer_kb > 64 {
+        return Err("--transfer-big carries at most 64 KB".into());
     }
     Ok(o)
 }
@@ -303,6 +332,16 @@ const S2C_POSITION: u8 = 0x28;
 const BATCH_39: u8 = 0x39;
 const EXT_40: u8 = 0x40;
 const CHAT: u8 = 0x06;
+/// First byte of a `--transfer` payload, followed by the time it was queued.
+const TRANSFER: u8 = 0x70;
+
+/// The `q` quantile (0..=1) of sorted `v`, or 0 if empty.
+fn quantile(v: &[u64], q: f64) -> u64 {
+    if v.is_empty() {
+        return 0;
+    }
+    v[((v.len() - 1) as f64 * q).round() as usize]
+}
 
 #[derive(Default)]
 struct Totals {
@@ -354,7 +393,13 @@ fn main() -> ExitCode {
             "none" => Box::new(VieClientHandshake::unencrypted()),
             _ => Box::new(VieClientHandshake::new(rng.next() as u32)),
         };
-        Connection::client(Config::client(), hs, now)
+        let mut c = Connection::client(Config::client(), hs, now);
+        // A client that offers max_datagram accepts the larger limits from the
+        // moment it sends CAPS; it sends with them once the grant arrives.
+        if let Some(n) = o.max_datagram {
+            c.accept_limits(Limits::granted(n));
+        }
+        c
     };
 
     let mut peers: BTreeMap<u32, Peer> = BTreeMap::new();
@@ -408,6 +453,14 @@ fn main() -> ExitCode {
     let mut pending: Vec<Vec<u8>> = Vec::new();
     let mut full_rng = Rng(o.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut entry_buf = [0u8; 512];
+    // `--transfer`: next transfer time per address; completion times (ms) of
+    // transfers queued in the measured period; delivery latency (ms) of chats
+    // sent in it.
+    let mut next_transfer: BTreeMap<u32, u64> = BTreeMap::new();
+    let mut transfers_sent = 0u64;
+    let mut transfer_times: Vec<u64> = Vec::new();
+    let mut chat_latency: Vec<u64> = Vec::new();
+    let mut transfer_buf = vec![0u8; o.transfer_kb * 1024];
 
     // Stagger joins over the first two seconds.
     let join_gap = (2_000 / o.peers.max(1) as u64).max(1);
@@ -508,8 +561,20 @@ fn main() -> ExitCode {
                 }
             }
             while let Some(e) = p.conn.poll_event() {
+                if matches!(e, Event::Connected)
+                    && let Some(n) = o.max_datagram
+                {
+                    // The CAPS_ACK granting it, in a real session.
+                    p.conn.use_limits(Limits::granted(n));
+                }
                 if let Event::Packet(pk) = e {
                     match pk[0] {
+                        TRANSFER if pk.len() >= 9 => {
+                            let sent = u64::from_le_bytes(pk[1..9].try_into().unwrap());
+                            if sent > measure_from && sent <= end {
+                                transfer_times.push(now - sent);
+                            }
+                        }
                         S2C_POSITION => p.positions_received += 1,
                         BATCH_39 | EXT_40 => {
                             if let Some(b) = o.batch {
@@ -524,6 +589,10 @@ fn main() -> ExitCode {
                             );
                             p.last_chat = Some(id);
                             p.chats_received += 1;
+                            let sent = u64::from_le_bytes(pk[9..17].try_into().unwrap());
+                            if sent > measure_from && sent <= end {
+                                chat_latency.push(now - sent);
+                            }
                         }
                         _ => {}
                     }
@@ -548,9 +617,20 @@ fn main() -> ExitCode {
                     // Sorted, so relay targets do not depend on event order.
                     let i = connected.partition_point(|&a| a < from);
                     connected.insert(i, from);
+                    if let Some(n) = o.max_datagram {
+                        // The server grants max_datagram and switches as it
+                        // sends CAPS_ACK.
+                        if let Some(c) = server.connection_mut(&from) {
+                            srv(|| c.use_limits(Limits::granted(n)));
+                        }
+                    }
+                    if o.transfer_kb > 0 {
+                        next_transfer.insert(from, now + rng.below(o.transfer_ms));
+                    }
                 }
                 Event::Disconnected(reason) => {
                     connected.retain(|&a| a != from);
+                    next_transfer.remove(&from);
                     if let Some(b) = pending.get_mut(from as usize) {
                         *b = Vec::new();
                     }
@@ -620,6 +700,7 @@ fn main() -> ExitCode {
                             let mut msg = [0u8; 24];
                             msg[0] = CHAT;
                             msg[1..9].copy_from_slice(&chat_id.to_le_bytes());
+                            msg[9..17].copy_from_slice(&now.to_le_bytes());
                             for &to in &connected {
                                 if srv(|| server.send(&to, &msg, true)) {
                                     *chats_to.entry(to).or_default() += 1;
@@ -635,6 +716,29 @@ fn main() -> ExitCode {
                     srv(|| server.recycle(pk));
                 }
                 _ => {}
+            }
+        }
+        // Large reliable transfers due this tick.
+        if now <= end {
+            for (to, at) in next_transfer.iter_mut() {
+                if *at > now {
+                    continue;
+                }
+                *at += o.transfer_ms;
+                transfer_buf[0] = TRANSFER;
+                transfer_buf[1..9].copy_from_slice(&now.to_le_bytes());
+                let Some(c) = server.connection_mut(to) else {
+                    continue;
+                };
+                if o.transfer_big {
+                    srv(|| c.send(&transfer_buf, true));
+                } else {
+                    let data = transfer_buf.clone();
+                    srv(|| c.send_sized(data));
+                }
+                if measuring {
+                    transfers_sent += 1;
+                }
             }
         }
         // End of the tick: what each recipient's batch holds goes out now.
@@ -708,11 +812,43 @@ fn main() -> ExitCode {
     let per_peer = server_heap as f64 / server.len().max(1) as f64;
     let ok = missing == 0 && o.max_cpu.is_none_or(|m| cpu <= m);
 
+    // Large transfers: completion time from queueing to the whole payload
+    // arriving, and the goodput one transfer gets; chat latency alongside.
+    transfer_times.sort_unstable();
+    chat_latency.sort_unstable();
+    let transfer_ms_mean = if transfer_times.is_empty() {
+        0.0
+    } else {
+        transfer_times.iter().sum::<u64>() as f64 / transfer_times.len() as f64
+    };
+    let goodput_kbit = if transfer_ms_mean > 0.0 {
+        (o.transfer_kb * 1024 * 8) as f64 / transfer_ms_mean
+    } else {
+        0.0
+    };
+    let limits = o
+        .max_datagram
+        .map_or("classic".to_string(), |n| format!("max_datagram {n}"));
+    let large_json = format!(
+        "\"limits\":\"{limits}\",\"transfer_kb\":{},\"transfer_kind\":\"{}\",\"transfers_sent\":{transfers_sent},\"transfers_done\":{},\
+\"transfer_ms_mean\":{transfer_ms_mean:.0},\"transfer_ms_p50\":{},\"transfer_ms_p95\":{},\"transfer_ms_max\":{},\"transfer_goodput_kbit\":{goodput_kbit:.0},\
+\"chat_ms_p50\":{},\"chat_ms_p95\":{},\"chat_ms_max\":{},",
+        o.transfer_kb,
+        if o.transfer_big { "big" } else { "sized" },
+        transfer_times.len(),
+        quantile(&transfer_times, 0.5),
+        quantile(&transfer_times, 0.95),
+        transfer_times.last().copied().unwrap_or(0),
+        quantile(&chat_latency, 0.5),
+        quantile(&chat_latency, 0.95),
+        chat_latency.last().copied().unwrap_or(0),
+    );
+
     if o.json {
         println!(
             "{{\"peers\":{},\"seconds\":{},\"cipher\":\"{}\",\"loss\":{},\"latency_ms\":{},\"jitter_ms\":{},\"fanout\":{},\"position_ms\":{},\"chat_interval_ms\":{},\"churn_ms\":{},\"seed\":{},\"batch\":\"{}\",\
 \"server_cpu_pct\":{:.2},\"server_ns_per_packet\":{:.0},\"packets_in_per_s\":{:.0},\"packets_out_per_s\":{:.0},\"datagrams_in_per_s\":{:.0},\"datagrams_out_per_s\":{:.0},\"kbit_in\":{:.0},\"kbit_out\":{:.0},\
-\"server_heap_bytes\":{},\"heap_per_peer\":{:.0},\"server_heap_growth\":{},\"server_allocs_per_s\":{:.1},\"joins\":{},\"leaves\":{},\"timeouts\":{},\"stable_peers\":{},\"chats_missing\":{},\"chats_still_queued\":{},\"stable_dropped_by_server\":{},\"server_disconnects\":{{{}}},\"wall_s\":{:.1}}}",
+\"server_heap_bytes\":{},\"heap_per_peer\":{:.0},\"server_heap_growth\":{},\"server_allocs_per_s\":{:.1},\"joins\":{},\"leaves\":{},\"timeouts\":{},\"stable_peers\":{},\"chats_missing\":{},\"chats_still_queued\":{},\"stable_dropped_by_server\":{},\"server_disconnects\":{{{}}},{}\"wall_s\":{:.1}}}",
             o.peers,
             o.seconds,
             o.cipher,
@@ -752,6 +888,7 @@ fn main() -> ExitCode {
                 .map(|(k, v)| format!("\"{k}\":{v}"))
                 .collect::<Vec<_>>()
                 .join(","),
+            large_json,
             wall.elapsed().as_secs_f64(),
         );
     } else {
@@ -767,6 +904,12 @@ fn main() -> ExitCode {
             "traffic: position every {} ms relayed to {} players; chat every {} ms per player to all; churn every {} ms",
             o.position_ms, o.fanout, o.chat_interval_ms, o.churn_ms
         );
+        if o.transfer_kb > 0 {
+            println!(
+                "transfers: {} KB to each player every {} ms; transport {limits}",
+                o.transfer_kb, o.transfer_ms
+            );
+        }
         println!();
         println!("server CPU            {cpu:>10.2} % of one core");
         println!(
@@ -804,6 +947,34 @@ fn main() -> ExitCode {
             "reliable delivery     {:>10} stable players, {} chats missing, {} still queued at the end",
             stable, missing, backlog
         );
+        if o.transfer_kb > 0 {
+            println!(
+                "large transfers       {:>10} of {} sent, {} KB {} each, {limits}",
+                transfer_times.len(),
+                transfers_sent,
+                o.transfer_kb,
+                if o.transfer_big {
+                    "big packets"
+                } else {
+                    "sized"
+                },
+            );
+            println!(
+                "transfer time         {:>10.0} ms mean, {} p50, {} p95, {} max  ({goodput_kbit:.0} kbit/s per transfer)",
+                transfer_ms_mean,
+                quantile(&transfer_times, 0.5),
+                quantile(&transfer_times, 0.95),
+                transfer_times.last().copied().unwrap_or(0),
+            );
+        }
+        if !chat_latency.is_empty() {
+            println!(
+                "chat latency          {:>10} ms p50, {} p95, {} max",
+                quantile(&chat_latency, 0.5),
+                quantile(&chat_latency, 0.95),
+                chat_latency.last().copied().unwrap_or(0),
+            );
+        }
         println!(
             "process heap peak     {:>10} bytes (server, clients and network together)",
             TOTAL_PEAK.load(Ordering::Relaxed)

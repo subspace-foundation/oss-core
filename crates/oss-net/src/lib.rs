@@ -53,8 +53,8 @@ pub use cipher::{
     NullCipher, Step, VieAcceptor, VieClientHandshake,
 };
 pub use connection::{
-    Config, Connection, DisconnectReason, Event, FRESH_ENDPOINT_GRACE_MS, Priority, SendFlags,
-    Stats, TransferId, ticks,
+    Config, Connection, DisconnectReason, Event, FRESH_ENDPOINT_GRACE_MS, Limits, Priority,
+    SendFlags, Stats, TransferId, ticks,
 };
 pub use mechanism::{
     ClientContext, Era, Ladder, LadderProgress, Mechanism, MechanismError, MechanismId,

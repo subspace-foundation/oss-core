@@ -8,7 +8,7 @@ use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::VoiceMessage;
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipSprite,
-    ShipVisual, Via, check_ack, compression, transport,
+    ShipVisual, Via, check_ack, compression, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -482,6 +482,19 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
             let g = check_ack(c, a)?;
             json!({ "ext_protocol": g.ext_protocol, "caps": caps_json(&g.caps), "max_frame": g.max_frame })
         }
+        ("extension-packet", "transport_limits") => {
+            // A value beyond u16 is outside the spec's range too: pass 0.
+            let n = input["max_datagram"]
+                .as_u64()
+                .map(|v| u16::try_from(v).unwrap_or(0));
+            let l = transport_limits(n)?;
+            json!({
+                "max_datagram": l.max_datagram,
+                "max_frame": l.max_frame,
+                "chunk": l.chunk,
+                "reliable_window": l.reliable_window,
+            })
+        }
         ("voice-menu", "decode") => voice_json(&VoiceMessage::decode(&bytes("payload_hex"))?),
         ("voice-menu", "encode") => {
             json!({ "payload_hex": to_hex(&voice_from(&input["message"]).encode()?) })
@@ -526,9 +539,10 @@ fn run_file(text: &str, spec: &str) -> usize {
     assert_eq!(file["spec"], spec);
     // The page's minor versions this codec implements, any patch release (a
     // patch fixes cases without changing the format). `extension-packet` is at
-    // 0.3 (the `position_rate` capability).
+    // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
+    // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3."],
+        "extension-packet" => &["0.3.", "0.4."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -587,6 +601,15 @@ fn extension_packet_handshake() {
         "extension-packet",
     );
     assert_eq!(n, 12);
+}
+
+#[test]
+fn extension_packet_transport() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/transport.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 7);
 }
 
 #[test]
