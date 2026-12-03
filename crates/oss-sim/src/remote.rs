@@ -148,24 +148,39 @@ impl World {
         }
     }
 
-    /// Recreates a weapon fired by ship `index` (already placed with
-    /// [`World::set_remote_state`] at the moment of firing).
-    pub fn fire_remote(&mut self, index: usize, w: RemoteWeapon, events: &mut Vec<Event>) {
+    /// Recreates a weapon fired by ship `index`, from the report `st` that
+    /// carried it, `age_ticks` after it was fired (the report's full age:
+    /// time in the jitter buffer and on the way, the sender's uplink
+    /// included).
+    ///
+    /// The weapon starts where and how the report says the ship was when it
+    /// fired (position, velocity, direction), not where the ship is drawn,
+    /// and is then flown on by its age (at most 1 s), so it is where it is on
+    /// the shooter's screen now rather than that far behind. Flying on is a
+    /// normal flight against walls without ship collisions; a weapon that
+    /// would already have struck a wall or run out of life is not recreated.
+    /// A repel acts at once, from the ship as drawn. With an age of 0 the
+    /// weapon starts from the report as it is.
+    pub fn fire_remote(
+        &mut self,
+        index: usize,
+        st: &RemoteState,
+        w: RemoteWeapon,
+        age_ticks: u32,
+        events: &mut Vec<Event>,
+    ) {
         let Some(ship) = self.ships.get(index) else {
             return;
         };
         let s = self.settings.ships[ship.kind as usize];
         let tick = self.tick;
         let (id, freq) = (ship.id, ship.freq);
-        let p = ship.pos.pixels();
-        let origin = Pos::from_pixels(p.x, p.y);
-        let base = {
-            let v = ship.vel.to_wire();
-            Vel::from_wire(v.x, v.y)
-        };
-        let direction = ship.direction();
+        let origin = Pos::from_pixels(st.x, st.y);
+        let base = Vel::from_wire(st.x_speed, st.y_speed);
+        let direction = st.direction % 40;
+        let rotation = direction as u32 * 1000;
+        let first = self.projectiles.len();
         let fwd = DIRECTION_HEADINGS[direction as usize];
-        let rotation = ship.rotation;
         let level = w.level.min(3);
         let add = |a: Vel, b: Vec2<i64>| Vel::new(a.x + b.x as i32, a.y + b.y as i32);
 
@@ -286,6 +301,15 @@ impl World {
                 });
             }
         }
+        let ahead = age_ticks.min(MAX_EXTRAPOLATION);
+        let mut k = first;
+        while k < self.projectiles.len() {
+            if self.fly_ahead(k, ahead) {
+                k += 1;
+            } else {
+                self.projectiles.swap_remove(k);
+            }
+        }
     }
 }
 
@@ -331,6 +355,121 @@ mod tests {
         assert!(!w.ships[w.ship_index(7).unwrap()].is_alive());
     }
 
+    fn gun(bouncing: bool) -> RemoteWeapon {
+        RemoteWeapon {
+            kind: if bouncing {
+                RemoteWeaponKind::BouncingBullet
+            } else {
+                RemoteWeaponKind::Bullet
+            },
+            level: 0,
+            alternate: false,
+            shrap: 0,
+            shrap_level: 0,
+            shrap_bouncing: false,
+        }
+    }
+
+    /// Facing right (direction 10), at (8000, 8000), moving right slowly.
+    fn fired_from() -> RemoteState {
+        RemoteState {
+            x: 8000,
+            y: 8000,
+            x_speed: 500,
+            direction: 10,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_remote_shot_starts_from_the_report_not_the_drawn_ship() {
+        let mut w = world();
+        let r = w.add_remote_ship(2, 0, 1);
+        w.set_remote_state(
+            r,
+            &RemoteState {
+                x: 7970,
+                ..fired_from()
+            },
+            0,
+        );
+        // a 30 px correction glides in, so the ship is still drawn near 7970
+        w.set_remote_state(r, &fired_from(), 0);
+        assert!(w.ships[r].pos.pixels().x < 7990);
+        let mut ev = Vec::new();
+        w.fire_remote(r, &fired_from(), gun(false), 0, &mut ev);
+        assert_eq!(w.projectiles.len(), 1);
+        assert_eq!(w.projectiles[0].pos.pixels(), Vec2::new(8000, 8000));
+        assert!(matches!(ev[..], [Event::FiredGun { ship: 2, .. }]));
+    }
+
+    #[test]
+    fn a_shot_aged_n_ticks_is_where_one_fired_n_ticks_ago_is_now() {
+        for age in [1, 7, 40] {
+            // fired now with no age, then flown `age` ticks by the world
+            let mut then = world();
+            let r = then.add_remote_ship(2, 0, 1);
+            then.set_remote_state(r, &fired_from(), 0);
+            then.fire_remote(r, &fired_from(), gun(false), 0, &mut Vec::new());
+            for _ in 0..age {
+                then.step(&[]);
+            }
+            // the same report arriving `age` ticks late
+            let mut late = world();
+            let r = late.add_remote_ship(2, 0, 1);
+            for _ in 0..age {
+                late.step(&[]);
+            }
+            late.set_remote_state(r, &fired_from(), age);
+            late.fire_remote(r, &fired_from(), gun(false), age, &mut Vec::new());
+            let (a, b) = (&then.projectiles[0], &late.projectiles[0]);
+            assert_eq!(a.pos, b.pos, "age {age}");
+            assert_eq!(a.vel, b.vel, "age {age}");
+            assert_eq!(
+                a.end_tick.wrapping_sub(then.tick),
+                b.end_tick.wrapping_sub(late.tick),
+                "age {age}: same life left"
+            );
+            assert!(a.pos.pixels().x > 8000 + age as i32, "it moved");
+        }
+    }
+
+    #[test]
+    fn a_shot_that_would_already_have_hit_a_wall_is_not_recreated() {
+        let mut w = world();
+        // a wall 3 tiles to the right of the shooter
+        for y in 495..505 {
+            w.map.set(503, y, 1);
+        }
+        let r = w.add_remote_ship(2, 0, 1);
+        w.set_remote_state(r, &fired_from(), 0);
+        w.fire_remote(r, &fired_from(), gun(false), 5, &mut Vec::new());
+        assert_eq!(w.projectiles.len(), 1, "5 ticks on it is short of the wall");
+        w.projectiles.clear();
+        w.fire_remote(r, &fired_from(), gun(false), 60, &mut Vec::new());
+        assert!(w.projectiles.is_empty(), "60 ticks on it has hit the wall");
+        w.fire_remote(r, &fired_from(), gun(true), 60, &mut Vec::new());
+        assert_eq!(
+            w.projectiles.len(),
+            1,
+            "a bouncing bullet comes back off it"
+        );
+        assert!(w.projectiles[0].vel.x < 0);
+    }
+
+    #[test]
+    fn a_shot_is_flown_on_by_at_most_a_second() {
+        let fly = |age| {
+            let mut w = world();
+            let r = w.add_remote_ship(2, 0, 1);
+            w.set_remote_state(r, &fired_from(), 0);
+            w.fire_remote(r, &fired_from(), gun(false), age, &mut Vec::new());
+            (w.projectiles[0].pos, w.projectiles[0].end_tick)
+        };
+        assert_eq!(fly(5_000), fly(MAX_EXTRAPOLATION));
+        assert_ne!(fly(MAX_EXTRAPOLATION - 1), fly(MAX_EXTRAPOLATION));
+    }
+
     #[test]
     fn remote_bullets_hit_the_local_ship() {
         let mut w = world();
@@ -357,7 +496,13 @@ mod tests {
             shrap_level: 0,
             shrap_bouncing: false,
         };
-        w.fire_remote(r, gun, &mut ev);
+        let st = RemoteState {
+            x: 7900,
+            y: 8000,
+            direction: 10,
+            ..Default::default()
+        };
+        w.fire_remote(r, &st, gun, 0, &mut ev);
         assert_eq!(w.projectiles.len(), 1);
         let mut hit = false;
         for _ in 0..100 {
