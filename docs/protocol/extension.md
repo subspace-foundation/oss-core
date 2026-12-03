@@ -38,7 +38,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x04` | `PACK_BLOB` | S2C | `sha256[32]`, `u32 zip_len`, archive (normally a long frame in a sized transfer) |
 | `0x05` | `PACK_UNAVAILABLE` | S2C | `sha256[32]`, `u8 reason` (1 not found, 2 refused, 3 busy) |
 | `0x10` | `DATA` | both | opaque, owned by the pack at `pack_idx` |
-| `0x11` | `TILE_LAYER` | S2C | opaque in this version |
+| `0x11` | `TILE_LAYER` | S2C | `u8 kind` and its fields: the live tile overlay, see [tile-layer.md](tile-layer.md). The frame carries it as bytes (`Message::TileLayer`); `ext::tile` reads it |
 | `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px`, `u8 ship_kind` (0–7), `u8 vis_flags` (bit 0: `u16 sprite_id` follows) |
 
 `0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).

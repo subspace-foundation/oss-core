@@ -1,0 +1,695 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "tile-layer",
+  "spec_version": "0.1.0",
+  "description": "Decoding and encoding TILE_LAYER bodies.",
+  "cases": [
+    {
+      "id": "decode-set-worked-example",
+      "description": "The worked example: wall tile 5 at (512, 300), then clear (513, 300).",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "01020000022c010501022c0100"
+      },
+      "expect": {
+        "ok": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 512,
+              "y": 300,
+              "tile": 5
+            },
+            {
+              "x": 513,
+              "y": 300,
+              "tile": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-set-worked-example",
+      "description": "The worked example: wall tile 5 at (512, 300), then clear (513, 300).",
+      "section": "set-kind-1",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 512,
+              "y": 300,
+              "tile": 5
+            },
+            {
+              "x": 513,
+              "y": 300,
+              "tile": 0
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "01020000022c010501022c0100"
+        }
+      }
+    },
+    {
+      "id": "decode-set-corner",
+      "description": "One change at the far corner (1023, 1023), tile 160.",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "010100ff03ff03a0"
+      },
+      "expect": {
+        "ok": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 1023,
+              "y": 1023,
+              "tile": 160
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-set-corner",
+      "description": "One change at the far corner (1023, 1023), tile 160.",
+      "section": "set-kind-1",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 1023,
+              "y": 1023,
+              "tile": 160
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "010100ff03ff03a0"
+        }
+      }
+    },
+    {
+      "id": "decode-set-safe-tile",
+      "description": "Tile 171 (safe zone) is allowed.",
+      "section": "the-overlay",
+      "op": "decode",
+      "input": {
+        "body_hex": "0101000a000a00ab"
+      },
+      "expect": {
+        "ok": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 10,
+              "y": 10,
+              "tile": 171
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-set-safe-tile",
+      "description": "Tile 171 (safe zone) is allowed.",
+      "section": "the-overlay",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 10,
+              "y": 10,
+              "tile": 171
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0101000a000a00ab"
+        }
+      }
+    },
+    {
+      "id": "decode-fill-worked-example",
+      "description": "The worked example: a 1 x 4 wall of tile 1 from (100, 200).",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "026400c8000100040001"
+      },
+      "expect": {
+        "ok": {
+          "kind": "fill",
+          "x": 100,
+          "y": 200,
+          "w": 1,
+          "h": 4,
+          "tile": 1
+        }
+      }
+    },
+    {
+      "id": "encode-fill-worked-example",
+      "description": "The worked example: a 1 x 4 wall of tile 1 from (100, 200).",
+      "section": "fill-kind-2",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "fill",
+          "x": 100,
+          "y": 200,
+          "w": 1,
+          "h": 4,
+          "tile": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "026400c8000100040001"
+        }
+      }
+    },
+    {
+      "id": "decode-fill-whole-map",
+      "description": "A FILL covering the whole map with tile 0.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "0200000000000400040000"
+      },
+      "expect": {
+        "ok": {
+          "kind": "fill",
+          "x": 0,
+          "y": 0,
+          "w": 1024,
+          "h": 1024,
+          "tile": 0
+        }
+      }
+    },
+    {
+      "id": "encode-fill-whole-map",
+      "description": "A FILL covering the whole map with tile 0.",
+      "section": "fill-kind-2",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "fill",
+          "x": 0,
+          "y": 0,
+          "w": 1024,
+          "h": 1024,
+          "tile": 0
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200000000000400040000"
+        }
+      }
+    },
+    {
+      "id": "decode-reset",
+      "description": "RESET has no fields.",
+      "section": "reset-kind-3",
+      "op": "decode",
+      "input": {
+        "body_hex": "03"
+      },
+      "expect": {
+        "ok": {
+          "kind": "reset"
+        }
+      }
+    },
+    {
+      "id": "encode-reset",
+      "description": "RESET has no fields.",
+      "section": "reset-kind-3",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "reset"
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "03"
+        }
+      }
+    },
+    {
+      "id": "decode-reset-trailing-ignored",
+      "description": "Bytes after the last field of a kind are ignored.",
+      "section": "layout",
+      "op": "decode",
+      "input": {
+        "body_hex": "03ffff"
+      },
+      "expect": {
+        "ok": {
+          "kind": "reset"
+        }
+      }
+    },
+    {
+      "id": "encode-reset-trailing-ignored",
+      "description": "Bytes after the last field of a kind are ignored.",
+      "section": "layout",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "reset"
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "03ffff"
+        }
+      }
+    },
+    {
+      "id": "decode-empty",
+      "description": "No bytes at all.",
+      "section": "layout",
+      "op": "decode",
+      "input": {
+        "body_hex": ""
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-kind",
+      "description": "Kind 4 is not defined.",
+      "section": "layout",
+      "op": "decode",
+      "input": {
+        "body_hex": "04"
+      },
+      "expect": {
+        "error": "unknown_kind"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-kind-zero",
+      "description": "Kind 0 is not defined.",
+      "section": "layout",
+      "op": "decode",
+      "input": {
+        "body_hex": "00"
+      },
+      "expect": {
+        "error": "unknown_kind"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-count-zero",
+      "description": "SET with count 0.",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "010000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-count-missing",
+      "description": "SET without its count.",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "0101"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-short-change",
+      "description": "SET whose second change is cut short.",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "010200010001000102000200"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-count-lies",
+      "description": "SET with a count far larger than the bytes present.",
+      "section": "security-considerations",
+      "op": "decode",
+      "input": {
+        "body_hex": "01ffff0100010001"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-set-x-out-of-range",
+      "description": "x 1024 is off the map.",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "0101000004000001"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-y-out-of-range",
+      "description": "y 1024 is off the map.",
+      "section": "set-kind-1",
+      "op": "decode",
+      "input": {
+        "body_hex": "0101000000000401"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-tile-161",
+      "description": "Tile 161 is not an overlay value.",
+      "section": "the-overlay",
+      "op": "decode",
+      "input": {
+        "body_hex": "01010000000000a1"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-tile-170",
+      "description": "Tile 170 (flag) is not an overlay value.",
+      "section": "the-overlay",
+      "op": "decode",
+      "input": {
+        "body_hex": "01010000000000aa"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-tile-172",
+      "description": "Tile 172 (goal) is not an overlay value.",
+      "section": "the-overlay",
+      "op": "decode",
+      "input": {
+        "body_hex": "01010000000000ac"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-tile-255",
+      "description": "Tile 255 is not an overlay value.",
+      "section": "the-overlay",
+      "op": "decode",
+      "input": {
+        "body_hex": "01010000000000ff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-one-bad-change-refuses-all",
+      "description": "A SET whose last change is out of range is refused whole.",
+      "section": "layout",
+      "op": "decode",
+      "input": {
+        "body_hex": "010200000000000100000000a1"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-fill-truncated",
+      "description": "FILL without its tile.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "020000000001000100"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-fill-zero-width",
+      "description": "FILL with width 0.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "02000000000000010001"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-fill-zero-height",
+      "description": "FILL with height 0.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "02000000000100000001"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-fill-leaves-map-x",
+      "description": "FILL from x 1000 with width 25 ends past 1024.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "02e80300001900010001"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-fill-leaves-map-y",
+      "description": "FILL from y 1023 with height 2 ends past 1024.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "020000ff030100020001"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-fill-ends-at-edge",
+      "description": "FILL from x 1000 with width 24 ends exactly at the edge.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "02e80300001800010001"
+      },
+      "expect": {
+        "ok": {
+          "kind": "fill",
+          "x": 1000,
+          "y": 0,
+          "w": 24,
+          "h": 1,
+          "tile": 1
+        }
+      }
+    },
+    {
+      "id": "encode-fill-ends-at-edge",
+      "description": "FILL from x 1000 with width 24 ends exactly at the edge.",
+      "section": "fill-kind-2",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "fill",
+          "x": 1000,
+          "y": 0,
+          "w": 24,
+          "h": 1,
+          "tile": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "02e80300001800010001"
+        }
+      }
+    },
+    {
+      "id": "decode-fill-bad-tile",
+      "description": "FILL with tile 200.",
+      "section": "fill-kind-2",
+      "op": "decode",
+      "input": {
+        "body_hex": "020000000001000100c8"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-bad-tile",
+      "description": "Encoding refuses a tile value decoding would refuse.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "set",
+          "changes": [
+            {
+              "x": 1,
+              "y": 1,
+              "tile": 170
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-empty-set",
+      "description": "Encoding refuses a SET with no changes.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "set",
+          "changes": []
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-fill-off-map",
+      "description": "Encoding refuses a FILL that leaves the map.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "kind": "fill",
+          "x": 1020,
+          "y": 0,
+          "w": 5,
+          "h": 1,
+          "tile": 1
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

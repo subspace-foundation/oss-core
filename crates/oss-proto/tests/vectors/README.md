@@ -28,3 +28,10 @@ from a newer commit and change the commit above and the counts in the test.
   `ext::pos`, and are proposed to the spec repository unchanged in
   subspace-extensions#15. Once they merge there, they are vendored from that
   commit like the rest.
+- `tile-layer/messages.json`, `apply.json`: `TILE_LAYER` bodies and applying
+  them to an overlay. These come from a later commit than the rest,
+  `159ee66cfd3dd7be811414c96f51a9c150dba5c8` (`tile-layer` 0.1.0, draft); the
+  other directories stay at the commit above until their own pages are
+  updated. Two `encode` cases there are wrong
+  ([subspace-extensions#18](https://github.com/subspace-foundation/subspace-extensions/issues/18))
+  and are listed in `KNOWN_BAD` in `tests/ext_vectors.rs`.
