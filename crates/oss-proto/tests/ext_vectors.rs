@@ -595,6 +595,26 @@ fn positions_ext_encode() {
     assert_eq!(n, 19);
 }
 
+/// Every `KNOWN_BAD` entry names a case that is still in the vendored files,
+/// so an entry cannot outlive its case unnoticed.
+#[test]
+fn known_bad_cases_exist() {
+    let files = [include_str!("vectors/extensions/tile-layer/messages.json")];
+    for (key, _) in KNOWN_BAD {
+        let found = files.iter().any(|text| {
+            let file: Value = serde_json::from_str(text).unwrap();
+            file["cases"].as_array().unwrap().iter().any(|c| {
+                format!(
+                    "{}/{}",
+                    file["spec"].as_str().unwrap(),
+                    c["id"].as_str().unwrap()
+                ) == *key
+            })
+        });
+        assert!(found, "{key} is in KNOWN_BAD but no vendored case has it");
+    }
+}
+
 #[test]
 fn tile_layer_messages() {
     let n = run_file(
