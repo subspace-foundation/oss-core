@@ -2,6 +2,8 @@
 //! slices and a 64-packet reliable window, switched on with
 //! `Connection::accept_limits` and `Connection::use_limits`.
 
+#![cfg(feature = "opensec")]
+
 use oss_net::opensec::{Entropy, OpenSecAcceptor, OpenSecClientHandshake, ServerKey};
 use oss_net::{Config, Connection, Event, Limits, Server, VieAcceptor, VieClientHandshake};
 use std::sync::{Arc, Mutex};
