@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.1.0",
+  "spec_version": "0.3.0",
   "description": "Checking a CAPS_ACK against the CAPS it answers.",
   "cases": [
     {
@@ -137,6 +137,77 @@
       "input": {
         "caps_hex": "40010100ffff040001010000",
         "ack_hex": "40010200ffff0300020000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-position-rate-longer",
+      "description": "Granting a longer position_rate delay than offered (5 for 2).",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff070001010108010200",
+        "ack_hex": "40010200ffff0600010108010500"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "position_rate": 5
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-position-rate-equal",
+      "description": "Granting exactly the offered position_rate delay.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff070001010108010200",
+        "ack_hex": "40010200ffff0600010108010200"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "position_rate": 2
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-position-rate-shorter",
+      "description": "A position_rate delay granted below the offer (2 for 5).",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff070001010108010500",
+        "ack_hex": "40010200ffff0600010108010200"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "check-ack-position-rate-not-offered",
+      "description": "position_rate granted to a client that did not offer it.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff08000101020700010000",
+        "ack_hex": "40010200ffff0600010108010500"
       },
       "expect": {
         "error": "not_offered"

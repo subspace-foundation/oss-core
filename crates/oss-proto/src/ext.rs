@@ -7,10 +7,11 @@
 //! that, packs exchange opaque [`Message::Data`] on their `pack_idx`.
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.1.0, draft), together with
+//! Open SubSpace extension spec (version 0.3.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
-//! positions (`POS_EXT`), and [`tile`] the live tile overlay (`TILE_LAYER`).
+//! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
+//! [`rate`] the faster position rate (`position_rate`).
 //!
 //! # Provisional type byte
 //!
@@ -41,6 +42,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 pub mod pos;
+pub mod rate;
 pub mod tile;
 pub mod voice;
 
@@ -100,6 +102,8 @@ pub mod cap {
     pub const TRANSPORT: u8 = 0x06;
     /// Token login over the extension frame.
     pub const LOGIN_TOKEN: u8 = 0x07;
+    /// Ticks between the client's position packets (`position-rate`).
+    pub const POSITION_RATE: u8 = 0x08;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -119,6 +123,9 @@ const KNOWN_TRANSPORT: &[u8] = &[transport::QUIC];
 
 /// Allowed range of a `max_datagram` value.
 pub const MAX_DATAGRAM_RANGE: core::ops::RangeInclusive<u16> = 512..=1400;
+
+/// Allowed range of a `position_rate` delay, in ticks.
+pub const POSITION_RATE_RANGE: core::ops::RangeInclusive<u8> = 1..=100;
 
 /// How a frame arrived, or how it will be sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +238,10 @@ pub struct Capabilities {
     pub transport: Vec<u8>,
     /// Token login.
     pub login_token: bool,
+    /// Ticks between the client's position packets, in
+    /// [`POSITION_RATE_RANGE`]: in `CAPS` the shortest the client can send
+    /// at, in `CAPS_ACK` the delay it uses (see [`rate`]).
+    pub position_rate: Option<u8>,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -565,6 +576,11 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
     {
         return Err(ExtError::Malformed("max_datagram"));
     }
+    if g.position_rate
+        .is_some_and(|d| !POSITION_RATE_RANGE.contains(&d))
+    {
+        return Err(ExtError::Malformed("position_rate"));
+    }
     let subset = |granted: &[u8], offered: &[u8]| granted.iter().all(|id| offered.contains(id));
     let ok = ack.ext_protocol <= caps.ext_protocol
         && (!g.positions_ext || o.positions_ext)
@@ -576,6 +592,12 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && match (g.max_datagram, o.max_datagram) {
             (None, _) => true,
             (Some(gn), Some(on)) => gn <= on,
+            (Some(_), None) => false,
+        }
+        // a delay is granted no shorter than offered
+        && match (g.position_rate, o.position_rate) {
+            (None, _) => true,
+            (Some(gd), Some(od)) => gd >= od,
             (Some(_), None) => false,
         };
     if !ok {
@@ -808,6 +830,10 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
                 }
                 caps.max_datagram = Some(n);
             }
+            cap::POSITION_RATE => match v {
+                [d] if POSITION_RATE_RANGE.contains(d) => caps.position_rate = Some(*d),
+                _ => return Err(ExtError::Malformed("position_rate")),
+            },
             cap::COMPRESS => caps.compress = id_list(v, KNOWN_COMPRESSION, ack)?,
             cap::TRANSPORT => caps.transport = id_list(v, KNOWN_TRANSPORT, ack)?,
             _ if ack => return Err(ExtError::Malformed("unknown capability granted")),
@@ -937,6 +963,12 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     if c.login_token {
         entries.push((cap::LOGIN_TOKEN, Vec::new()));
     }
+    if let Some(d) = c.position_rate {
+        if !POSITION_RATE_RANGE.contains(&d) {
+            return Err(ExtError::Malformed("position_rate"));
+        }
+        entries.push((cap::POSITION_RATE, alloc::vec![d]));
+    }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
     for (id, v) in entries {
@@ -1038,6 +1070,7 @@ mod tests {
             max_datagram: Some(1200),
             transport: vec![transport::QUIC],
             login_token: true,
+            position_rate: Some(5),
         };
         let sha = [0x11; 32];
         let frames = [

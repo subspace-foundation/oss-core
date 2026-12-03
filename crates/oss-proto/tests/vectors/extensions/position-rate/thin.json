@@ -1,0 +1,310 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "position-rate",
+  "spec_version": "0.1.0",
+  "description": "Which of a fast sender's positions go to classic and radar-only recipients.",
+  "cases": [
+    {
+      "id": "steady",
+      "description": "A sender every 5 ticks with a classic interval of 10: every other packet is due.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 10,
+        "packets": [
+          {
+            "t": 0
+          },
+          {
+            "t": 5
+          },
+          {
+            "t": 10
+          },
+          {
+            "t": 15
+          },
+          {
+            "t": 20
+          },
+          {
+            "t": 25
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            false,
+            true,
+            false,
+            true,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "id": "jitter",
+      "description": "Packets with jitter: one due per 10-tick slot, so the average stays one per interval.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 10,
+        "packets": [
+          {
+            "t": 1000
+          },
+          {
+            "t": 1004
+          },
+          {
+            "t": 1009
+          },
+          {
+            "t": 1013
+          },
+          {
+            "t": 1018
+          },
+          {
+            "t": 1022
+          },
+          {
+            "t": 1027
+          },
+          {
+            "t": 1031
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            false,
+            false,
+            true,
+            false,
+            true,
+            false,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "first-is-due",
+      "description": "The first packet is due wherever it falls in its slot.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 10,
+        "packets": [
+          {
+            "t": 7
+          },
+          {
+            "t": 9
+          },
+          {
+            "t": 10
+          },
+          {
+            "t": 19
+          },
+          {
+            "t": 20
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            false,
+            true,
+            false,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "always-is-due",
+      "description": "A packet with a weapon is always due and takes the slot.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 10,
+        "packets": [
+          {
+            "t": 0
+          },
+          {
+            "t": 3,
+            "always": true
+          },
+          {
+            "t": 8
+          },
+          {
+            "t": 12
+          },
+          {
+            "t": 14
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            true,
+            false,
+            true,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "id": "always-takes-next-slot",
+      "description": "A weapon packet in a new slot takes it, so the next plain packet in that slot is not due.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 10,
+        "packets": [
+          {
+            "t": 0
+          },
+          {
+            "t": 11,
+            "always": true
+          },
+          {
+            "t": 15
+          },
+          {
+            "t": 21
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            true,
+            false,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "same-rate",
+      "description": "A sender no faster than the classic interval: every packet is due.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 5,
+        "packets": [
+          {
+            "t": 0
+          },
+          {
+            "t": 5
+          },
+          {
+            "t": 10
+          },
+          {
+            "t": 15
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "interval-one",
+      "description": "A classic interval of 1 tick: every packet is due.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 1,
+        "packets": [
+          {
+            "t": 0
+          },
+          {
+            "t": 1
+          },
+          {
+            "t": 2
+          },
+          {
+            "t": 3
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-wraps",
+      "description": "Client time wrapping past 2^32 starts a new slot.",
+      "section": "thinning-rule",
+      "op": "thin",
+      "input": {
+        "classic_interval": 10,
+        "packets": [
+          {
+            "t": 4294967290
+          },
+          {
+            "t": 4294967295
+          },
+          {
+            "t": 0
+          },
+          {
+            "t": 5
+          },
+          {
+            "t": 10
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "due": [
+            true,
+            false,
+            true,
+            false,
+            true
+          ]
+        }
+      }
+    }
+  ]
+}

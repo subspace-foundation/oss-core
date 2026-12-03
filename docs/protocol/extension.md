@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.2.0, `voice-menu` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.3.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -58,8 +58,13 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x05` | `max_datagram` | `u16`, 512–1400 |
 | `0x06` | `transport` | transport ids in preference order: `0x01` QUIC |
 | `0x07` | `login_token` | none |
+| `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
 
-In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic.
+In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
+
+## Position rate
+
+A client granted `position_rate` sends positions every granted `delay` ticks instead of the arena's `Misc:SendPositionDelay`, when that is shorter; the settings packet is unchanged, so classic clients keep the arena's rate. The server sends every packet of such a fast sender only to recipients that hold the capability and see the sender on screen. Every other recipient, including radar-only ones, gets a plain position only when `ext::rate::Thinner::due` says so: one per classic interval, on a fixed grid of `floor(time / interval)` slots. Packets with a weapon, and packets sent to every player, are always due.
 
 ## Errors
 

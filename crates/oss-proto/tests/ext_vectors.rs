@@ -3,6 +3,7 @@
 //! see `vectors/README.md` for where they come from.
 
 use oss_proto::ext::pos::{PosExt, PosRecord};
+use oss_proto::ext::rate::Thinner;
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::VoiceMessage;
 use oss_proto::ext::{
@@ -74,6 +75,9 @@ fn caps_json(c: &Capabilities) -> Value {
     if !c.transport.is_empty() {
         m.insert("transport".into(), names(&c.transport, TRANSPORT_NAMES));
     }
+    if let Some(d) = c.position_rate {
+        m.insert("position_rate".into(), json!(d));
+    }
     Value::Object(m)
 }
 
@@ -89,7 +93,8 @@ fn caps_from(v: &Value) -> Capabilities {
                 "compress",
                 "max_datagram",
                 "transport",
-                "login_token"
+                "login_token",
+                "position_rate"
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -107,6 +112,7 @@ fn caps_from(v: &Value) -> Capabilities {
             .get("transport")
             .map_or(vec![], |v| ids(v, TRANSPORT_NAMES)),
         login_token: flag("login_token"),
+        position_rate: m.get("position_rate").map(num),
     }
 }
 
@@ -489,6 +495,20 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
             json!({ "body_hex": to_hex(&tile_from(&input["message"]).encode()?) })
         }
         ("tile-layer", "apply") => tile_apply(input),
+        ("position-rate", "thin") => {
+            let interval: u16 = num(&input["classic_interval"]);
+            let mut t = Thinner::default();
+            let due: Vec<bool> = input["packets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| {
+                    let always = p.get("always").is_some_and(|a| a.as_bool().unwrap());
+                    t.due(num(&p["t"]), interval, always)
+                })
+                .collect();
+            json!({ "due": due })
+        }
         other => panic!("no runner for {other:?}"),
     })
 }
@@ -506,10 +526,9 @@ fn run_file(text: &str, spec: &str) -> usize {
     assert_eq!(file["spec"], spec);
     // The page's minor versions this codec implements, any patch release (a
     // patch fixes cases without changing the format). `extension-packet` is at
-    // 0.2 (SHIP_VISUAL's `sheet_pack_idx`); its `handshake.json` is unchanged
-    // since 0.1.0.
+    // 0.3 (the `position_rate` capability).
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.1.", "0.2."],
+        "extension-packet" => &["0.3."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -549,7 +568,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 65);
+    assert_eq!(n, 72);
 }
 
 #[test]
@@ -558,7 +577,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 20);
+    assert_eq!(n, 24);
 }
 
 #[test]
@@ -566,6 +585,15 @@ fn extension_packet_handshake() {
     let n = run_file(
         include_str!("vectors/extensions/extension-packet/handshake.json"),
         "extension-packet",
+    );
+    assert_eq!(n, 12);
+}
+
+#[test]
+fn position_rate_thin() {
+    let n = run_file(
+        include_str!("vectors/extensions/position-rate/thin.json"),
+        "position-rate",
     );
     assert_eq!(n, 8);
 }
