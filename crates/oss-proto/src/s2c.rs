@@ -132,6 +132,12 @@ pub mod kind {
     pub const REDIRECT: u8 = 0x3B;
     /// Selection box.
     pub const SELECT_BOX: u8 = 0x3C;
+    /// Open SubSpace extension frame, both directions: see [`crate::ext`].
+    ///
+    /// **Provisional.** The type byte is draft until unmodified Continuum
+    /// clients are shown to ignore it; it may move to `0x26` with the framing
+    /// unchanged.
+    pub const EXT: u8 = crate::ext::TYPE;
 }
 
 fixed_packet! {

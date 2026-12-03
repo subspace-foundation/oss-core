@@ -1,0 +1,262 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "voice-menu",
+  "spec_version": "0.1.0",
+  "description": "Encoding and decoding Voice Menu DATA payloads.",
+  "cases": [
+    {
+      "id": "decode-play-req",
+      "description": "PLAY_REQ for clip 1.",
+      "section": "play_req-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0101"
+      },
+      "expect": {
+        "ok": {
+          "msg": "play_req",
+          "clip_id": 1
+        }
+      }
+    },
+    {
+      "id": "encode-play-req",
+      "description": "PLAY_REQ for clip 1.",
+      "section": "play_req-c2s-0x01",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "play_req",
+          "clip_id": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0101"
+        }
+      }
+    },
+    {
+      "id": "decode-play",
+      "description": "PLAY of clip 2 requested by player 0x0102.",
+      "section": "play-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02020201"
+      },
+      "expect": {
+        "ok": {
+          "msg": "play",
+          "clip_id": 2,
+          "pid": 258
+        }
+      }
+    },
+    {
+      "id": "encode-play",
+      "description": "PLAY of clip 2 requested by player 0x0102.",
+      "section": "play-s2c-0x02",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "play",
+          "clip_id": 2,
+          "pid": 258
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "02020201"
+        }
+      }
+    },
+    {
+      "id": "decode-nack-rate-limited",
+      "description": "NACK with reason 2 (too fast).",
+      "section": "nack-s2c-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0302"
+      },
+      "expect": {
+        "ok": {
+          "msg": "nack",
+          "reason": 2
+        }
+      }
+    },
+    {
+      "id": "encode-nack-rate-limited",
+      "description": "NACK with reason 2 (too fast).",
+      "section": "nack-s2c-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "nack",
+          "reason": 2
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0302"
+        }
+      }
+    },
+    {
+      "id": "decode-empty",
+      "description": "An empty DATA payload.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": ""
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-play-req-truncated",
+      "description": "PLAY_REQ without a clip id.",
+      "section": "play_req-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "payload_hex": "01"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-play-truncated",
+      "description": "PLAY missing the high byte of pid.",
+      "section": "play-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "payload_hex": "020105"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-clip-zero",
+      "description": "clip_id 0 is never valid.",
+      "section": "play_req-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-nack-truncated",
+      "description": "NACK without its reason byte.",
+      "section": "nack-s2c-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "03"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-nack-reason-zero",
+      "description": "NACK reason 0 is malformed.",
+      "section": "nack-s2c-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0300"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-msg",
+      "description": "Voice message 0x09 is ignored.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0901"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-clip-zero",
+      "description": "PLAY_REQ for clip 0 cannot be encoded.",
+      "section": "play_req-c2s-0x01",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "play_req",
+          "clip_id": 0
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-nack-reason-zero",
+      "description": "NACK reason 0 cannot be encoded.",
+      "section": "nack-s2c-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "nack",
+          "reason": 0
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-trailing-ignored",
+      "description": "Trailing bytes after PLAY_REQ are ignored.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0103ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "play_req",
+          "clip_id": 3
+        }
+      }
+    }
+  ]
+}

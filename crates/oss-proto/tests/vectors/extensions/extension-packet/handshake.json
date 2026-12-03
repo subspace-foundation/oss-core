@@ -1,0 +1,149 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.1.0",
+  "description": "Checking a CAPS_ACK against the CAPS it answers.",
+  "cases": [
+    {
+      "id": "check-ack-subset",
+      "description": "Granting a subset of what was offered, with a smaller datagram.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff4f000101070100020003000401010502b004060101070001126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "ack_hex": "40010200ffff7e0001020401010502e80302126578616d706c652e766f6963652d6d656e7501000000000011111111111111111111111111111111111111111111111111111111111111110100000e6578616d706c652e6c6967687473000003000c00a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5020100"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "compress": [
+              "zstd"
+            ],
+            "max_datagram": 1000
+          },
+          "max_frame": 968
+        }
+      }
+    },
+    {
+      "id": "check-ack-nothing",
+      "description": "Granting nothing leaves the default 480-byte frame limit.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff4f000101070100020003000401010502b004060101070001126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "ack_hex": "40010200ffff0300010000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {},
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-equal-datagram",
+      "description": "Granting exactly the offered max_datagram.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff4f000101070100020003000401010502b004060101070001126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "ack_hex": "40010200ffff0a0001020502b00406010100"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "max_datagram": 1200,
+            "transport": [
+              "quic"
+            ]
+          },
+          "max_frame": 1168
+        }
+      }
+    },
+    {
+      "id": "check-ack-unoffered-flag",
+      "description": "tile_layer granted although not offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff040001010000",
+        "ack_hex": "40010200ffff05000101020000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-larger-datagram",
+      "description": "max_datagram granted above the offer.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff4f000101070100020003000401010502b004060101070001126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "ack_hex": "40010200ffff070001010502b10400"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-unoffered-algorithm",
+      "description": "zstd granted when the client offered only an unknown algorithm.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff070001010104010900",
+        "ack_hex": "40010200ffff0600010104010100"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-ack-protocol-zero",
+      "description": "A CAPS_ACK that does not decode fails the check with its decode error.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff040001010000",
+        "ack_hex": "40010200ffff0300000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-higher-protocol",
+      "description": "A CAPS_ACK choosing a protocol above the offer.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff040001010000",
+        "ack_hex": "40010200ffff0300020000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

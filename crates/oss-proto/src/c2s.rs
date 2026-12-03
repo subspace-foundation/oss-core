@@ -80,6 +80,12 @@ pub mod kind {
     pub const CONT_LOGIN: u8 = 0x24;
     /// Damage reports.
     pub const DAMAGE: u8 = 0x32;
+    /// Open SubSpace extension frame, both directions: see [`crate::ext`].
+    ///
+    /// **Provisional.** The type byte is draft until unmodified Continuum
+    /// clients are shown to ignore it; it may move to `0x26` with the framing
+    /// unchanged.
+    pub const EXT: u8 = crate::ext::TYPE;
 }
 
 /// Arena types for [`GoArena::arena_type`].

@@ -1,0 +1,1163 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.1.0",
+  "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
+  "cases": [
+    {
+      "id": "decode-caps-minimal",
+      "description": "CAPS with no capabilities and no packs.",
+      "section": "caps-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff040001010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {},
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-full",
+      "description": "CAPS offering every capability and one installed pack.",
+      "section": "caps-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff4f000101070100020003000401010502b004060101070001126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "positions_ext": true,
+              "tile_layer": true,
+              "ship_visual": true,
+              "compress": [
+                "zstd"
+              ],
+              "max_datagram": 1200,
+              "transport": [
+                "quic"
+              ],
+              "login_token": true
+            },
+            "packs": [
+              {
+                "id": "example.voice-menu",
+                "version": "1.0.0",
+                "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-worked-example",
+      "description": "The worked CAPS example on the page.",
+      "section": "caps-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff44000101020401010502b00401126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "compress": [
+                "zstd"
+              ],
+              "max_datagram": 1200
+            },
+            "packs": [
+              {
+                "id": "example.voice-menu",
+                "version": "1.0.0",
+                "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-worked-example",
+      "description": "The worked CAPS_ACK example on the page.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff460001020401010502e80301126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "compress": [
+                "zstd"
+              ],
+              "max_datagram": 1000
+            },
+            "packs": [
+              {
+                "id": "example.voice-menu",
+                "version": "1.0.0",
+                "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+                "required": true,
+                "pack_idx": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-minimal",
+      "description": "CAPS_ACK granting nothing and listing no packs.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff0300010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {},
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-two-packs",
+      "description": "CAPS_ACK granting zstd and a 1000-byte datagram, one required and one optional pack.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff7e0001020401010502e80302126578616d706c652e766f6963652d6d656e7501000000000011111111111111111111111111111111111111111111111111111111111111110100000e6578616d706c652e6c6967687473000003000c00a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "compress": [
+                "zstd"
+              ],
+              "max_datagram": 1000
+            },
+            "packs": [
+              {
+                "id": "example.voice-menu",
+                "version": "1.0.0",
+                "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+                "required": true,
+                "pack_idx": 0
+              },
+              {
+                "id": "example.lights",
+                "version": "0.3.12",
+                "sha256_hex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-want",
+      "description": "PACK_WANT for one hash.",
+      "section": "pack_want-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010300ffff20001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_want",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-unavailable",
+      "description": "PACK_UNAVAILABLE with reason 1 (not found).",
+      "section": "pack_unavailable-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010500ffff21003c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c01",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_unavailable",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+            "reason": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-unavailable-unknown-reason",
+      "description": "An unknown reason value is reported as is.",
+      "section": "pack_unavailable-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010500ffff21003c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3cc8",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_unavailable",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+            "reason": 200
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-data-voice-play-req",
+      "description": "DATA for pack_idx 0 carrying two opaque bytes.",
+      "section": "data-both-0x10",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011000000002000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "data",
+          "pack_idx": 0,
+          "long": false,
+          "body": {
+            "data_hex": "0102"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-data-empty",
+      "description": "DATA with an empty payload.",
+      "section": "data-both-0x10",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "4001100007000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "data",
+          "pack_idx": 7,
+          "long": false,
+          "body": {
+            "data_hex": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-tile-layer-opaque",
+      "description": "TILE_LAYER body is opaque in this version.",
+      "section": "tile_layer-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011100ffff05000102030405",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "tile_layer",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "0102030405"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-ship-visual-no-sprite",
+      "description": "SHIP_VISUAL without a sprite id.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff06002a0014000400",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ship_visual",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "pid": 42,
+            "radius_px": 20,
+            "ship_kind": 4,
+            "sprite_id": null
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-ship-visual-sprite",
+      "description": "SHIP_VISUAL with a sprite id.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff08000201300007010900",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ship_visual",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "pid": 258,
+            "radius_px": 48,
+            "ship_kind": 7,
+            "sprite_id": 9
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-unknown-cap-skipped",
+      "description": "An unknown capability id is skipped using its length.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0b000101026303616263010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "positions_ext": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-unknown-algorithm-skipped",
+      "description": "Unknown compression ids are dropped; zstd remains.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010402090100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "compress": [
+                "zstd"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-only-unknown-algorithms",
+      "description": "A compress list with no known id is treated as not offered.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010104010900",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {},
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-trailing-body-bytes-ignored",
+      "description": "Bytes after the last defined field of a body are ignored.",
+      "section": "message-bodies",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff060001010000eeee",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {},
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-any-order",
+      "description": "Capabilities may arrive in any order.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101020700010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "login_token": true,
+              "positions_ext": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-reserved-flag-bits-ignored",
+      "description": "Reserved flag bits are ignored on receipt.",
+      "section": "frame-header",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011080000002000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "data",
+          "pack_idx": 0,
+          "long": false,
+          "body": {
+            "data_hex": "0102"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-max-frame-raised",
+      "description": "A 481-byte frame is accepted when the agreed limit is 968.",
+      "section": "size-limits",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400110000000d9010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "via": "datagram",
+        "max_frame": 968
+      },
+      "expect": {
+        "ok": {
+          "msg": "data",
+          "pack_idx": 0,
+          "long": false,
+          "body": {
+            "data_hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-max-frame-exact",
+      "description": "A frame of exactly 480 bytes is accepted.",
+      "section": "size-limits",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400110000000d80100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "data",
+          "pack_idx": 0,
+          "long": false,
+          "body": {
+            "data_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-blob-sized",
+      "description": "PACK_BLOB in a sized transfer using the long flag.",
+      "section": "pack_blob-s2c-0x04",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010401ffff0000111111111111111111111111111111111111111111111111111111111111111106000000504b05060000",
+        "via": "sized"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_blob",
+          "pack_idx": 65535,
+          "long": true,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "zip_hex": "504b05060000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-blob-sized-with-len",
+      "description": "A sized transfer may still use len instead of the long flag.",
+      "section": "the-long-flag",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010400ffff2600111111111111111111111111111111111111111111111111111111111111111102000000504b",
+        "via": "sized"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_blob",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "zip_hex": "504b"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-empty",
+      "description": "Zero bytes.",
+      "section": "decoding-order",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-wrong-type",
+      "description": "A frame whose first byte is not the extension type.",
+      "section": "decoding-order",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "26010100ffff040001010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "wrong_type"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-type-only",
+      "description": "Only the type byte.",
+      "section": "decoding-order",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-proto",
+      "description": "proto 2 is ignored, whatever follows.",
+      "section": "unknown-proto-and-msg",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40020100ffff040001010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "unknown_proto"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-proto-short",
+      "description": "proto 0 is reported before the header length is checked.",
+      "section": "unknown-proto-and-msg",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400001",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "unknown_proto"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-header-truncated",
+      "description": "Seven bytes: one short of a header.",
+      "section": "frame-header",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff04",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-payload-truncated",
+      "description": "len says 4 but 3 bytes follow.",
+      "section": "frame-header",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0400010100",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-trailing-bytes",
+      "description": "len says 4 but 5 bytes follow.",
+      "section": "frame-header",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff04000101000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "length_mismatch"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-msg",
+      "description": "msg 0x7f is ignored.",
+      "section": "unknown-proto-and-msg",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40017f00ffff010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-msg-0x06",
+      "description": "msg 0x06 is not assigned in version 1.",
+      "section": "unknown-proto-and-msg",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010600ffff0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-long-flag-in-datagram",
+      "description": "The long flag is only valid in a sized transfer.",
+      "section": "the-long-flag",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400110010000000001",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-oversize-datagram",
+      "description": "A 481-byte datagram frame exceeds the default 480-byte limit.",
+      "section": "size-limits",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400110000000d9010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "oversize"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-control-msg-with-pack-idx",
+      "description": "CAPS must use pack_idx 0xffff.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400101000300040001010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-data-with-control-idx",
+      "description": "DATA may not use pack_idx 0xffff.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011000ffff02000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-body-truncated",
+      "description": "CAPS ends inside its capability list.",
+      "section": "caps-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff06000101010502b0",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-ext-protocol-zero",
+      "description": "ext_protocol 0 is malformed.",
+      "section": "caps-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff040000010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-duplicate-cap",
+      "description": "The same capability twice.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101020100010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-flag-cap-with-value",
+      "description": "A flag capability carrying a value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010102010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-max-datagram-too-small",
+      "description": "max_datagram below 512.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010502ff0100",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-max-datagram-too-large",
+      "description": "max_datagram above 1400.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010502790500",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-id-empty",
+      "description": "A pack id of length 0.",
+      "section": "pack-entry",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff2b0001010001000000000000001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-id-bad-char",
+      "description": "A pack id with an upper-case letter.",
+      "section": "pack-entry",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff2c000101000101410000000000001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-count-overstated",
+      "description": "pack count 2 but one entry present.",
+      "section": "caps-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff3d0001010002126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-ack-duplicate-pack-idx",
+      "description": "Two packs with pack_idx 0.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff7700010002126578616d706c652e766f6963652d6d656e7501000000000011111111111111111111111111111111111111111111111111111111111111110100000e6578616d706c652e6c6967687473000003000c00a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5020000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ack-pack-idx-control",
+      "description": "A pack assigned pack_idx 0xffff.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff3f00010001126578616d706c652e766f6963652d6d656e75010000000000111111111111111111111111111111111111111111111111111111111111111101ffff",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ack-pack-flags-both",
+      "description": "A pack marked both required and optional.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff3f00010001126578616d706c652e766f6963652d6d656e750100000000001111111111111111111111111111111111111111111111111111111111111111030000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ack-compress-two-choices",
+      "description": "CAPS_ACK must choose exactly one compression algorithm.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff070001010402010200",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ack-unknown-cap",
+      "description": "CAPS_ACK may not grant a capability id the receiver does not know.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff05000101630000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-blob-zip-truncated",
+      "description": "zip_len larger than the bytes that follow.",
+      "section": "pack_blob-s2c-0x04",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010401ffff000011111111111111111111111111111111111111111111111111111111111111110a000000504b0304",
+        "via": "sized"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-long-flag-with-len",
+      "description": "In a sized transfer, the long flag with len not 0.",
+      "section": "the-long-flag",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010401ffff2400111111111111111111111111111111111111111111111111111111111111111100000000",
+        "via": "sized"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-want-truncated",
+      "description": "PACK_WANT with a 31-byte hash.",
+      "section": "pack_want-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010300ffff1f0011111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-unavailable-truncated",
+      "description": "PACK_UNAVAILABLE without its reason byte.",
+      "section": "pack_unavailable-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010500ffff20003c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-ack-ext-protocol-zero",
+      "description": "CAPS_ACK choosing ext_protocol 0.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff0300000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ship-visual-bad-kind",
+      "description": "ship_kind 8 is not one of the eight ships.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0600010010000800",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ship-visual-sprite-missing",
+      "description": "The sprite flag is set but the sprite id is missing.",
+      "section": "ship_visual-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011200ffff0600010010000201",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

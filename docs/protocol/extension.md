@@ -1,0 +1,76 @@
+# Extension frame and capability handshake
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+
+## Status: provisional type byte
+
+Every Open SubSpace extension travels in one packet type, in both directions: **`0x40`** (`s2c::kind::EXT`, `c2s::kind::EXT`, `ext::TYPE`). It lies above every type the original protocol uses. **The value is provisional**: it becomes final once unmodified Continuum clients are shown to ignore an S2C `0x40` without disconnecting, and servers without extension support are shown not to kick a C2S `0x40` ([oss-core#2](https://github.com/subspace-foundation/oss-core/issues/2)). If the client test fails for `0x40` but passes for `0x26`, the type byte becomes `0x26` and nothing else on this page changes.
+
+`S2CPacket` and `C2SPacket` decode a `0x40` packet as `Unknown`, as before, so classic code paths are unchanged; a peer that negotiated extensions passes its bytes to `ext::Frame::decode`.
+
+## Who sends what, when
+
+- A client that wants extensions sends `CAPS` once, reliably, right after the login response. Original clients never do, and a server MUST NOT send any extension frame to a peer that has not sent a valid `CAPS`.
+- A server with extension support answers with `CAPS_ACK`. Until then the client sends nothing else on `0x40`; after 5 seconds without an answer it carries on as a classic client. Gameplay never waits for the handshake.
+- Login packets are not changed, and no other new packet type is used. New features are new `msg` values, new capabilities, or pack `DATA`.
+
+## Frame header (8 bytes, little-endian)
+
+| Offset | Type | Field | Meaning |
+|---|---|---|---|
+| 0 | u8 | `type` | `0x40` |
+| 1 | u8 | `proto` | `1` |
+| 2 | u8 | `msg` | message, below |
+| 3 | u8 | `flags` | bit 0: long (payload runs to the end of a sized transfer, `len` = 0); other bits sent as 0, ignored |
+| 4 | u16 | `pack_idx` | `0xFFFF` for control messages, else the pack's session index (`DATA` only) |
+| 6 | u16 | `len` | payload length (0 with the long flag) |
+| 8 | | payload | |
+
+A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capability is granted; a frame in a sized transfer is at most 16 MiB. The long flag is only valid in a sized transfer.
+
+## Messages
+
+| msg | Name | Direction | Body |
+|---|---|---|---|
+| `0x01` | `CAPS` | C2S | `u8 ext_protocol`, `u8 api_version`, capability list, `u8 pack_count`, pack entries |
+| `0x02` | `CAPS_ACK` | S2C | `u8 ext_protocol`, capability list, `u8 pack_count`, pack entries each followed by `u8 pack_flags` (bit 0 required, bit 1 optional, exactly one) and `u16 pack_idx` |
+| `0x03` | `PACK_WANT` | C2S | `sha256[32]` |
+| `0x04` | `PACK_BLOB` | S2C | `sha256[32]`, `u32 zip_len`, archive (normally a long frame in a sized transfer) |
+| `0x05` | `PACK_UNAVAILABLE` | S2C | `sha256[32]`, `u8 reason` (1 not found, 2 refused, 3 busy) |
+| `0x10` | `DATA` | both | opaque, owned by the pack at `pack_idx` |
+| `0x11` | `TILE_LAYER` | S2C | opaque in this version |
+| `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px`, `u8 ship_kind` (0–7), `u8 vis_flags` (bit 0: `u16 sprite_id` follows) |
+
+A pack entry is `u8 id_len` (1–64), the id (lower-case letters, digits, `.`, `-`, `_`), `u16` major, minor and patch, and the archive's `sha256[32]`. Bytes after a body's last field are ignored, so later minor versions can append fields.
+
+## Capabilities
+
+Each entry is `u8 cap_id`, `u8 value_len`, value.
+
+| cap_id | Name | Value |
+|---|---|---|
+| `0x01` | `positions_ext` | none |
+| `0x02` | `tile_layer` | none |
+| `0x03` | `ship_visual` | none |
+| `0x04` | `compress` | algorithm ids in preference order: `0x01` zstd |
+| `0x05` | `max_datagram` | `u16`, 512–1400 |
+| `0x06` | `transport` | transport ids in preference order: `0x01` QUIC |
+| `0x07` | `login_token` | none |
+
+In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic.
+
+## Errors
+
+Every decode error means the frame is dropped. An unknown `proto` or `msg` (`ExtError::is_ignorable`) must be ignored silently, and no extension error is a reason for a client to disconnect. The decoder checks in the spec's order so that the error matches the vectors: type, `proto`, header length, size limit and long flag, `len`, `msg`, `pack_idx`, then the body field by field.
+
+## Voice Menu `DATA`
+
+The first pack's payloads (`ext::voice`), carried in `DATA` on its `pack_idx`:
+
+| Type | Name | Direction | Body |
+|---|---|---|---|
+| `0x01` | `PLAY_REQ` | C2S | `u8 clip_id` (1–N) |
+| `0x02` | `PLAY` | S2C | `u8 clip_id`, `u16 pid` of the player who asked |
+| `0x03` | `NACK` | S2C | `u8 reason` (1 invalid clip, 2 too fast) |
+
+The server alone judges the clip id and the per-player rate (by default one request per 2 seconds), and never relays a `PLAY` from a client.

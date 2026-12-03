@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (extension frame and capability handshake)
+
+**New, additive.** Module `oss_proto::ext` encodes and decodes the Open SubSpace extension frame, spec 0.1.0 (draft): `Frame::decode`/`Frame::encode` with `Via::Datagram { max_frame }` or `Via::Sized`, the messages `CAPS`, `CAPS_ACK`, `PACK_WANT`, `PACK_BLOB`, `PACK_UNAVAILABLE`, `DATA`, `TILE_LAYER` and `SHIP_VISUAL`, and `check_ack`, which refuses a `CAPS_ACK` that grants anything the `CAPS` did not offer. `ext::voice::VoiceMessage` covers the Voice Menu `DATA` payloads. Errors are `ExtError`, named as in the spec (`code()`); `is_ignorable()` marks an unknown `proto` or `msg`.
+
+- New constants `s2c::kind::EXT` and `c2s::kind::EXT` = `0x40`. **Provisional**: the type byte may move to `0x26` (see [protocol/extension.md](protocol/extension.md)).
+- `S2CPacket`/`C2SPacket` are unchanged: a `0x40` packet still decodes as `Unknown`.
+- All 102 spec vectors are vendored and run in `tests/ext_vectors.rs`. `serde_json` is a new dev-dependency of `oss-proto` (tests only).
+
 ### oss-bot-sdk (a bot now negotiates its encryption as the client does)
 
 **Behaviour change.** `Encryption::default()`, and so `BotConfig::new`, is now `Encryption::Automatic`. It was the SubSpace cipher by name (`Encryption::named("vie")`). A bot now negotiates exactly as the graphical client does: it tries every mechanism that may be tried automatically, strongest first, and steps down when a server does not answer. The order is read from the registry by strength, never written out: with the built-in mechanisms it is OpenSecurity, then Subspace, and a mechanism registered between them in strength is tried between them.

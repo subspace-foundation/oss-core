@@ -7,3 +7,19 @@ Data files produced by running unmodified reference implementations (ASSS 1.4.4 
 - `vie-exe-checksum.txt`: the VIE exe checksum **as nullspace computes it**, which is what ASSS and subgame expect in the security response. See `docs/protocol/verification.md` on what that is and is not evidence of.
 - `directory.txt`: zone-to-directory registration packets (`directory.c`).
 - `billing-ssc.txt`: `sizeof` and field offsets of every SSC billing struct (`packets/billing.h`), and packets as `billing_ssc.c` sends them.
+
+## Extension spec vectors (`extensions/`)
+
+`extensions/` holds the Open SubSpace extension spec's conformance vectors,
+copied unchanged from `conformance/vectors/` of
+[subspace-foundation/subspace-extensions](https://github.com/subspace-foundation/subspace-extensions)
+at commit `47efcc7308b3b3bd9a1155dbf2bf2b02037510b0` (spec 0.1.0, draft). That
+repository is MIT-licensed, like this one. The files are vendored rather than
+fetched so the tests run offline and always check the same cases;
+`tests/ext_vectors.rs` runs every case against `oss_proto::ext` and checks the
+case counts, so a partial copy fails. To update them, copy the files again
+from a newer commit and change the commit above and the counts in the test.
+
+- `extension-packet/decode.json`, `encode.json`, `handshake.json`: the
+  extension frame and the `CAPS`/`CAPS_ACK` grant check.
+- `voice-menu/messages.json`: Voice Menu `DATA` payloads.
