@@ -30,7 +30,8 @@ that talks to it. It documents what they do; it is not yet a versioned protocol.
    - `:method` CONNECT, `:protocol` webtransport and `:path` equal to its configured path, else
      **404**;
    - `origin` one of its configured page origins (exact match, no trailing slash), else **403**;
-   - at most one WebTransport session per QUIC connection, and at most 64 sessions in all, else **429**.
+   - a CONNECT that is still open, at most one WebTransport session per QUIC connection, and at
+     most 64 sessions in all, else **429**.
 3. The gateway opens a UDP socket to the zone. If that fails it answers **502**.
 4. It answers **200** and then opens one **server-initiated unidirectional stream** carrying exactly
    6 bytes, then closes it:
@@ -60,9 +61,10 @@ that talks to it. It documents what they do; it is not yet a versioned protocol.
 
 ## Closing
 
-- A session closes when the browser closes it, the CONNECT stream ends or is reset, the QUIC
-  connection ends, or nothing has been sent from the browser for **45 seconds** (the idle timeout,
-  also QUIC's). The gateway then closes the zone socket. It sends nothing to the zone on close: the
+- A session closes when the CONNECT stream is reset, the QUIC connection ends (a browser's
+  `close()` ends it this way or by the idle timeout), or no datagram has been forwarded to the zone
+  for **45 seconds** (datagrams dropped by the rate limit and traffic from the zone do not count;
+  QUIC's own idle timeout is also 45 seconds). The gateway then closes the zone socket. It sends nothing to the zone on close: the
   game's own disconnect, if any, is the client's to send before it closes.
 - **Starting again from a fresh endpoint** (the security step-down, where the zone must meet the next
   attempt as a new client) is done by closing the session and opening a new one: the new session
@@ -72,6 +74,7 @@ that talks to it. It documents what they do; it is not yet a versioned protocol.
 
 - The gateway forwards to exactly one zone, fixed in its configuration; the browser cannot choose
   the destination.
-- Its certificate can be renewed in place; new sessions use the new one.
+- Its certificate can be renewed in place; the gateway looks for a new one every 10 minutes, and
+  new sessions use it from then on.
 - Serve the page from one of the configured origins over HTTPS. Browsers need a secure context for
   WebTransport.
