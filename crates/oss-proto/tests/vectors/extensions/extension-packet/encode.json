@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.5.0",
+  "spec_version": "0.7.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -697,6 +697,121 @@
       "tags": [
         "negative"
       ]
+    },
+    {
+      "id": "encode-caps-personal-packs",
+      "description": "CAPS offering personal_packs with scope all.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff07000101010a010100"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-ack-personal-packs",
+      "description": "CAPS_ACK granting personal_packs with scope all.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "personal_packs": [
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010200ffff060001010a010100"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-personal-packs-empty",
+      "description": "An empty personal_packs list cannot be encoded.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": []
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-caps-personal-packs-ascending",
+      "description": "personal_packs (0x0A) is written after position_rate (0x08).",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "all"
+              ],
+              "position_rate": 2
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff0a000101020801020a010100"
+        }
+      }
     }
   ]
 }

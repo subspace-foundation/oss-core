@@ -10,7 +10,7 @@ use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::VoiceMessage;
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipSprite,
-    ShipVisual, Via, check_ack, compression, transport, transport_limits,
+    ShipVisual, Via, check_ack, compression, personal_scope, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -41,6 +41,7 @@ where
 
 const COMPRESSION_NAMES: &[(u8, &str)] = &[(compression::ZSTD, "zstd")];
 const TRANSPORT_NAMES: &[(u8, &str)] = &[(transport::QUIC, "quic")];
+const SCOPE_NAMES: &[(u8, &str)] = &[(personal_scope::ALL, "all")];
 
 fn names(ids: &[u8], table: &[(u8, &str)]) -> Value {
     ids.iter()
@@ -81,6 +82,12 @@ fn caps_json(c: &Capabilities) -> Value {
     if let Some(d) = c.position_rate {
         m.insert("position_rate".into(), json!(d));
     }
+    if !c.personal_packs.is_empty() {
+        m.insert(
+            "personal_packs".into(),
+            names(&c.personal_packs, SCOPE_NAMES),
+        );
+    }
     Value::Object(m)
 }
 
@@ -98,7 +105,8 @@ fn caps_from(v: &Value) -> Capabilities {
                 "transport",
                 "login_token",
                 "position_rate",
-                "commands"
+                "commands",
+                "personal_packs"
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -118,7 +126,22 @@ fn caps_from(v: &Value) -> Capabilities {
         login_token: flag("login_token"),
         position_rate: m.get("position_rate").map(num),
         commands: flag("commands"),
+        personal_packs: m
+            .get("personal_packs")
+            .map_or(vec![], |v| ids(v, SCOPE_NAMES)),
     }
+}
+
+/// An id list given as `[]` in an encode input: `Capabilities` has no way to
+/// hold one (empty means absent), so the encoder never sees it, but the page
+/// says encoding refuses it as decoding does.
+fn empty_id_list(frame: &Value) -> bool {
+    frame["body"]["caps"].as_object().is_some_and(|m| {
+        ["compress", "transport", "personal_packs"].iter().any(|k| {
+            m.get(*k)
+                .is_some_and(|v| v.as_array().is_some_and(Vec::is_empty))
+        })
+    })
 }
 
 const TARGET_NAMES: &[(u8, &str)] = &[
@@ -543,6 +566,9 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
             frame_json(&Frame::decode(&bytes("bytes_hex"), via(input))?)
         }
         ("extension-packet", "encode") => {
+            if empty_id_list(&input["frame"]) {
+                return Err(ExtError::Malformed("empty id list"));
+            }
             let out = frame_from(&input["frame"]).encode(via(input))?;
             json!({ "bytes_hex": to_hex(&out) })
         }
@@ -677,7 +703,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6."],
+        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -743,7 +769,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 81);
+    assert_eq!(n, 90);
 }
 
 #[test]
@@ -752,7 +778,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 26);
+    assert_eq!(n, 30);
 }
 
 #[test]
@@ -761,7 +787,7 @@ fn extension_packet_handshake() {
         include_str!("vectors/extensions/extension-packet/handshake.json"),
         "extension-packet",
     );
-    assert_eq!(n, 14);
+    assert_eq!(n, 18);
 }
 
 #[test]

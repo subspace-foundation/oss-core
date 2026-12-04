@@ -37,6 +37,9 @@ from a newer commit and change the commit above and the counts in the test.
   `9f4c656` (`extension-packet` 0.6.0, draft: capability `commands` and
   `msg` `0x14`–`0x16`, whose bodies the frame carries as bytes); see the
   `commands/` entry for the full id.
+  All three were then updated from
+  `4fa2cd18e109356597b689499bbb6163f4c856fa` (`extension-packet` 0.7.0,
+  draft: capability `personal_packs`).
 - `commands/messages.json`, `encode.json`, `answer.json`: the `commands`
   0.1.0 (draft) bodies (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`) and
   which `CMD_LIST` answers a request, from

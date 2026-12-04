@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.6.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.7.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -63,6 +63,7 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x07` | `login_token` | none |
 | `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
 | `0x09` | `commands` | none: the client may ask for the commands the player may use |
+| `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all (`ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 
