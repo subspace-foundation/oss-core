@@ -151,11 +151,17 @@ Chunks already queued are not recalled, so after cancelling, ignore stray chunks
 - **Request**: clients send `00 05 time sent received` right after connecting and then every 5–20 s.
 - **Response**: the receiver answers immediately with `00 06 echoed-time own-time`. This reply bypasses clustering and bandwidth limits.
 - **Packet counts**: the sent/received counts in the request let the other side estimate packet loss.
-- **Clock offset**: the client computes
+- **Clock offset**: the classic client computes
   - `rtt = now − echoed`
   - `offset = 3·rtt/5 + server_time − now`, treated as 0 if `|offset| ≤ 10` ticks
 
   Server time is then estimated as local ticks + offset. Implementations may smooth this over several samples or reject slow ones.
+- **oss-net's clock**: oss-net keeps the offset in milliseconds rather than whole ticks, so the client's ticks start where the server's do. Each exchange bounds it: the server stamped tick `S` at some moment between the request (sent at local `sent` ms) and the reply's arrival (`recv` ms), and its clock then read between `10·S` and `10·S + 10` ms, so
+  - `10·S − recv ≤ server − local < 10·S + 10 − sent`.
+
+  The estimate is the middle of the intersection of the last 16 samples' bounds, taken from the newest back and stopping before it would be empty. A short round trip gives narrow bounds and so counts most; samples taken at different points in the server's tick narrow the 10 ms quantisation. The middle assumes both directions are equally fast, which puts the client's clock on the server's (`rtt/2`), where the `3·rtt/5` rule puts it about `rtt/10` ahead. A new estimate within 50 ms of the current offset is slewed in at 1 ms per 50 ms (the clock runs 2% fast or slow), so ticks are never skipped or repeated; a larger change, and the first sample, apply at once. The first four requests go 1 s apart, then every `sync_interval_ms` (5 s).
+
+  Why: a remote position is placed by the sender's tick stamp against the receiver's clock, so any difference between two clients' clocks puts a ship whole ticks early or late. With the single-sample rule, each resync stepped the clock by one or more ticks under jitter, each client's ticks were 0–10 ms off the server's, and the `rtt/10` lead differed between players with different pings (oss-core#42).
 - **Server-initiated sync**: one modern server also sends `00 05` to clients. Clients answer it like any request.
 
 ## Disconnect and timeouts
