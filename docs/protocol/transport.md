@@ -71,6 +71,28 @@ Continuum uses extra setup steps (`00 10`, `00 11`), described in [encryption](e
 - **Why the backoff doubles (it was linear).** The first resend is unchanged: one RTO after the first send. Later ones, on a path that has stopped answering, wait 2, 4, 8 … times as long, up to 2 s. Linear backoff at a 60 ms floor would resend every 60–120 ms through an outage and give up after only about 7 s. With doubling, a path that stops answering gets five resends in the first 2 s (at 60, 180, 420, 900 and 1860 ms) and then about one every 2 s (the cap), and the connection gives up after about 22 s.
 - Only a limited number of reliables are in flight at once; ASSS's limit grows with its bandwidth estimate.
 
+### Urgent reliable packets
+
+This is a sender-side choice in `oss-net`; the wire format and the receiver are unchanged.
+
+- A reliable packet sent with `Priority::Urgent` is sent **a second time**, `Config::urgent_repeat_ms` (20 ms) after the first, unless its ack has arrived by then. It is the same datagram with the same sequence number, so any receiver that follows the rules above acks both copies and delivers it once.
+- The repeat is not a retransmission: the timeout and the backoff are still counted from the first send. If the timeout runs out anyway, the timed-out resend replaces a repeat that has not gone yet. Each packet is repeated at most once. `Stats::urgent_repeats` counts them.
+- The round-trip estimate still takes its sample from an urgent packet that was acked, measured from the first send. The sample can then be up to 20 ms high, when it was the repeat that got through. That bias is on the safe side (a slightly longer timeout), and it keeps the estimate moving on a connection whose reliables are mostly urgent.
+- `None` turns repeats off. Other priorities of reliable packets are unaffected.
+- **What to mark urgent:** reliable packets that are drawn the moment they arrive and are rare, such as a kill message or a weapon sent reliably. Not chat, files, or anything bulk: the repeat roughly doubles what a packet costs on a path whose round trip is longer than 20 ms.
+- **Why a timed repeat.** A lost reliable is drawn a whole timeout late, about `RTT + 4·dev` and at least 60 ms after it should have been. With the classic encoding at a 180 ms round trip, three resent kills out of 16 took the slowest 5% of kills from 196 to 460 ms. Two cheaper-looking alternatives do not help here:
+  - *Fast retransmit on evidence* (resend when acks for later packets arrive, or a gap is reported) needs later reliables in flight behind the lost one. Kills and reliable weapons are sparse, so usually there are none, and the packet waits for the timeout anyway.
+  - *A tighter timeout* for small packets saves only the deviation term, about 35 ms at a 180 ms round trip, and cuts into the margin that keeps resends rare.
+  A repeat 20 ms later turns one lost datagram into a 20 ms delay, whatever the round trip. Only when both copies are lost does the packet wait for the timeout, which at 3% loss is about one urgent packet in a thousand.
+- **Measured in `oss-net`'s simulation** (`tests/sim.rs`), 600 reliables per run, extra delay beyond the path's own, plain reliable against urgent:
+
+  | Path (one way), loss | p95 | p99 | worst | resends |
+  |---|---|---|---|---|
+  | 40 ms + 0–20 jitter, 1% | 30 → 30 ms | 30 → 30 ms | 180 → 50 ms | 8 → 3 |
+  | 70 ms + 0–40 jitter, 3% | 50 → 50 ms | 280 → 60 ms | 670 → 70 ms | 27 → 8 |
+
+  Each urgent packet was repeated once (600 repeats per run), since the round trip there is longer than 20 ms.
+
 ## Clustering (`00 0E`)
 
 - A sender may pack several packets of up to 255 bytes each into one datagram: `00 0E`, then a length byte and the packet, repeated.
