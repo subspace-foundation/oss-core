@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (command discovery: `commands` 0.1.0)
+
+**New, additive.** The extension frame knows capability `0x09` `commands` and `msg` `0x14`–`0x16` (extension-packet 0.6.0). New `ext::commands` reads and writes their bodies, as the `commands` 0.1.0 page and its vectors say.
+
+- New `ext::cap::COMMANDS`, and `ext::msg::CMD_LIST_REQ`, `CMD_LIST` and `CMD_LIST_CHANGED`.
+- New `Message::CmdListReq`, `CmdList` and `CmdListChanged`, holding their bodies as bytes. `Message` is `#[non_exhaustive]`.
+- `ext::commands` adds `decode_req`/`encode_req`, `decode_changed`/`encode_changed`, `CmdList::decode`/`encode` with `CommandEntry`, and `answer`.
+- **`Capabilities` gained a public field, `commands`.** Code that builds a `Capabilities` with a struct literal must add it, or use `..Capabilities::default()`.
+
 ### oss-net (the server clock is kept in milliseconds and slewed, not stepped)
 
 **Behaviour change.** `Connection::server_ticks` now comes from an offset in milliseconds, estimated from the last 16 time syncs (the middle of the intersection of the bounds each one puts on the offset, so short round trips count most), so a client's ticks start where the server's do. A correction of up to 50 ms is slewed in at 2% (1 ms per 50 ms); larger ones, and the first sync, apply at once. Under jitter, a resync no longer steps the clock by whole ticks. The estimate takes the one-way delay as `rtt/2`, where the classic rule used `3·rtt/5`, so the client's clock no longer runs about `rtt/10` ahead of the server's; the uplink delay a zone computes from a client's stamps grows by that much and is now right. The first four sync requests go 1 s apart, then every `sync_interval_ms`. Nothing changes on the wire.

@@ -368,6 +368,18 @@ mod tests {
     }
 
     #[test]
+    fn revisions_ignore_trailing_bytes() {
+        assert_eq!(decode_req(&[7, 0, 0, 0, 0xff]), Ok(7));
+        assert_eq!(decode_changed(&[8, 0, 0, 0, 0xff, 0xff]), Ok(8));
+        assert_eq!(decode_req(&[0, 0, 0]), Err(ExtError::Truncated));
+        assert_eq!(
+            decode_changed(&[0, 0, 0, 0]),
+            Err(ExtError::Malformed("revision"))
+        );
+        assert_eq!(encode_changed(0), Err(ExtError::Malformed("revision")));
+    }
+
+    #[test]
     fn a_list_over_the_body_limit_is_oversize() {
         let help = "h".repeat(MAX_HELP);
         let list = CmdList {
