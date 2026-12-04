@@ -40,6 +40,7 @@
 //! allocations per packet once warmed up.
 
 pub mod cipher;
+mod clock;
 mod connection;
 pub mod mechanism;
 #[cfg(feature = "opensec")]

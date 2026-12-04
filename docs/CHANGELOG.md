@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-net (the server clock is kept in milliseconds and slewed, not stepped)
+
+**Behaviour change.** `Connection::server_ticks` now comes from an offset in milliseconds, estimated from the last 16 time syncs (the middle of the intersection of the bounds each one puts on the offset, so short round trips count most), so a client's ticks start where the server's do. A correction of up to 50 ms is slewed in at 2% (1 ms per 50 ms); larger ones, and the first sync, apply at once. Under jitter, a resync no longer steps the clock by whole ticks. The estimate takes the one-way delay as `rtt/2`, where the classic rule used `3·rtt/5`, so the client's clock no longer runs about `rtt/10` ahead of the server's; the uplink delay a zone computes from a client's stamps grows by that much and is now right. The first four sync requests go 1 s apart, then every `sync_interval_ms`. Nothing changes on the wire.
+
+- New `Connection::clock_offset_ms(now)`: what `server_ticks` adds to local time.
+- `sync_rtt_ticks` is now the round trip in ms, rounded to ticks.
+- The old rule's snap of offsets within 10 ticks to 0 is gone.
+- Design and numbers: [protocol/transport.md](protocol/transport.md#time-sync-00-05--00-06).
+
 ### oss-net (urgent reliable packets are repeated once)
 
 **New, additive.** A reliable packet sent with `Priority::Urgent` is now sent a second time 20 ms after the first, unless it was acked by then, so a single lost datagram delays it about 20 ms instead of a whole retransmission timeout. Until now the priority of a reliable packet was ignored. Nothing changes on the wire; receivers already ack and drop duplicates.

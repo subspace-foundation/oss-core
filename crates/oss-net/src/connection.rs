@@ -11,6 +11,7 @@
 use std::collections::VecDeque;
 
 use crate::cipher::{Accept, Cipher, CipherContext, CipherKind, Handshake, Step};
+use crate::clock::ServerClock;
 
 /// Tunables. Defaults interoperate with existing servers and clients.
 #[derive(Debug, Clone)]
@@ -303,6 +304,10 @@ enum State {
 
 /// Maximum nesting of clusters/reliables processed recursively.
 const MAX_DEPTH: u32 = 4;
+
+/// The first this-many time-sync requests go at most 1 s apart, so the
+/// clock estimate has several samples within seconds of connecting.
+const SYNC_FAST: u32 = 4;
 /// The reliable header (`00 03` and a 4-byte sequence number) around each
 /// reliable packet.
 const RELIABLE_HEADER: usize = 6;
@@ -510,7 +515,10 @@ pub struct Connection {
     next_transfer: TransferId,
     // Time sync.
     next_sync: Option<u64>,
-    clock_offset: i32,
+    syncs_sent: u32,
+    /// Recent requests: (echoed tick, local ms sent), to time the answers.
+    sync_sent: [(u32, u64); 4],
+    clock: ServerClock,
     sync_rtt: Option<u32>,
     peer_counts: Option<(u32, u32)>,
     // Output.
@@ -568,7 +576,9 @@ impl Connection {
             sized_ignore_total: None,
             next_transfer: 1,
             next_sync: None,
-            clock_offset: 0,
+            syncs_sent: 0,
+            sync_sent: [(u32::MAX, 0); 4],
+            clock: ServerClock::default(),
             sync_rtt: None,
             peer_counts: None,
             transmit: VecDeque::new(),
@@ -785,9 +795,19 @@ impl Connection {
     }
 
     /// The peer's server time estimate for local time `now` (ticks, 31 bits):
-    /// local ticks plus the offset learned from time sync.
+    /// local time plus the offset learned from time sync, kept in
+    /// milliseconds, so ticks start where the server's do. Small corrections
+    /// are slewed in (the clock runs 2% fast or slow until it catches up),
+    /// so consecutive reads never skip or repeat a tick; before the first
+    /// sync this is `ticks(now)`. See `docs/protocol/transport.md`.
     pub fn server_ticks(&self, now: u64) -> u32 {
-        (ticks(now) as i32).wrapping_add(self.clock_offset) as u32 & 0x7FFF_FFFF
+        self.clock.ticks(now)
+    }
+
+    /// The estimated server clock minus the local clock, in ms, at `now`:
+    /// what [`Connection::server_ticks`] adds to local time.
+    pub fn clock_offset_ms(&self, now: u64) -> i64 {
+        self.clock.offset(now)
     }
 
     /// The (sent, received) datagram counts the peer reported in its last
@@ -1183,19 +1203,22 @@ impl Connection {
     }
 
     fn on_sync_response(&mut self, now: u64, echo: u32, server: u32) {
-        let local = ticks(now);
-        let rtt = local.wrapping_sub(echo) & 0x7FFF_FFFF;
-        if rtt > 30_000 {
+        // When the request went: exactly, if it is one of the last few;
+        // otherwise the start of the tick it echoes, which only widens the
+        // sample's bounds.
+        let sent = match self.sync_sent.iter().find(|s| s.0 == echo) {
+            Some(&(_, at)) => at,
+            None => {
+                let back = ticks(now).wrapping_sub(echo) & 0x7FFF_FFFF;
+                (now - now % 10).saturating_sub(back as u64 * 10)
+            }
+        };
+        let rtt = now.saturating_sub(sent);
+        if rtt > 300_000 {
             return;
         }
-        let mut offset = (rtt as i32 * 3 / 5)
-            .wrapping_add(server as i32)
-            .wrapping_sub(local as i32);
-        if offset.abs() <= 10 {
-            offset = 0;
-        }
-        self.clock_offset = offset;
-        self.sync_rtt = Some(rtt);
+        self.clock.add(sent, now, server);
+        self.sync_rtt = Some(((rtt + 5) / 10) as u32);
     }
 
     fn on_big(&mut self, slice: &[u8], last: bool) {
@@ -1324,6 +1347,15 @@ impl Connection {
             p.extend_from_slice(&(self.stats.datagrams_sent as u32 + 1).to_le_bytes());
             p.extend_from_slice(&(self.stats.datagrams_received as u32).to_le_bytes());
             self.unreliable[0].push_back((p, false));
+            let slot = self.syncs_sent as usize % self.sync_sent.len();
+            self.sync_sent[slot] = (ticks(now), now);
+            self.syncs_sent = self.syncs_sent.saturating_add(1);
+            // The first few go 1 s apart, so the clock settles quickly.
+            let interval = if self.syncs_sent < SYNC_FAST {
+                interval.min(1_000)
+            } else {
+                interval
+            };
             self.next_sync = Some(now + interval);
         }
         self.refill_sized();

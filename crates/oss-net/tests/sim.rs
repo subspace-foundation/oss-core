@@ -369,8 +369,9 @@ fn time_sync_estimates_server_clock() {
     sim.run_until(20_000, |s| s.client.sync_rtt_ticks().is_some());
     let est = sim.client.server_ticks(sim.client_now()) as i64;
     let actual = ticks(sim.now) as i64;
-    // One-way delay is 4 ticks; estimates within a few ticks are expected.
-    assert!((est - actual).abs() <= 6, "estimate {est}, actual {actual}");
+    // The offset is kept in ms from the middle of the sample's bounds, so on
+    // a steady symmetric path the estimate is the server's tick or next to it.
+    assert!((est - actual).abs() <= 1, "estimate {est}, actual {actual}");
     let peer = sim.server.connection(&ADDR).unwrap().peer_counts();
     assert!(peer.is_some());
 }
