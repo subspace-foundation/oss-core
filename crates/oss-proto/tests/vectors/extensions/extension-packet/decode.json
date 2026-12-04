@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.5.1",
+  "spec_version": "0.6.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -1458,6 +1458,123 @@
       "op": "decode",
       "input": {
         "bytes_hex": "40010600000002000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-commands",
+      "description": "A CAPS offering commands (0x09, no value).",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0600010101090000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "commands": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-commands-with-value",
+      "description": "commands takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010109010100",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-cmd-list-req-opaque",
+      "description": "CMD_LIST_REQ body is passed on as bytes.",
+      "section": "cmd_list_req-c2s-0x14-cmd_list-s2c-0x15-cmd_list_changed-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011400ffff040007000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "cmd_list_req",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "07000000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-cmd-list-opaque",
+      "description": "CMD_LIST body is passed on as bytes.",
+      "section": "cmd_list_req-c2s-0x14-cmd_list-s2c-0x15-cmd_list_changed-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011500ffff070007000000010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "cmd_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "07000000010000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-cmd-list-changed-opaque",
+      "description": "CMD_LIST_CHANGED body is passed on as bytes.",
+      "section": "cmd_list_req-c2s-0x14-cmd_list-s2c-0x15-cmd_list_changed-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011600ffff040008000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "cmd_list_changed",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "08000000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-cmd-list-on-pack-idx",
+      "description": "CMD_LIST is a control message: not on a pack's index.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "400115000000070007000000010000",
         "via": "datagram"
       },
       "expect": {

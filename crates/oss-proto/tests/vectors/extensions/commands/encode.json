@@ -1,0 +1,102 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "commands",
+  "spec_version": "0.1.0",
+  "description": "Encoding the three bodies.",
+  "cases": [
+    {
+      "id": "encode-req-none",
+      "description": "A first request.",
+      "section": "cmd_list_req-c2s-0x14",
+      "op": "encode",
+      "input": {
+        "msg": "cmd_list_req",
+        "message": {
+          "revision": 0
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "00000000"
+        }
+      }
+    },
+    {
+      "id": "encode-list-worked-example",
+      "description": "The worked example.",
+      "section": "worked-example",
+      "op": "encode",
+      "input": {
+        "msg": "cmd_list",
+        "message": {
+          "revision": 7,
+          "unchanged": false,
+          "commands": [
+            {
+              "name": "next",
+              "targets": [
+                "none"
+              ],
+              "category": "Matches",
+              "args": "[queue]",
+              "summary": "Join the next match.",
+              "help": "Puts you in the queue for the next match.\nWith no queue, the arena's own."
+            },
+            {
+              "name": "find",
+              "targets": [
+                "none",
+                "player"
+              ],
+              "category": "",
+              "args": "<name>",
+              "summary": "Where a player is.",
+              "help": ""
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "07000000000200046e65787401074d617463686573075b71756575655d144a6f696e20746865206e657874206d617463682e49005075747320796f7520696e2074686520717565756520666f7220746865206e657874206d617463682e0a57697468206e6f2071756575652c20746865206172656e612773206f776e2e0466696e640300063c6e616d653e125768657265206120706c617965722069732e0000"
+        }
+      }
+    },
+    {
+      "id": "encode-list-unchanged",
+      "description": "An unchanged answer.",
+      "section": "cmd_list-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "msg": "cmd_list",
+        "message": {
+          "revision": 7,
+          "unchanged": true,
+          "commands": []
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "07000000010000"
+        }
+      }
+    },
+    {
+      "id": "encode-changed",
+      "description": "The list changed: revision 8.",
+      "section": "cmd_list_changed-s2c-0x16",
+      "op": "encode",
+      "input": {
+        "msg": "cmd_list_changed",
+        "message": {
+          "revision": 8
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "08000000"
+        }
+      }
+    }
+  ]
+}

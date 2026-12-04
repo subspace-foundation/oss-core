@@ -7,12 +7,13 @@
 //! that, packs exchange opaque [`Message::Data`] on their `pack_idx`.
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.5.0, draft), together with
+//! Open SubSpace extension spec (version 0.6.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
 //! [`rate`] the faster position rate (`position_rate`), and [`compress`] the
-//! zstd-compressed large reliable packets (`COMPRESSED`).
+//! zstd-compressed large reliable packets (`COMPRESSED`), and [`commands`]
+//! command discovery (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`).
 //!
 //! # Provisional type byte
 //!
@@ -42,6 +43,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod commands;
 pub mod compress;
 pub mod pos;
 pub mod rate;
@@ -89,6 +91,13 @@ pub mod msg {
     pub const SHIP_VISUAL: u8 = 0x12;
     /// Extended positions (S2C), see [`pos`](super::pos).
     pub const POS_EXT: u8 = 0x13;
+    /// Ask for the commands the player may use (C2S), see
+    /// [`commands`](super::commands).
+    pub const CMD_LIST_REQ: u8 = 0x14;
+    /// The commands the player may use (S2C).
+    pub const CMD_LIST: u8 = 0x15;
+    /// The command list changed (S2C).
+    pub const CMD_LIST_CHANGED: u8 = 0x16;
 }
 
 /// Capability ids.
@@ -109,6 +118,8 @@ pub mod cap {
     pub const LOGIN_TOKEN: u8 = 0x07;
     /// Ticks between the client's position packets (`position-rate`).
     pub const POSITION_RATE: u8 = 0x08;
+    /// Command discovery (`commands`).
+    pub const COMMANDS: u8 = 0x09;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -247,6 +258,9 @@ pub struct Capabilities {
     /// [`POSITION_RATE_RANGE`]: in `CAPS` the shortest the client can send
     /// at, in `CAPS_ACK` the delay it uses (see [`rate`]).
     pub position_rate: Option<u8>,
+    /// Command discovery: `CMD_LIST_REQ`, `CMD_LIST` and `CMD_LIST_CHANGED`
+    /// (see [`commands`]).
+    pub commands: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -382,6 +396,13 @@ pub enum Message {
     ShipVisual(ShipVisual),
     /// `POS_EXT` (S2C), sent only to peers granted `positions_ext`.
     PosExt(pos::PosExt),
+    /// `CMD_LIST_REQ` (C2S): the body, read with [`commands::decode_req`].
+    CmdListReq(Vec<u8>),
+    /// `CMD_LIST` (S2C): the body, read with [`commands::CmdList::decode`].
+    CmdList(Vec<u8>),
+    /// `CMD_LIST_CHANGED` (S2C): the body, read with
+    /// [`commands::decode_changed`].
+    CmdListChanged(Vec<u8>),
 }
 
 impl Message {
@@ -398,6 +419,9 @@ impl Message {
             Self::TileLayer(_) => msg::TILE_LAYER,
             Self::ShipVisual(_) => msg::SHIP_VISUAL,
             Self::PosExt(_) => msg::POS_EXT,
+            Self::CmdListReq(_) => msg::CMD_LIST_REQ,
+            Self::CmdList(_) => msg::CMD_LIST,
+            Self::CmdListChanged(_) => msg::CMD_LIST_CHANGED,
         }
     }
 }
@@ -426,6 +450,9 @@ fn known_msg(m: u8) -> bool {
             | msg::TILE_LAYER
             | msg::SHIP_VISUAL
             | msg::POS_EXT
+            | msg::CMD_LIST_REQ
+            | msg::CMD_LIST
+            | msg::CMD_LIST_CHANGED
     )
 }
 
@@ -596,6 +623,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.tile_layer || o.tile_layer)
         && (!g.ship_visual || o.ship_visual)
         && (!g.login_token || o.login_token)
+        && (!g.commands || o.commands)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && match (g.max_datagram, o.max_datagram) {
@@ -690,7 +718,7 @@ impl<'a> Rd<'a> {
         let b = self.bytes(2)?;
         Ok(u16::from_le_bytes([b[0], b[1]]))
     }
-    fn u32(&mut self) -> Result<u32, ExtError> {
+    pub(crate) fn u32(&mut self) -> Result<u32, ExtError> {
         let b = self.bytes(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
@@ -779,6 +807,9 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
         msg::DATA => Message::Data(payload.to_vec()),
         msg::COMPRESSED => Message::Compressed(payload.to_vec()),
         msg::TILE_LAYER => Message::TileLayer(payload.to_vec()),
+        msg::CMD_LIST_REQ => Message::CmdListReq(payload.to_vec()),
+        msg::CMD_LIST => Message::CmdList(payload.to_vec()),
+        msg::CMD_LIST_CHANGED => Message::CmdListChanged(payload.to_vec()),
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
             // value further on is judged.
@@ -874,6 +905,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::TILE_LAYER => flag(&mut caps.tile_layer)?,
             cap::SHIP_VISUAL => flag(&mut caps.ship_visual)?,
             cap::LOGIN_TOKEN => flag(&mut caps.login_token)?,
+            cap::COMMANDS => flag(&mut caps.commands)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -962,9 +994,12 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
             out.extend_from_slice(sha256);
             out.push(*reason);
         }
-        Message::Data(d) | Message::TileLayer(d) | Message::Compressed(d) => {
-            out.extend_from_slice(d)
-        }
+        Message::Data(d)
+        | Message::TileLayer(d)
+        | Message::Compressed(d)
+        | Message::CmdListReq(d)
+        | Message::CmdList(d)
+        | Message::CmdListChanged(d) => out.extend_from_slice(d),
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
@@ -1024,6 +1059,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
             return Err(ExtError::Malformed("position_rate"));
         }
         entries.push((cap::POSITION_RATE, alloc::vec![d]));
+    }
+    if c.commands {
+        entries.push((cap::COMMANDS, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -1127,6 +1165,7 @@ mod tests {
             transport: vec![transport::QUIC],
             login_token: true,
             position_rate: Some(5),
+            commands: true,
         };
         let sha = [0x11; 32];
         let frames = [
@@ -1163,6 +1202,9 @@ mod tests {
             }),
             Frame::data(4, vec![9, 8, 7]),
             Frame::control(Message::TileLayer(vec![1, 2])),
+            Frame::control(Message::CmdListReq(vec![7, 0, 0, 0])),
+            Frame::control(Message::CmdList(vec![7, 0, 0, 0, 1, 0, 0])),
+            Frame::control(Message::CmdListChanged(vec![8, 0, 0, 0])),
             Frame::control(Message::ShipVisual(ShipVisual {
                 pid: 42,
                 radius_px: 20,

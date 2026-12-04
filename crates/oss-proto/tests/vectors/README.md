@@ -33,6 +33,14 @@ from a newer commit and change the commit above and the counts in the test.
   draft: the `COMPRESSED` message), and `decode.json` from
   `0f743f9b690044fb1a75bbeda3a843945194d6d1` (`extension-packet` 0.5.1,
   draft: the unknown-msg case moved from `0x06` to `0x07`).
+  `decode.json` and `handshake.json` were then updated from
+  `9f4c656` (`extension-packet` 0.6.0, draft: capability `commands` and
+  `msg` `0x14`–`0x16`, whose bodies the frame carries as bytes); see the
+  `commands/` entry for the full id.
+- `commands/messages.json`, `encode.json`, `answer.json`: the `commands`
+  0.1.0 (draft) bodies (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`) and
+  which `CMD_LIST` answers a request, from
+  `9f4c65672d5a7b584fa4cfeaa2cc76cd9455ffa5`.
 - `extension-packet/transport.json`: the core transport limits a granted
   `max_datagram` sets, from `f0b115f0c95e46c61358572b16602b30a144a515`
   (`extension-packet` 0.4.0, draft).

@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.3.0",
+  "spec_version": "0.6.0",
   "description": "Checking a CAPS_ACK against the CAPS it answers.",
   "cases": [
     {
@@ -208,6 +208,41 @@
       "input": {
         "caps_hex": "40010100ffff08000101020700010000",
         "ack_hex": "40010200ffff0600010108010500"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-grants-commands",
+      "description": "Granting commands when it was offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101090000",
+        "ack_hex": "40010200ffff05000101090000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "commands": true
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-commands-not-offered",
+      "description": "commands granted to a client that did not offer it.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101010000",
+        "ack_hex": "40010200ffff05000101090000"
       },
       "expect": {
         "error": "not_offered"

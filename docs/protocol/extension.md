@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.5.1, `voice-menu` 0.1.0, `position-rate` 0.1.0, `compression` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.6.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -42,6 +42,8 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x11` | `TILE_LAYER` | S2C | `u8 kind` and its fields: the live tile overlay, see [tile-layer.md](tile-layer.md). The frame carries it as bytes (`Message::TileLayer`); `ext::tile` reads it |
 | `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px` (0–1024, 0 the stock radius), `u8 ship_kind` (0–7), `u8 vis_flags`; bit 0 set: `u16 sprite_id` (1–65535) and `u16 sheet_pack_idx` (the receiver's `pack_idx` of the sheet's pack, never `0xFFFF`) follow. Out-of-range values are `malformed` both ways (`ShipVisual`, `ShipSprite`) |
 
+`0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
+
 `0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).
 
 A pack entry is `u8 id_len` (1–64), the id (lower-case letters, digits, `.`, `-`, `_`), `u16` major, minor and patch, and the archive's `sha256[32]`. Bytes after a body's last field are ignored, so later minor versions can append fields.
@@ -60,6 +62,7 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x06` | `transport` | transport ids in preference order: `0x01` QUIC |
 | `0x07` | `login_token` | none |
 | `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
+| `0x09` | `commands` | none: the client may ask for the commands the player may use |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 
@@ -76,6 +79,18 @@ The codec uses `ruzstd` (MIT, pure Rust, `no_std`), behind the `zstd` feature, w
 ## Position rate
 
 A client granted `position_rate` sends positions every granted `delay` ticks instead of the arena's `Misc:SendPositionDelay`, when that is shorter; the settings packet is unchanged, so classic clients keep the arena's rate. The server sends every packet of such a fast sender only to recipients that hold the capability and see the sender on screen. Every other recipient, including radar-only ones, gets a plain position only when `ext::rate::Thinner::due` says so: one per classic interval, on a fixed grid of `floor(time / interval)` slots. Packets with a weapon, and packets sent to every player, are always due.
+
+## Command discovery
+
+`ext::commands` reads and writes the three bodies of the `commands` page. A `CMD_LIST_REQ` holds `u32` the revision the client has, 0 for none. The server answers with a `CMD_LIST`:
+
+- `u32` revision (never 0), `u8` flags (bit 0 `unchanged`), `u16` count (at most 1024), then the entries.
+- Each entry has a name (`u8` length, 1–32 of `a-z 0-9 _ - .`, unique) and `u8` targets (bits none 1, player 2, team 4, arena 8; at least one).
+- Then category (≤32 bytes), args (≤128) and summary (≤160), each behind a `u8` length, and help (≤2048 bytes, `u16` length).
+- Text is UTF-8 with no control characters; only help may hold `\n`.
+- The body is at most 256 KiB, so a long list goes in a sized transfer.
+
+`commands::answer` gives `unchanged` with no entries when the held revision is current. `CMD_LIST_CHANGED` holds `u32` the new revision; the client then asks again.
 
 ## Errors
 
