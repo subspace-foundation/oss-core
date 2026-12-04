@@ -92,6 +92,14 @@ This is a sender-side choice in `oss-net`; the wire format and the receiver are 
   | 70 ms + 0–40 jitter, 3% | 50 → 50 ms | 280 → 60 ms | 670 → 70 ms | 27 → 8 |
 
   Each urgent packet was repeated once (600 repeats per run), since the round trip there is longer than 20 ms.
+- **Measured in the `soak` example** with 100 players for 60 s, each broadcasting a reliable chat every 2 s (5,000 reliables a second from the server), `--chat-interval 2000`, plain against `--urgent-chat`. The figures are delivery time from the server's send:
+
+  | One way, jitter, loss | p95 | p99 | server out |
+  |---|---|---|---|
+  | 50 ms, 0–20, 1% | 120 → 80 ms | 220 → 90 ms | 5.5 → 6.7 Mbit/s |
+  | 90 ms, 0–40, 3% | 410 → 140 ms | 990 → 190 ms | 5.5 → 6.6 Mbit/s |
+
+  No chat went missing in either run, and server CPU did not change measurably. The 22% more bytes is the price of marking *every* reliable urgent at this rate; marking only the rare ones that are drawn on arrival costs a small fraction of that.
 
 ## Clustering (`00 0E`)
 
