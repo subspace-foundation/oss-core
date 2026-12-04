@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.6.0",
+  "spec_version": "0.7.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -1579,6 +1579,190 @@
       },
       "expect": {
         "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-personal-packs",
+      "description": "CAPS offering personal_packs with scope all (the worked example on the pack-format page).",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010a010100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-personal-packs",
+      "description": "CAPS_ACK granting personal_packs with scope all.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff060001010a010100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "personal_packs": [
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-personal-packs-unknown-scope-dropped",
+      "description": "Unknown scope ids are dropped; all remains.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010a02070100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-personal-packs-only-unknown",
+      "description": "A personal_packs list with no known scope is treated as not offered.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010a010700",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {},
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-personal-packs-empty",
+      "description": "personal_packs with an empty scope list.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff06000101010a0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-personal-packs-zero",
+      "description": "personal_packs listing scope id 0.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010a010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-personal-packs-duplicate",
+      "description": "personal_packs listing scope all twice.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010a02010100",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ack-personal-packs-unknown-scope",
+      "description": "CAPS_ACK granting a scope the client does not know.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff060001010a010700",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-ack-personal-packs-two-scopes",
+      "description": "CAPS_ACK must choose exactly one scope.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff070001010a02010200",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
       },
       "tags": [
         "negative"

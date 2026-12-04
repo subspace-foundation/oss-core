@@ -120,6 +120,9 @@ pub mod cap {
     pub const POSITION_RATE: u8 = 0x08;
     /// Command discovery (`commands`).
     pub const COMMANDS: u8 = 0x09;
+    /// The player's own packs may run in this zone (`personal_packs`), with
+    /// scope ids in preference order.
+    pub const PERSONAL_PACKS: u8 = 0x0A;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -134,8 +137,16 @@ pub mod transport {
     pub const QUIC: u8 = 0x01;
 }
 
+/// Personal pack scope ids, for [`Capabilities::personal_packs`] (spec page
+/// `pack-format`, "Personal packs").
+pub mod personal_scope {
+    /// Every personal pack that passes its checks may run.
+    pub const ALL: u8 = 0x01;
+}
+
 const KNOWN_COMPRESSION: &[u8] = &[compression::ZSTD];
 const KNOWN_TRANSPORT: &[u8] = &[transport::QUIC];
+const KNOWN_PERSONAL_SCOPES: &[u8] = &[personal_scope::ALL];
 
 /// Allowed range of a `max_datagram` value.
 pub const MAX_DATAGRAM_RANGE: core::ops::RangeInclusive<u16> = 512..=1400;
@@ -235,7 +246,8 @@ impl core::error::Error for ExtError {}
 
 /// Negotiated capabilities, as offered in [`Caps`] or granted in [`CapsAck`].
 ///
-/// `compress` and `transport` hold known ids only, in the order received
+/// `compress`, `transport` and `personal_packs` hold known ids only, in the
+/// order received
 /// (unknown ones are dropped when decoding a `CAPS`); empty means the
 /// capability is absent.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -261,6 +273,10 @@ pub struct Capabilities {
     /// Command discovery: `CMD_LIST_REQ`, `CMD_LIST` and `CMD_LIST_CHANGED`
     /// (see [`commands`]).
     pub commands: bool,
+    /// Personal pack scope ids ([`personal_scope`]), in preference order: in
+    /// `CAPS` the scopes the client can enforce, in `CAPS_ACK` the one the
+    /// zone allows. Empty means the player's own packs stay off.
+    pub personal_packs: Vec<u8>,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -303,7 +319,8 @@ pub struct Caps {
 pub struct CapsAck {
     /// Protocol chosen (non-zero, at most the client's).
     pub ext_protocol: u8,
-    /// Granted capabilities; `compress` and `transport` name one id each.
+    /// Granted capabilities; `compress`, `transport` and `personal_packs`
+    /// name one id each.
     pub caps: Capabilities,
     /// Packs and their session indexes.
     pub packs: Vec<AckPack>,
@@ -626,6 +643,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.commands || o.commands)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
+        && subset(&g.personal_packs, &o.personal_packs)
         && match (g.max_datagram, o.max_datagram) {
             (None, _) => true,
             (Some(gn), Some(on)) => gn <= on,
@@ -859,7 +877,7 @@ fn nonzero(v: u8, field: &'static str) -> Result<u8, ExtError> {
     }
 }
 
-/// Decodes an id list (`compress`, `transport`). In a `CAPS` the list must be
+/// Decodes an id list (`compress`, `transport`, `personal_packs`). In a `CAPS` the list must be
 /// non-empty without 0 or duplicates, and unknown ids are dropped; in a
 /// `CAPS_ACK` it must name exactly one known id.
 fn id_list(v: &[u8], known: &[u8], ack: bool) -> Result<Vec<u8>, ExtError> {
@@ -922,6 +940,9 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             },
             cap::COMPRESS => caps.compress = id_list(v, KNOWN_COMPRESSION, ack)?,
             cap::TRANSPORT => caps.transport = id_list(v, KNOWN_TRANSPORT, ack)?,
+            cap::PERSONAL_PACKS => {
+                caps.personal_packs = id_list(v, KNOWN_PERSONAL_SCOPES, ack)?;
+            }
             _ if ack => return Err(ExtError::Malformed("unknown capability granted")),
             _ => {}
         }
@@ -1063,6 +1084,12 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     if c.commands {
         entries.push((cap::COMMANDS, Vec::new()));
     }
+    if !c.personal_packs.is_empty() {
+        entries.push((
+            cap::PERSONAL_PACKS,
+            list(&c.personal_packs, KNOWN_PERSONAL_SCOPES)?,
+        ));
+    }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
     for (id, v) in entries {
@@ -1166,6 +1193,7 @@ mod tests {
             login_token: true,
             position_rate: Some(5),
             commands: true,
+            personal_packs: vec![personal_scope::ALL],
         };
         let sha = [0x11; 32];
         let frames = [
