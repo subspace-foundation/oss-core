@@ -55,6 +55,12 @@ pub struct Config {
     /// droppable packets are discarded; `None` for no limit. A crude bandwidth
     /// cap: at a 10 ms flush interval, 1300 bytes is about 1 Mbit/s.
     pub unreliable_budget: Option<usize>,
+    /// A reliable packet sent with [`Priority::Urgent`] is sent a second time
+    /// this long after the first, unless it was acknowledged by then, so that
+    /// one lost datagram costs this long instead of a whole retransmission
+    /// timeout. `None` to send it once, as any other. See
+    /// `docs/protocol/transport.md`, "Urgent reliable packets".
+    pub urgent_repeat_ms: Option<u64>,
 }
 
 impl Config {
@@ -85,6 +91,7 @@ impl Config {
             sync_interval_ms: None,
             max_queue: 500,
             unreliable_budget: None,
+            urgent_repeat_ms: Some(20),
         }
     }
 }
@@ -193,6 +200,9 @@ pub struct Stats {
     pub bytes_received: u64,
     /// Reliable retransmissions.
     pub retransmits: u64,
+    /// Urgent reliable packets sent a second time before their timeout
+    /// ([`Config::urgent_repeat_ms`]); not counted in `retransmits`.
+    pub urgent_repeats: u64,
     /// Duplicate reliable packets received.
     pub duplicates: u64,
     /// Datagrams dropped as malformed, out of window or undecryptable.
@@ -212,14 +222,19 @@ pub enum Priority {
     /// Sent before normal traffic (e.g. weapons fire).
     High,
     /// Sent immediately in its own datagram, bypassing clustering and the
-    /// budget (e.g. time-critical position updates).
+    /// budget (e.g. time-critical position updates). A reliable packet with
+    /// this priority is instead sent a second time shortly after the first
+    /// ([`Config::urgent_repeat_ms`]), for a weapon or kill that must not
+    /// wait a whole timeout when one datagram is lost.
     Urgent,
 }
 
 /// Delivery options for [`Connection::send_with`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct SendFlags {
-    /// Deliver reliably and in order (priority and droppable are ignored).
+    /// Deliver reliably and in order. Droppable is ignored, and so is the
+    /// priority, except that an [`Priority::Urgent`] reliable packet is sent
+    /// a second time after [`Config::urgent_repeat_ms`].
     pub reliable: bool,
     /// Ordering of unreliable packets.
     pub priority: Priority,
@@ -246,8 +261,14 @@ impl SendFlags {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tag {
     None,
-    Sized { id: TransferId, last: bool },
+    Sized {
+        id: TransferId,
+        last: bool,
+    },
     Cipher,
+    /// Sent with [`Priority::Urgent`]: repeated once after
+    /// [`Config::urgent_repeat_ms`].
+    Urgent,
 }
 
 #[derive(Debug)]
@@ -257,6 +278,8 @@ struct InFlight {
     sends: u32,
     last_sent: u64,
     tag: Tag,
+    /// An urgent packet's second send is still to come.
+    repeat_due: bool,
 }
 
 #[derive(Debug)]
@@ -827,7 +850,12 @@ impl Connection {
             self.send_big(packet);
         } else if flags.reliable {
             let b = self.pool.copy_of(packet);
-            self.pending.push_back((b, Tag::None));
+            let tag = if flags.priority == Priority::Urgent {
+                Tag::Urgent
+            } else {
+                Tag::None
+            };
+            self.pending.push_back((b, tag));
         } else if flags.priority == Priority::Urgent && self.is_connected() {
             let b = self.pool.copy_of(packet);
             self.emit(b);
@@ -1140,6 +1168,9 @@ impl Connection {
         };
         let r = self.in_flight.remove(i).expect("index from position");
         self.pool.put(r.datagram);
+        // Karn: a resent packet gives no sample. An urgent repeat is timed
+        // from the first send: if the ack was for the repeat, the sample is
+        // at most `urgent_repeat_ms` long, and too long is the safe side.
         if r.sends == 1 {
             let sample = now.saturating_sub(r.last_sent);
             let diff = self.rtt_avg.abs_diff(sample);
@@ -1366,6 +1397,7 @@ impl Connection {
                 datagram: d,
                 sends: 0,
                 last_sent: 0,
+                repeat_due: tag == Tag::Urgent && self.cfg.urgent_repeat_ms.is_some(),
                 tag,
             });
             self.next_seq = self.next_seq.wrapping_add(1);
@@ -1404,12 +1436,22 @@ impl Connection {
             packer.add(&a, &mut em);
         }
         self.acks.clear();
+        let repeat_ms = self.cfg.urgent_repeat_ms.unwrap_or(u64::MAX);
         for r in &mut self.in_flight {
             if !due(r) {
+                // an urgent packet's second send: once, and it leaves the
+                // timeout counting from the first
+                if r.repeat_due && now.saturating_sub(r.last_sent) >= repeat_ms {
+                    r.repeat_due = false;
+                    em.stats.urgent_repeats += 1;
+                    packer.add(&r.datagram, &mut em);
+                }
                 continue;
             }
             if r.sends > 0 {
                 em.stats.retransmits += 1;
+                // a timeout resend replaces the repeat
+                r.repeat_due = false;
             }
             r.sends += 1;
             r.last_sent = now;
@@ -1451,6 +1493,9 @@ impl Connection {
         let rto = self.rto();
         for r in &self.in_flight {
             t = t.min(r.last_sent + resend_after(rto, self.cfg.rto_max_ms, r.sends.max(1)));
+            if let (true, Some(ms)) = (r.repeat_due && r.sends > 0, self.cfg.urgent_repeat_ms) {
+                t = t.min(r.last_sent + ms);
+            }
         }
         if !self.pending.is_empty() || self.unreliable_len() > 0 || !self.acks.is_empty() {
             t = 0;

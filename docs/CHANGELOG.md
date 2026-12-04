@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-net (urgent reliable packets are repeated once)
+
+**New, additive.** A reliable packet sent with `Priority::Urgent` is now sent a second time 20 ms after the first, unless it was acked by then, so a single lost datagram delays it about 20 ms instead of a whole retransmission timeout. Until now the priority of a reliable packet was ignored. Nothing changes on the wire; receivers already ack and drop duplicates.
+
+- New `Config::urgent_repeat_ms` (default `Some(20)`; `None` turns repeats off) and `Stats::urgent_repeats`.
+- **`Config` gained a public field.** Code that builds a `Config` with a struct literal must add it, or use `..Config::server()` / `..Config::client()`.
+- Mark only rare packets that are drawn on arrival, such as kills and reliable weapons: on a path longer than 20 ms each one is sent twice.
+- The `soak` example has `--urgent-chat` to compare the two, and reports chat p99.
+- Design and numbers: [protocol/transport.md](protocol/transport.md#urgent-reliable-packets).
+
 ### oss-net (a lost reliable is resent sooner)
 
 **Behaviour change.** The default `Config::rto_min_ms` is 60 ms; it was 250. The retransmission timeout is still the measured round trip plus four deviations, so on a lossy path a lost weapon packet or kill message is now resent after about that, rather than after at least 250 ms. Resends now back off by doubling (`RTO·2^(k−1)`, at most `rto_max_ms`), where they were linear, so a stalled path is not flooded and the connection still gives up about 22 s after the first send at the floor (about 26 s at 250 ms). New `Connection::rto_ms()` reports the current timeout. A consumer that sets `rto_min_ms` itself keeps its own value. The reasons are in [protocol/transport.md](protocol/transport.md#reliable-delivery).

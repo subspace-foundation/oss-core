@@ -111,6 +111,7 @@ struct Opts {
     position_ms: u64,
     fanout: usize,
     chat_interval_ms: u64,
+    urgent_chat: bool,
     churn_ms: u64,
     cipher: String,
     seed: u64,
@@ -148,6 +149,7 @@ impl Default for Opts {
             position_ms: 100,
             fanout: 30,
             chat_interval_ms: 60_000,
+            urgent_chat: false,
             churn_ms: 1_000,
             cipher: "vie".into(),
             seed: 1,
@@ -175,6 +177,8 @@ options (defaults in brackets):
   --position-ms MS     position update interval per player [100]
   --fanout N           players each position is relayed to [30]
   --chat-interval MS   reliable chat per player, broadcast to all; 0 = none [60000]
+  --urgent-chat        send the chat as an urgent reliable (repeated once if
+                       not acked within Config::urgent_repeat_ms) [off]
   --churn-ms MS        one player leaves and a new one joins every MS; 0 = none [1000]
   --cipher C           none | vie | opensec [vie]
   --seed N             random seed [1]
@@ -212,6 +216,7 @@ fn parse() -> Result<Opts, String> {
             "--position-ms" => o.position_ms = num(val()?)?.max(10),
             "--fanout" => o.fanout = num(val()?)? as usize,
             "--chat-interval" => o.chat_interval_ms = num(val()?)?,
+            "--urgent-chat" => o.urgent_chat = true,
             "--churn-ms" => o.churn_ms = num(val()?)?,
             "--cipher" => o.cipher = val()?,
             "--seed" => o.seed = num(val()?)?,
@@ -701,8 +706,17 @@ fn main() -> ExitCode {
                             msg[0] = CHAT;
                             msg[1..9].copy_from_slice(&chat_id.to_le_bytes());
                             msg[9..17].copy_from_slice(&now.to_le_bytes());
+                            let flags = SendFlags {
+                                reliable: true,
+                                priority: if o.urgent_chat {
+                                    Priority::Urgent
+                                } else {
+                                    Priority::Normal
+                                },
+                                droppable: false,
+                            };
                             for &to in &connected {
-                                if srv(|| server.send(&to, &msg, true)) {
+                                if srv(|| server.send_with(&to, &msg, flags)) {
                                     *chats_to.entry(to).or_default() += 1;
                                 }
                             }
@@ -832,15 +846,17 @@ fn main() -> ExitCode {
     let large_json = format!(
         "\"limits\":\"{limits}\",\"transfer_kb\":{},\"transfer_kind\":\"{}\",\"transfers_sent\":{transfers_sent},\"transfers_done\":{},\
 \"transfer_ms_mean\":{transfer_ms_mean:.0},\"transfer_ms_p50\":{},\"transfer_ms_p95\":{},\"transfer_ms_max\":{},\"transfer_goodput_kbit\":{goodput_kbit:.0},\
-\"chat_ms_p50\":{},\"chat_ms_p95\":{},\"chat_ms_max\":{},",
+\"urgent_chat\":{},\"chat_ms_p50\":{},\"chat_ms_p95\":{},\"chat_ms_p99\":{},\"chat_ms_max\":{},",
         o.transfer_kb,
         if o.transfer_big { "big" } else { "sized" },
         transfer_times.len(),
         quantile(&transfer_times, 0.5),
         quantile(&transfer_times, 0.95),
         transfer_times.last().copied().unwrap_or(0),
+        o.urgent_chat,
         quantile(&chat_latency, 0.5),
         quantile(&chat_latency, 0.95),
+        quantile(&chat_latency, 0.99),
         chat_latency.last().copied().unwrap_or(0),
     );
 
@@ -969,10 +985,12 @@ fn main() -> ExitCode {
         }
         if !chat_latency.is_empty() {
             println!(
-                "chat latency          {:>10} ms p50, {} p95, {} max",
+                "chat latency          {:>10} ms p50, {} p95, {} p99, {} max{}",
                 quantile(&chat_latency, 0.5),
                 quantile(&chat_latency, 0.95),
+                quantile(&chat_latency, 0.99),
                 chat_latency.last().copied().unwrap_or(0),
+                if o.urgent_chat { " (urgent)" } else { "" },
             );
         }
         println!(

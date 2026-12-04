@@ -2,8 +2,8 @@
 //! duplicating link.
 
 use oss_net::{
-    Config, Connection, DisconnectReason, Event, NullAcceptor, Server, VieAcceptor,
-    VieClientHandshake, ticks,
+    Config, Connection, DisconnectReason, Event, NullAcceptor, Priority, SendFlags, Server,
+    VieAcceptor, VieClientHandshake, ticks,
 };
 
 struct Rng(u64);
@@ -667,5 +667,165 @@ fn no_resend_storm_on_the_lossy_profiles() {
             sim.client.rto_ms()
         );
         assert!(resent <= allowed, "{resent} resends for {n} reliables");
+    }
+}
+
+// ---- urgent reliables ----------------------------------------------------------
+
+const URGENT: SendFlags = SendFlags {
+    reliable: true,
+    priority: Priority::Urgent,
+    droppable: false,
+};
+
+/// Steps until the server has the game packet numbered `i`; returns when.
+fn until_server_has(sim: &mut Sim, i: u32, limit_ms: u64) -> u64 {
+    let start = sim.now;
+    loop {
+        if packets(&sim.server_events)
+            .iter()
+            .any(|p| p[0] >= 0x40 && index(p) == i)
+        {
+            return sim.now;
+        }
+        assert!(sim.now - start < limit_ms, "packet {i} never arrived");
+        sim.step();
+    }
+}
+
+fn steady(min_delay: u64) -> Net {
+    Net {
+        loss: 0,
+        dup: 0,
+        min_delay,
+        jitter: 0,
+    }
+}
+
+/// On a 180 ms round trip, an urgent reliable whose first datagram is lost
+/// arrives after the repeat, about 20 ms late, instead of a whole timeout
+/// late; a plain one waits for the timeout.
+#[test]
+fn a_lost_urgent_reliable_arrives_after_the_repeat_not_the_timeout() {
+    for urgent in [false, true] {
+        let mut sim = Sim::new(21, steady(90), false);
+        sim.connect();
+        warm_up(&mut sim, 20, 50);
+        let rto = sim.client.rto_ms();
+        assert!(rto >= 180, "rto {rto} ms on a 180 ms round trip");
+        let flags = if urgent { URGENT } else { SendFlags::RELIABLE };
+        sim.drop_c2s = true;
+        sim.client.send_with(&make(997, 20), flags);
+        sim.step();
+        sim.drop_c2s = false;
+        let sent = sim.now;
+        let late = until_server_has(&mut sim, 997, 5_000) - sent - 90;
+        let stats = sim.client.stats();
+        if urgent {
+            assert!(late <= 30, "{late} ms late after the repeat");
+            assert_eq!((stats.urgent_repeats, stats.retransmits), (1, 0));
+        } else {
+            assert!(late >= rto - 10, "{late} ms late with a {rto} ms timeout");
+            assert_eq!(stats.urgent_repeats, 0);
+        }
+    }
+}
+
+/// Acknowledged before the repeat is due (a fast path): sent once only. On a
+/// slow one, sent twice, and still timed from the first send, so a stream of
+/// urgent packets keeps the round-trip estimate (and the timeout) current.
+#[test]
+fn an_urgent_reliable_is_repeated_only_if_unacknowledged() {
+    let mut sim = Sim::new(22, steady(0), false);
+    sim.connect();
+    warm_up(&mut sim, 10, 50);
+    sim.client.send_with(&make(996, 20), URGENT);
+    until_server_has(&mut sim, 996, 1_000);
+    for _ in 0..20 {
+        sim.step();
+    }
+    assert_eq!(sim.client.stats().urgent_repeats, 0, "acked within 20 ms");
+
+    let mut sim = Sim::new(23, steady(90), false);
+    sim.connect();
+    warm_up(&mut sim, 20, 50);
+    let rtt = sim.client.rtt_ms();
+    for i in 0..20 {
+        sim.client.send_with(&make(900 + i, 20), URGENT);
+        for _ in 0..5 {
+            sim.step();
+        }
+    }
+    for _ in 0..50 {
+        sim.step();
+    }
+    let s = sim.client.stats();
+    assert_eq!((s.urgent_repeats, s.retransmits), (20, 0), "{s:?}");
+    let after = sim.client.rtt_ms();
+    assert!(
+        after >= rtt && after <= rtt + 20,
+        "{rtt} ms before, {after} ms after"
+    );
+}
+
+/// The lossy profiles again, sending urgent reliables: delivery delay over the
+/// path's own, plain against urgent. A loss costs about the repeat instead of
+/// a timeout, at one extra datagram per urgent packet.
+#[test]
+fn urgent_reliables_recover_from_loss_without_waiting_for_the_timeout() {
+    for (loss, min_delay, jitter) in [(1, 40, 20), (3, 70, 40)] {
+        let mut over = [0; 2];
+        for (k, urgent) in [false, true].into_iter().enumerate() {
+            let net = Net {
+                loss,
+                dup: 0,
+                min_delay,
+                jitter,
+            };
+            let mut sim = Sim::new(31 + loss, net, false);
+            sim.connect();
+            let n = 600u32;
+            let before = sim.client.stats();
+            let flags = if urgent { URGENT } else { SendFlags::RELIABLE };
+            let mut late = Vec::new();
+            for i in 0..n {
+                sim.client.send_with(&make(i, 30), flags);
+                let sent = sim.now;
+                // spaced out like kills, so each arrives on its own
+                late.push(until_server_has(&mut sim, i, 10_000) - sent - min_delay);
+                for _ in 0..5 {
+                    sim.step();
+                }
+            }
+            late.sort_unstable();
+            let q = |f: f64| late[((late.len() - 1) as f64 * f) as usize];
+            let s = sim.client.stats();
+            let (resent, repeats) = (
+                s.retransmits - before.retransmits,
+                s.urgent_repeats - before.urgent_repeats,
+            );
+            eprintln!(
+                "loss {loss}%, {min_delay}+{jitter} ms, {}: delay over the path p50/p95/p99/max {}/{}/{}/{} ms; {resent} resends, {repeats} repeats for {n}; rto {} ms",
+                if urgent { "urgent" } else { "plain" },
+                q(0.5),
+                q(0.95),
+                q(0.99),
+                late[late.len() - 1],
+                sim.client.rto_ms()
+            );
+            // late by more than the path's jitter and the repeat
+            over[k] = late.iter().filter(|&&l| l > jitter + 30).count();
+            if urgent {
+                assert_eq!(repeats, u64::from(n), "one repeat each on a slow path");
+                // a loss of both copies (or of a late ack) still resends
+                assert!(resent <= u64::from(n) * loss * loss / 100 + 10, "{resent}");
+            }
+        }
+        assert!(
+            over[0] > 0 && over[1] * 3 <= over[0],
+            "late deliveries: plain {}, urgent {}",
+            over[0],
+            over[1]
+        );
     }
 }
