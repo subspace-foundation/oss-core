@@ -100,6 +100,14 @@ This is a sender-side choice in `oss-net`; the wire format and the receiver are 
   | 90 ms, 0–40, 3% | 410 → 140 ms | 990 → 190 ms | 5.5 → 6.6 Mbit/s |
 
   No chat went missing in either run, and server CPU did not change measurably. The 22% more bytes is the price of marking *every* reliable urgent at this rate; marking only the rare ones that are drawn on arrival costs a small fraction of that.
+- **Measured in the latency harness** (oss-client's `scripts/latency-audit.sh`): two bots with the classic encoding, 150 s per profile, each reporting a death every 7 or 11 s (34 kills per profile), with the zone sending the kill message and the client sending its death report as urgent reliables. The figures are p50/p95/p99 in ms, before → after:
+
+  | Profile (round trip) | death reported → others see kill | weapon fired → drawn | bytes/s per bot, up / down |
+  |---|---|---|---|
+  | 100 ms ±20, 1% loss | 111/127/127 → 111/127/132 | 119/135/139 → 117/135/137 | 324/391 → 326/396 |
+  | 180 ms ±40, 3% loss | 187/220/482 → 195/235/256 | 204/237/455 → 200/233/450 | 308/349 → 324/371 |
+
+  At 180 ms the slowest kill went from a full timeout late (482 ms) to one repeat late (256 ms). With 34 kills, p95 is the second-slowest sample, so the 220 → 235 difference is noise. Weapons are unchanged because the zone relays them unreliably; urgent marking only affects reliables. The repeats themselves cost under 10 B/s per bot here: each kill and death report goes out at most twice, a few dozen bytes each, 34 times in 150 s. The rest of the byte difference at 180 ms comes from the runs themselves: the bots fired 533 weapons in the after run against 482 before.
 
 ## Clustering (`00 0E`)
 
