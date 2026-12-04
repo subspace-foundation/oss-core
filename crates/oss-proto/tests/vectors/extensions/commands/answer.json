@@ -1,0 +1,192 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "commands",
+  "spec_version": "0.1.0",
+  "description": "Which CMD_LIST answers a CMD_LIST_REQ.",
+  "cases": [
+    {
+      "id": "answer-first-request",
+      "description": "A client holding nothing gets the whole list.",
+      "section": "answering",
+      "op": "answer",
+      "input": {
+        "held": 0,
+        "current": 7,
+        "commands": [
+          {
+            "name": "next",
+            "targets": [
+              "none"
+            ],
+            "category": "Matches",
+            "args": "[queue]",
+            "summary": "Join the next match.",
+            "help": "Puts you in the queue for the next match.\nWith no queue, the arena's own."
+          },
+          {
+            "name": "find",
+            "targets": [
+              "none",
+              "player"
+            ],
+            "category": "",
+            "args": "<name>",
+            "summary": "Where a player is.",
+            "help": ""
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "revision": 7,
+          "unchanged": false,
+          "commands": [
+            {
+              "name": "next",
+              "targets": [
+                "none"
+              ],
+              "category": "Matches",
+              "args": "[queue]",
+              "summary": "Join the next match.",
+              "help": "Puts you in the queue for the next match.\nWith no queue, the arena's own."
+            },
+            {
+              "name": "find",
+              "targets": [
+                "none",
+                "player"
+              ],
+              "category": "",
+              "args": "<name>",
+              "summary": "Where a player is.",
+              "help": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "answer-current",
+      "description": "A client holding the current revision gets unchanged.",
+      "section": "answering",
+      "op": "answer",
+      "input": {
+        "held": 7,
+        "current": 7,
+        "commands": [
+          {
+            "name": "next",
+            "targets": [
+              "none"
+            ],
+            "category": "Matches",
+            "args": "[queue]",
+            "summary": "Join the next match.",
+            "help": "Puts you in the queue for the next match.\nWith no queue, the arena's own."
+          },
+          {
+            "name": "find",
+            "targets": [
+              "none",
+              "player"
+            ],
+            "category": "",
+            "args": "<name>",
+            "summary": "Where a player is.",
+            "help": ""
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "revision": 7,
+          "unchanged": true,
+          "commands": []
+        }
+      }
+    },
+    {
+      "id": "answer-stale",
+      "description": "A client holding an older revision gets the whole list.",
+      "section": "answering",
+      "op": "answer",
+      "input": {
+        "held": 6,
+        "current": 7,
+        "commands": [
+          {
+            "name": "next",
+            "targets": [
+              "none"
+            ],
+            "category": "Matches",
+            "args": "[queue]",
+            "summary": "Join the next match.",
+            "help": "Puts you in the queue for the next match.\nWith no queue, the arena's own."
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "revision": 7,
+          "unchanged": false,
+          "commands": [
+            {
+              "name": "next",
+              "targets": [
+                "none"
+              ],
+              "category": "Matches",
+              "args": "[queue]",
+              "summary": "Join the next match.",
+              "help": "Puts you in the queue for the next match.\nWith no queue, the arena's own."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "answer-unknown-revision",
+      "description": "A revision the server never sent is just not current.",
+      "section": "answering",
+      "op": "answer",
+      "input": {
+        "held": 99,
+        "current": 7,
+        "commands": [
+          {
+            "name": "find",
+            "targets": [
+              "none",
+              "player"
+            ],
+            "category": "",
+            "args": "<name>",
+            "summary": "Where a player is.",
+            "help": ""
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "revision": 7,
+          "unchanged": false,
+          "commands": [
+            {
+              "name": "find",
+              "targets": [
+                "none",
+                "player"
+              ],
+              "category": "",
+              "args": "<name>",
+              "summary": "Where a player is.",
+              "help": ""
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

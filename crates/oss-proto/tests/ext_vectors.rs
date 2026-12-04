@@ -2,6 +2,7 @@
 //! `oss_proto::ext`. The vectors are vendored under `vectors/extensions/`;
 //! see `vectors/README.md` for where they come from.
 
+use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
@@ -62,6 +63,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.tile_layer, "tile_layer"),
         (c.ship_visual, "ship_visual"),
         (c.login_token, "login_token"),
+        (c.commands, "commands"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -95,7 +97,8 @@ fn caps_from(v: &Value) -> Capabilities {
                 "max_datagram",
                 "transport",
                 "login_token",
-                "position_rate"
+                "position_rate",
+                "commands"
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -114,6 +117,67 @@ fn caps_from(v: &Value) -> Capabilities {
             .map_or(vec![], |v| ids(v, TRANSPORT_NAMES)),
         login_token: flag("login_token"),
         position_rate: m.get("position_rate").map(num),
+        commands: flag("commands"),
+    }
+}
+
+const TARGET_NAMES: &[(u8, &str)] = &[
+    (targets::NONE, "none"),
+    (targets::PLAYER, "player"),
+    (targets::TEAM, "team"),
+    (targets::ARENA, "arena"),
+];
+
+fn cmd_list_json(l: &CmdList) -> Value {
+    let commands: Vec<Value> = l
+        .commands
+        .iter()
+        .map(|c| {
+            let t: Vec<&str> = TARGET_NAMES
+                .iter()
+                .filter(|(bit, _)| c.targets & bit != 0)
+                .map(|(_, n)| *n)
+                .collect();
+            json!({
+                "name": c.name,
+                "targets": t,
+                "category": c.category,
+                "args": c.args,
+                "summary": c.summary,
+                "help": c.help,
+            })
+        })
+        .collect();
+    json!({ "revision": l.revision, "unchanged": l.unchanged, "commands": commands })
+}
+
+fn cmd_entry_from(v: &Value) -> CommandEntry {
+    let s = |k: &str| v[k].as_str().unwrap().to_owned();
+    CommandEntry {
+        name: s("name"),
+        targets: v["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| TARGET_NAMES.iter().find(|(_, t)| n == t).unwrap().0)
+            .fold(0, |a, b| a | b),
+        category: s("category"),
+        args: s("args"),
+        summary: s("summary"),
+        help: s("help"),
+    }
+}
+
+fn cmd_list_from(v: &Value) -> CmdList {
+    CmdList {
+        revision: num(&v["revision"]),
+        unchanged: v["unchanged"].as_bool().unwrap(),
+        commands: v["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(cmd_entry_from)
+            .collect(),
     }
 }
 
@@ -175,6 +239,9 @@ fn frame_json(f: &Frame) -> Value {
         ),
         Message::Data(d) => ("data", json!({ "data_hex": to_hex(d) })),
         Message::TileLayer(d) => ("tile_layer", json!({ "body_hex": to_hex(d) })),
+        Message::CmdListReq(d) => ("cmd_list_req", json!({ "body_hex": to_hex(d) })),
+        Message::CmdList(d) => ("cmd_list", json!({ "body_hex": to_hex(d) })),
+        Message::CmdListChanged(d) => ("cmd_list_changed", json!({ "body_hex": to_hex(d) })),
         Message::Compressed(d) => ("compressed", json!({ "body_hex": to_hex(d) })),
         Message::ShipVisual(s) => (
             "ship_visual",
@@ -232,6 +299,9 @@ fn frame_from(v: &Value) -> Frame {
         },
         "data" => Message::Data(hex(b["data_hex"].as_str().unwrap())),
         "tile_layer" => Message::TileLayer(hex(b["body_hex"].as_str().unwrap())),
+        "cmd_list_req" => Message::CmdListReq(hex(b["body_hex"].as_str().unwrap())),
+        "cmd_list" => Message::CmdList(hex(b["body_hex"].as_str().unwrap())),
+        "cmd_list_changed" => Message::CmdListChanged(hex(b["body_hex"].as_str().unwrap())),
         "compressed" => Message::Compressed(hex(b["body_hex"].as_str().unwrap())),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
@@ -511,6 +581,42 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
             json!({ "body_hex": to_hex(&tile_from(&input["message"]).encode()?) })
         }
         ("tile-layer", "apply") => tile_apply(input),
+        ("commands", "decode") => {
+            let body = bytes("body_hex");
+            match input["msg"].as_str().unwrap() {
+                "cmd_list_req" => json!({ "revision": commands::decode_req(&body)? }),
+                "cmd_list_changed" => json!({ "revision": commands::decode_changed(&body)? }),
+                "cmd_list" => cmd_list_json(&CmdList::decode(&body)?),
+                other => panic!("unknown msg {other}"),
+            }
+        }
+        ("commands", "encode") => {
+            let m = &input["message"];
+            let body = match input["msg"].as_str().unwrap() {
+                "cmd_list_req" => commands::encode_req(num(&m["revision"])),
+                "cmd_list_changed" => commands::encode_changed(num(&m["revision"]))?,
+                "cmd_list" => {
+                    let mut out = Vec::new();
+                    cmd_list_from(m).encode(&mut out)?;
+                    out
+                }
+                other => panic!("unknown msg {other}"),
+            };
+            json!({ "body_hex": to_hex(&body) })
+        }
+        ("commands", "answer") => {
+            let entries: Vec<CommandEntry> = input["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(cmd_entry_from)
+                .collect();
+            cmd_list_json(&commands::answer(
+                num(&input["held"]),
+                num(&input["current"]),
+                &entries,
+            ))
+        }
         ("position-rate", "thin") => {
             let interval: u16 = num(&input["classic_interval"]);
             let mut t = Thinner::default();
@@ -571,7 +677,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3.", "0.4.", "0.5."],
+        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -637,7 +743,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 75);
+    assert_eq!(n, 81);
 }
 
 #[test]
@@ -655,7 +761,7 @@ fn extension_packet_handshake() {
         include_str!("vectors/extensions/extension-packet/handshake.json"),
         "extension-packet",
     );
-    assert_eq!(n, 12);
+    assert_eq!(n, 14);
 }
 
 #[test]
@@ -723,6 +829,51 @@ fn known_bad_cases_exist() {
             })
         });
         assert!(found, "{key} is in KNOWN_BAD but no vendored case has it");
+    }
+}
+
+#[test]
+fn commands_messages() {
+    let n = run_file(
+        include_str!("vectors/extensions/commands/messages.json"),
+        "commands",
+    );
+    assert_eq!(n, 38);
+}
+
+#[test]
+fn commands_encode() {
+    let n = run_file(
+        include_str!("vectors/extensions/commands/encode.json"),
+        "commands",
+    );
+    assert_eq!(n, 4);
+}
+
+#[test]
+fn commands_answer() {
+    let n = run_file(
+        include_str!("vectors/extensions/commands/answer.json"),
+        "commands",
+    );
+    assert_eq!(n, 4);
+}
+
+/// Every successful `CMD_LIST` decode vector re-encodes to the same bytes,
+/// apart from trailing bytes and reserved target bits the decoder drops.
+#[test]
+fn commands_decoded_vectors_re_encode() {
+    let file: Value =
+        serde_json::from_str(include_str!("vectors/extensions/commands/messages.json")).unwrap();
+    for case in file["cases"].as_array().unwrap() {
+        if case["input"]["msg"] != "cmd_list" || case["expect"].get("ok").is_none() {
+            continue;
+        }
+        let bytes = hex(case["input"]["body_hex"].as_str().unwrap());
+        let list = CmdList::decode(&bytes).unwrap();
+        let mut again = Vec::new();
+        list.encode(&mut again).unwrap();
+        assert_eq!(CmdList::decode(&again).unwrap(), list, "{}", case["id"]);
     }
 }
 
