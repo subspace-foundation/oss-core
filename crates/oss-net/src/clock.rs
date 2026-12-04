@@ -24,7 +24,7 @@
 
 /// Samples whose intervals are intersected (16 cover 80 s at a 5 s interval).
 const SAMPLES: usize = 16;
-/// A correction larger than this (ms) is applied at once; smaller ones slew.
+/// A correction larger than this (ms) is applied at once; up to it, it slews.
 pub(crate) const STEP_MS: i64 = 50;
 /// While slewing, the clock moves 1 ms per this many ms of local time.
 pub(crate) const SLEW_MS: u64 = 50;
@@ -87,7 +87,9 @@ impl ServerClock {
         self.len = (self.len + 1).min(SAMPLES);
 
         // Intersect from the newest back, stopping before it would be empty
-        // (the clock moved, or an old sample is wrong): the newest wins.
+        // (the clock moved, or an old sample is wrong): the newest wins. This
+        // takes the two clocks' rates as equal over the window (80 s): a
+        // drift of 20 ppm moves the offset under 2 ms in that time.
         let (mut lo, mut hi) = (s.lo, s.hi);
         for k in 1..self.len {
             let b = self.samples[(self.newest + SAMPLES - k) % SAMPLES];
