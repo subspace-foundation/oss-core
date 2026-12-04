@@ -22,7 +22,7 @@ A relay can run as a separate process in front of an unmodified zone, or inside 
 - **Byte streams.** Any reliable byte stream (raw TCP, a WebTransport stream) can carry the same frames. Each frame is prefixed with its length:
   - the prefix is a `u16` LE, in the range 1 to 1025;
   - a prefix of 0 or above 1025 means the peer isn't speaking this protocol, and the receiver closes the stream.
-- **Browsers on UDP-like transports.** A browser on WebTransport *datagrams* could carry SubSpace datagrams without a relay framing at all. That is out of scope for v1.
+- **Browsers on UDP-like transports.** A browser on WebTransport *datagrams* can carry SubSpace datagrams without a relay framing at all: see [webtransport-gateway.md](webtransport-gateway.md). That is out of scope for `oss-relay.1`.
 
 ## Frames
 
