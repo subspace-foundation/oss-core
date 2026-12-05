@@ -10,6 +10,7 @@ A versioned, implementation-driven description of the SubSpace/Continuum network
 | [encryption.md](encryption.md) | the three encryption eras (VIE, Continuum, OpenSec), the VIE cipher in full, the shape of the Continuum handshake, security mechanisms and how they are listed, ordered and chosen |
 | [opensec.md](opensec.md) | OpenSec v1: X25519 + ChaCha20-Poly1305 transport encryption (specification) |
 | [websocket-relay.md](websocket-relay.md) | `oss-relay.1`: carrying datagrams over WebSocket for browser clients |
+| [webtransport-gateway.md](webtransport-gateway.md) | The WebTransport gateway: browser clients on WebTransport datagrams, one socket per session to the zone |
 | [verification.md](verification.md) | what is verified against reference vectors, what comes from sources, and what is partly inferred |
 | [game-packets.md](game-packets.md) | every server-to-client and client-to-server game packet |
 | [extension.md](extension.md) | the Open SubSpace extension frame (provisional type `0x40`), its capability handshake and the Voice Menu payloads |
