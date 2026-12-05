@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.6.0",
+  "spec_version": "0.7.0",
   "description": "Checking a CAPS_ACK against the CAPS it answers.",
   "cases": [
     {
@@ -249,6 +249,78 @@
       },
       "tags": [
         "negative"
+      ]
+    },
+    {
+      "id": "check-ack-personal-packs-granted",
+      "description": "personal_packs offered and granted with scope all.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff07000101010a010100",
+        "ack_hex": "40010200ffff060001010a010100"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "personal_packs": [
+              "all"
+            ]
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-personal-packs-withheld",
+      "description": "personal_packs offered and not granted: the zone has personal packs off.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff07000101010a010100",
+        "ack_hex": "40010200ffff0300010000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {},
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-personal-packs-not-offered",
+      "description": "personal_packs granted to a client that did not offer it.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff040001010000",
+        "ack_hex": "40010200ffff060001010a010100"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "check-ack-personal-packs-only-unknown-offered",
+      "description": "all granted when the client offered only an unknown scope.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff07000101010a010700",
+        "ack_hex": "40010200ffff060001010a010100"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative",
+        "security"
       ]
     }
   ]
