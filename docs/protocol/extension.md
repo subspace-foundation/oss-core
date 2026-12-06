@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.7.0, `voice-menu` 0.1.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.7.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -105,6 +105,10 @@ The first pack's payloads (`ext::voice`), carried in `DATA` on its `pack_idx`:
 |---|---|---|---|
 | `0x01` | `PLAY_REQ` | C2S | `u8 clip_id` (1–N) |
 | `0x02` | `PLAY` | S2C | `u8 clip_id`, `u16 pid` of the player who asked |
-| `0x03` | `NACK` | S2C | `u8 reason` (1 invalid clip, 2 too fast) |
+| `0x03` | `NACK` | S2C | `u8 reason` (1 invalid clip, 2 too fast, 3 unknown phrase, 4 silenced, 5 not allowed), then optionally `u16 seconds` left (reason 4) |
+| `0x04` | `SAY_REQ` | C2S | `u8 voice`, `u8 len` (1–8), `len` letters `a`–`z`: the phrase code |
+| `0x05` | `SAY` | S2C | `u16 pid`, `u8 scope` (1 global, 2 team), `u8 voice`, then the code as in `SAY_REQ` |
 
-The server alone judges the clip id and the per-player rate (by default one request per 2 seconds), and never relays a `PLAY` from a client.
+The server alone judges the clip id and the per-player rate (by default one request per 2 seconds), and never relays a `PLAY` or `SAY` from a client.
+
+Phrases (0.2.0) come from the pack's phrase table, `assets/voice/phrases.txt`, which `ext::voice::PhraseTable` parses (`voice`, `menu` and `say` records, tab-separated). The server sends a phrase's text as the player's own public or team chat, with `{square}` filled by `ext::voice::square`, then `SAY` to the recipients who hold the pack.

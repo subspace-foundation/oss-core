@@ -7,7 +7,7 @@ use oss_proto::ext::compress;
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
-use oss_proto::ext::voice::VoiceMessage;
+use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipSprite,
     ShipVisual, Via, check_ack, compression, personal_scope, transport, transport_limits,
@@ -360,12 +360,26 @@ fn voice_json(m: &VoiceMessage) -> Value {
         VoiceMessage::Play { clip_id, pid } => {
             json!({ "msg": "play", "clip_id": clip_id, "pid": pid })
         }
-        VoiceMessage::Nack { reason } => json!({ "msg": "nack", "reason": reason }),
+        VoiceMessage::Nack { reason, seconds } => match seconds {
+            Some(s) => json!({ "msg": "nack", "reason": reason, "seconds": s }),
+            None => json!({ "msg": "nack", "reason": reason }),
+        },
+        VoiceMessage::SayReq { voice, code } => {
+            json!({ "msg": "say_req", "voice": voice, "code": code.as_str() })
+        }
+        VoiceMessage::Say {
+            pid,
+            scope,
+            voice,
+            code,
+        } => json!({
+            "msg": "say", "pid": pid, "scope": scope.name(), "voice": voice, "code": code.as_str()
+        }),
     }
 }
 
-fn voice_from(v: &Value) -> VoiceMessage {
-    match v["msg"].as_str().unwrap() {
+fn voice_from(v: &Value) -> Result<VoiceMessage, ExtError> {
+    Ok(match v["msg"].as_str().unwrap() {
         "play_req" => VoiceMessage::PlayReq {
             clip_id: num(&v["clip_id"]),
         },
@@ -375,9 +389,71 @@ fn voice_from(v: &Value) -> VoiceMessage {
         },
         "nack" => VoiceMessage::Nack {
             reason: num(&v["reason"]),
+            seconds: v.get("seconds").filter(|s| !s.is_null()).map(num),
+        },
+        "say_req" => VoiceMessage::SayReq {
+            voice: num(&v["voice"]),
+            code: voice_code(&v["code"])?,
+        },
+        "say" => VoiceMessage::Say {
+            pid: num(&v["pid"]),
+            scope: Scope::from_name(v["scope"].as_str().unwrap())
+                .ok_or(ExtError::Malformed("scope"))?,
+            voice: num(&v["voice"]),
+            code: voice_code(&v["code"])?,
         },
         other => panic!("unknown voice msg {other}"),
+    })
+}
+
+/// A code from a vector; one the type cannot hold is what encoding refuses.
+fn voice_code(v: &Value) -> Result<Code, ExtError> {
+    Code::new(v.as_str().unwrap()).ok_or(ExtError::Malformed("code"))
+}
+
+/// `parse_phrases` and `square`: the phrase table's result or error name.
+fn voice_table_op(op: &str, input: &Value) -> Result<Value, &'static str> {
+    match op {
+        "parse_phrases" => {
+            let t = PhraseTable::parse(input["text"].as_str().unwrap()).map_err(|e| e.code())?;
+            Ok(json!({
+                "voices": t.voices.iter().map(|v| json!({ "id": v.id, "name": v.name })).collect::<Vec<_>>(),
+                "menus": t.menus.iter().map(|m| json!({ "code": m.code.as_str(), "label": m.label })).collect::<Vec<_>>(),
+                "phrases": t.phrases.iter().map(|p| json!({
+                    "code": p.code.as_str(), "scope": p.scope.name(), "label": p.label, "text": p.text
+                })).collect::<Vec<_>>(),
+            }))
+        }
+        "square" => {
+            let n = |k: &str| i32::try_from(input[k].as_i64().unwrap()).unwrap();
+            Ok(json!({ "square": voice::square(n("x"), n("y")) }))
+        }
+        other => panic!("unknown voice-menu op {other}"),
     }
+}
+
+/// Runs a voice-menu table file (`parse_phrases`, `square`), returning its
+/// case count.
+fn run_voice_table_file(text: &str) -> usize {
+    let file: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(file["spec"], "voice-menu");
+    assert!(file["spec_version"].as_str().unwrap().starts_with("0.2."));
+    let cases = file["cases"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for case in cases {
+        let got = voice_table_op(case["op"].as_str().unwrap(), &case["input"]);
+        let expect = &case["expect"];
+        let ok = match (&got, expect.get("ok"), expect.get("error")) {
+            (Ok(v), Some(want), None) => v == want,
+            (Err(e), None, Some(want)) => e == want,
+            _ => false,
+        };
+        if !ok {
+            failures.push(format!("{}: expected {expect}, got {got:?}", case["id"]));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    cases.len()
 }
 
 const REC_KEYS: &[&str] = &[
@@ -596,7 +672,7 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
         }
         ("voice-menu", "decode") => voice_json(&VoiceMessage::decode(&bytes("payload_hex"))?),
         ("voice-menu", "encode") => {
-            json!({ "payload_hex": to_hex(&voice_from(&input["message"]).encode()?) })
+            json!({ "payload_hex": to_hex(&voice_from(&input["message"])?.encode()?) })
         }
         ("positions-ext", "decode") => pos_json(&PosExt::decode(&bytes("bytes_hex"))?),
         ("positions-ext", "encode") => {
@@ -704,6 +780,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
         "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7."],
+        "voice-menu" => &["0.1.", "0.2."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -814,7 +891,19 @@ fn voice_menu_messages() {
         include_str!("vectors/extensions/voice-menu/messages.json"),
         "voice-menu",
     );
-    assert_eq!(n, 16);
+    assert_eq!(n, 43);
+}
+
+#[test]
+fn voice_menu_phrases() {
+    let n = run_voice_table_file(include_str!("vectors/extensions/voice-menu/phrases.json"));
+    assert_eq!(n, 27);
+}
+
+#[test]
+fn voice_menu_square() {
+    let n = run_voice_table_file(include_str!("vectors/extensions/voice-menu/square.json"));
+    assert_eq!(n, 5);
 }
 
 #[test]
