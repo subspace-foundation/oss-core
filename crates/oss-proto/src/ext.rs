@@ -44,6 +44,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod bots;
 pub mod commands;
 pub mod compress;
 pub mod pos;

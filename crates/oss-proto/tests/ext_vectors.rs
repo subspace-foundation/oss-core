@@ -2,6 +2,7 @@
 //! `oss_proto::ext`. The vectors are vendored under `vectors/extensions/`;
 //! see `vectors/README.md` for where they come from.
 
+use oss_proto::ext::bots::{self, Behaviour, BotEntry, BotsError, BotsMessage, State as BotState};
 use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
 use oss_proto::ext::pos::{PosExt, PosRecord};
@@ -1311,4 +1312,150 @@ fn decoded_vectors_re_encode() {
             );
         }
     }
+}
+
+fn bots_entry_json(b: &BotEntry) -> Value {
+    json!({
+        "state": b.state.name(),
+        "ship": b.ship,
+        "behaviour": b.behaviour.name(),
+        "team": b.team,
+        "name": b.name,
+    })
+}
+
+fn bots_request_name(t: u8) -> &'static str {
+    match t {
+        bots::kind::LIST_REQ => "list_req",
+        bots::kind::ADD_REQ => "add_req",
+        bots::kind::REMOVE_REQ => "remove_req",
+        bots::kind::REMOVE_ALL_REQ => "remove_all_req",
+        other => panic!("request byte {other} decoded"),
+    }
+}
+
+fn bots_json(m: &BotsMessage) -> Value {
+    match m {
+        BotsMessage::ListReq => json!({ "msg": "list_req" }),
+        BotsMessage::AddReq {
+            ship,
+            behaviour,
+            team,
+            name,
+        } => json!({
+            "msg": "add_req", "ship": ship, "behaviour": behaviour.name(), "team": team, "name": name
+        }),
+        BotsMessage::RemoveReq { name } => json!({ "msg": "remove_req", "name": name }),
+        BotsMessage::RemoveAllReq => json!({ "msg": "remove_all_req" }),
+        BotsMessage::List { manage, max, bots } => json!({
+            "msg": "list", "manage": manage, "max": max,
+            "bots": bots.iter().map(bots_entry_json).collect::<Vec<_>>(),
+        }),
+        BotsMessage::Result {
+            request,
+            code,
+            seconds,
+        } => {
+            let mut v =
+                json!({ "msg": "result", "request": bots_request_name(*request), "code": code });
+            if let Some(s) = seconds {
+                v["seconds"] = json!(s);
+            }
+            v
+        }
+    }
+}
+
+fn bots_from(v: &Value) -> BotsMessage {
+    let s = |k: &str| v[k].as_str().unwrap().to_owned();
+    let behaviour = |v: &Value| Behaviour::from_name(v["behaviour"].as_str().unwrap()).unwrap();
+    match v["msg"].as_str().unwrap() {
+        "list_req" => BotsMessage::ListReq,
+        "add_req" => BotsMessage::AddReq {
+            ship: num(&v["ship"]),
+            behaviour: behaviour(v),
+            team: num(&v["team"]),
+            name: s("name"),
+        },
+        "remove_req" => BotsMessage::RemoveReq { name: s("name") },
+        "remove_all_req" => BotsMessage::RemoveAllReq,
+        "list" => BotsMessage::List {
+            manage: v["manage"].as_bool().unwrap(),
+            max: num(&v["max"]),
+            bots: v["bots"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| BotEntry {
+                    state: BotState::from_name(b["state"].as_str().unwrap()).unwrap(),
+                    ship: num(&b["ship"]),
+                    behaviour: behaviour(b),
+                    team: num(&b["team"]),
+                    name: b["name"].as_str().unwrap().to_owned(),
+                })
+                .collect(),
+        },
+        "result" => BotsMessage::Result {
+            request: match v["request"].as_str().unwrap() {
+                "list_req" => bots::kind::LIST_REQ,
+                "add_req" => bots::kind::ADD_REQ,
+                "remove_req" => bots::kind::REMOVE_REQ,
+                "remove_all_req" => bots::kind::REMOVE_ALL_REQ,
+                other => panic!("unknown request {other}"),
+            },
+            code: num(&v["code"]),
+            seconds: v.get("seconds").map(num),
+        },
+        other => panic!("unknown bots msg {other}"),
+    }
+}
+
+fn bots_op(op: &str, input: &Value) -> Result<Value, BotsError> {
+    Ok(match op {
+        "decode" => bots_json(&BotsMessage::decode(&hex(input["payload_hex"]
+            .as_str()
+            .unwrap()))?),
+        "encode" => json!({ "payload_hex": to_hex(&bots_from(&input["message"]).encode()?) }),
+        "check_name" => {
+            let name = input["name"].as_str().unwrap();
+            bots::check_name(name)?;
+            json!({ "name": name })
+        }
+        other => panic!("unknown bots op {other}"),
+    })
+}
+
+/// Runs a `bots` vector file, returning its number of cases.
+fn run_bots_file(text: &str) -> usize {
+    let file: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(file["spec"], "bots");
+    assert!(file["spec_version"].as_str().unwrap().starts_with("0.1."));
+    let cases = file["cases"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for case in cases {
+        let got = bots_op(case["op"].as_str().unwrap(), &case["input"]);
+        let expect = &case["expect"];
+        let ok = match (&got, expect.get("ok"), expect.get("error")) {
+            (Ok(v), Some(want), None) => v == want,
+            (Err(e), None, Some(want)) => e.code() == want,
+            _ => false,
+        };
+        if !ok {
+            failures.push(format!("{}: expected {expect}, got {got:?}", case["id"]));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    cases.len()
+}
+
+#[test]
+fn bots_messages() {
+    let n = run_bots_file(include_str!("vectors/extensions/bots/messages.json"));
+    assert_eq!(n, 58);
+}
+
+#[test]
+fn bots_names() {
+    let n = run_bots_file(include_str!("vectors/extensions/bots/names.json"));
+    assert_eq!(n, 15);
 }
