@@ -53,7 +53,7 @@ from a newer commit and change the commit above and the counts in the test.
   (`compression` 0.1.0, draft).
 - `position-rate/thin.json`: the thinning rule for a fast sender's positions,
   from `616d369fab5b5c6df215b0582316e2d2c4383f04` (`position-rate` 0.1.0, draft).
-- `voice-menu/messages.json`: Voice Menu `DATA` payloads.
+- `voice-menu/messages.json`, `phrases.json`, `square.json`: Voice Menu `DATA` payloads, the phrase table and the map square (`voice-menu` 0.2.0, draft), from the `t/56-voice-menu-0.2` branch of subspace-extensions (subspace-extensions#56); update the commit here once it merges.
 - `positions-ext/decode.json`, `encode.json`: `POS_EXT` frame bodies. These
   were written here, from the spec page's layout by an encoder independent of
   `ext::pos`, and are proposed to the spec repository unchanged in

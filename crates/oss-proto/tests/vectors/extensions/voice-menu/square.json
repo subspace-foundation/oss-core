@@ -1,0 +1,83 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "voice-menu",
+  "spec_version": "0.2.0",
+  "description": "The map square that fills {square}.",
+  "cases": [
+    {
+      "id": "square-origin",
+      "description": "The map's top left.",
+      "section": "the-phrase-table",
+      "op": "square",
+      "input": {
+        "x": 0,
+        "y": 0
+      },
+      "expect": {
+        "ok": {
+          "square": "A1"
+        }
+      }
+    },
+    {
+      "id": "square-example",
+      "description": "A point in the middle.",
+      "section": "the-phrase-table",
+      "op": "square",
+      "input": {
+        "x": 5000,
+        "y": 2500
+      },
+      "expect": {
+        "ok": {
+          "square": "G4"
+        }
+      }
+    },
+    {
+      "id": "square-last-pixel",
+      "description": "The map's last pixel.",
+      "section": "the-phrase-table",
+      "op": "square",
+      "input": {
+        "x": 16383,
+        "y": 16383
+      },
+      "expect": {
+        "ok": {
+          "square": "T20"
+        }
+      }
+    },
+    {
+      "id": "square-column-edge",
+      "description": "819 is still column A; 820 starts row 2 (16384/20 = 819.2).",
+      "section": "the-phrase-table",
+      "op": "square",
+      "input": {
+        "x": 819,
+        "y": 820
+      },
+      "expect": {
+        "ok": {
+          "square": "A2"
+        }
+      }
+    },
+    {
+      "id": "square-outside-clamped",
+      "description": "Outside the map clamps to its edge.",
+      "section": "the-phrase-table",
+      "op": "square",
+      "input": {
+        "x": -50,
+        "y": 20000
+      },
+      "expect": {
+        "ok": {
+          "square": "A20"
+        }
+      }
+    }
+  ]
+}

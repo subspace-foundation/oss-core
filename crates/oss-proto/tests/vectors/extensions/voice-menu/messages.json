@@ -1,8 +1,8 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "voice-menu",
-  "spec_version": "0.1.0",
-  "description": "Encoding and decoding Voice Menu DATA payloads.",
+  "spec_version": "0.2.0",
+  "description": "Encoding and decoding Voice Menu DATA payloads (0.1.0 clips and 0.2.0 phrases).",
   "cases": [
     {
       "id": "decode-play-req",
@@ -257,6 +257,456 @@
           "clip_id": 3
         }
       }
+    },
+    {
+      "id": "decode-say-req",
+      "description": "SAY_REQ, voice 1, phrase gh.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401026768"
+      },
+      "expect": {
+        "ok": {
+          "msg": "say_req",
+          "voice": 1,
+          "code": "gh"
+        }
+      }
+    },
+    {
+      "id": "encode-say-req",
+      "description": "SAY_REQ, voice 1, phrase gh.",
+      "section": "say_req-c2s-0x04",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say_req",
+          "voice": 1,
+          "code": "gh"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0401026768"
+        }
+      }
+    },
+    {
+      "id": "decode-say-req-long-code",
+      "description": "SAY_REQ with an 8-letter code in voice 2.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0402086162636465666768"
+      },
+      "expect": {
+        "ok": {
+          "msg": "say_req",
+          "voice": 2,
+          "code": "abcdefgh"
+        }
+      }
+    },
+    {
+      "id": "encode-say-req-long-code",
+      "description": "SAY_REQ with an 8-letter code in voice 2.",
+      "section": "say_req-c2s-0x04",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say_req",
+          "voice": 2,
+          "code": "abcdefgh"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0402086162636465666768"
+        }
+      }
+    },
+    {
+      "id": "decode-say-team",
+      "description": "SAY from pid 0x0102 to the team, voice 1, phrase db.",
+      "section": "say-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0502010201026462"
+      },
+      "expect": {
+        "ok": {
+          "msg": "say",
+          "pid": 258,
+          "scope": "team",
+          "voice": 1,
+          "code": "db"
+        }
+      }
+    },
+    {
+      "id": "encode-say-team",
+      "description": "SAY from pid 0x0102 to the team, voice 1, phrase db.",
+      "section": "say-s2c-0x05",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say",
+          "pid": 258,
+          "scope": "team",
+          "voice": 1,
+          "code": "db"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0502010201026462"
+        }
+      }
+    },
+    {
+      "id": "decode-say-global",
+      "description": "SAY from pid 7 to the arena, voice 3, phrase gca.",
+      "section": "say-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "050700010303676361"
+      },
+      "expect": {
+        "ok": {
+          "msg": "say",
+          "pid": 7,
+          "scope": "global",
+          "voice": 3,
+          "code": "gca"
+        }
+      }
+    },
+    {
+      "id": "encode-say-global",
+      "description": "SAY from pid 7 to the arena, voice 3, phrase gca.",
+      "section": "say-s2c-0x05",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say",
+          "pid": 7,
+          "scope": "global",
+          "voice": 3,
+          "code": "gca"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "050700010303676361"
+        }
+      }
+    },
+    {
+      "id": "decode-nack-silenced",
+      "description": "NACK silenced, 10 seconds left.",
+      "section": "nack-s2c-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "03040a00"
+      },
+      "expect": {
+        "ok": {
+          "msg": "nack",
+          "reason": 4,
+          "seconds": 10
+        }
+      }
+    },
+    {
+      "id": "encode-nack-silenced",
+      "description": "NACK silenced, 10 seconds left.",
+      "section": "nack-s2c-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "nack",
+          "reason": 4,
+          "seconds": 10
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "03040a00"
+        }
+      }
+    },
+    {
+      "id": "decode-nack-unknown-phrase",
+      "description": "NACK unknown phrase, without seconds.",
+      "section": "nack-s2c-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0303"
+      },
+      "expect": {
+        "ok": {
+          "msg": "nack",
+          "reason": 3
+        }
+      }
+    },
+    {
+      "id": "encode-nack-unknown-phrase",
+      "description": "NACK unknown phrase, without seconds.",
+      "section": "nack-s2c-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "nack",
+          "reason": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0303"
+        }
+      }
+    },
+    {
+      "id": "decode-nack-one-extra-byte",
+      "description": "A NACK with 3 bytes has no seconds: the extra byte is ignored.",
+      "section": "nack-s2c-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "030401"
+      },
+      "expect": {
+        "ok": {
+          "msg": "nack",
+          "reason": 4
+        }
+      }
+    },
+    {
+      "id": "decode-say-req-trailing-ignored",
+      "description": "Bytes after the code are ignored.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401016dff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "say_req",
+          "voice": 1,
+          "code": "m"
+        }
+      }
+    },
+    {
+      "id": "decode-say-req-voice-zero",
+      "description": "Voice 0 is malformed.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0400016d"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-req-len-zero",
+      "description": "A code of length 0 is malformed.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "040100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-req-len-nine",
+      "description": "A code of length 9 is malformed.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "040109616161616161616161"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-req-upper-case",
+      "description": "Upper-case letters are malformed.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401024768"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-req-digit",
+      "description": "A digit in the code is malformed.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401026731"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-req-truncated-code",
+      "description": "The code is shorter than its length.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "04010367"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-req-truncated-len",
+      "description": "The payload ends before the length.",
+      "section": "say_req-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-scope-zero",
+      "description": "Scope 0 is malformed.",
+      "section": "say-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05020100010167"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-scope-three",
+      "description": "Scope 3 is malformed.",
+      "section": "say-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05020103010167"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-say-truncated",
+      "description": "SAY ends inside the pid.",
+      "section": "say-s2c-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0502"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-say-req-bad-code",
+      "description": "Encoding refuses a code with a space.",
+      "section": "say_req-c2s-0x04",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say_req",
+          "voice": 1,
+          "code": "g h"
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-say-req-empty-code",
+      "description": "Encoding refuses an empty code.",
+      "section": "say_req-c2s-0x04",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say_req",
+          "voice": 1,
+          "code": ""
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-say-voice-zero",
+      "description": "Encoding refuses voice 0.",
+      "section": "say-s2c-0x05",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "say",
+          "pid": 1,
+          "scope": "global",
+          "voice": 0,
+          "code": "gh"
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
     }
   ]
 }
