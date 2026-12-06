@@ -6,6 +6,10 @@ use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
+use oss_proto::ext::shop::{
+    self, Action, Catalog, Category, Inventory, Item, Prop, Ready, Request, ShopMessage,
+    ShopPlayer, ShopResult, Stack,
+};
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
@@ -354,6 +358,219 @@ fn via(input: &Value) -> Via {
     }
 }
 
+fn shop_ships(mask: u8) -> Value {
+    json!(
+        (0..8u8)
+            .filter(|n| mask & (1 << n) != 0)
+            .collect::<Vec<_>>()
+    )
+}
+
+fn shop_stacks(items: &[Stack]) -> Value {
+    json!(
+        items
+            .iter()
+            .map(|s| json!({ "item_id": s.item_id, "count": s.count }))
+            .collect::<Vec<_>>()
+    )
+}
+
+fn shop_catalog_json(c: &Catalog) -> Value {
+    json!({
+        "msg": "catalog",
+        "catalog_id": c.catalog_id,
+        "categories": c.categories.iter().map(|k| json!({ "category_id": k.category_id, "name": k.name })).collect::<Vec<_>>(),
+        "items": c.items.iter().map(|i| json!({
+            "item_id": i.item_id,
+            "category_id": i.category_id,
+            "name": i.name,
+            "description": i.description,
+            "buy_price": i.buy_price,
+            "sell_price": i.sell_price,
+            "ships": shop_ships(i.ships),
+            "max_count": i.max_count,
+            "usable": i.usable,
+            "consumed": i.consumed,
+            "cooldown": i.cooldown,
+            "props": i.props.iter().map(|p| json!({ "key": p.key, "delta": p.delta })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn shop_json(m: &ShopMessage) -> Value {
+    match m {
+        ShopMessage::CatalogReq => json!({ "msg": "catalog_req" }),
+        ShopMessage::Buy {
+            req,
+            item_id,
+            count,
+        } => {
+            json!({ "msg": "buy", "req": req, "item_id": item_id, "count": count })
+        }
+        ShopMessage::Sell {
+            req,
+            item_id,
+            count,
+        } => {
+            json!({ "msg": "sell", "req": req, "item_id": item_id, "count": count })
+        }
+        ShopMessage::Use { req, item_id } => {
+            json!({ "msg": "use", "req": req, "item_id": item_id })
+        }
+        ShopMessage::Catalog(c) => shop_catalog_json(c),
+        ShopMessage::Inventory(i) => {
+            json!({ "msg": "inventory", "money": i.money, "ship": i.ship, "items": shop_stacks(&i.items) })
+        }
+        ShopMessage::Result(r) => json!({
+            "msg": "result", "req": r.req, "action": r.action.name(), "status": r.status,
+            "item_id": r.item_id, "message": r.message,
+        }),
+        ShopMessage::Cooldown { item_id, remaining } => {
+            json!({ "msg": "cooldown", "item_id": item_id, "remaining": remaining })
+        }
+    }
+}
+
+fn shop_stacks_from(v: &Value) -> Vec<Stack> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|s| Stack {
+            item_id: num(&s["item_id"]),
+            count: num(&s["count"]),
+        })
+        .collect()
+}
+
+fn shop_catalog_from(v: &Value) -> Catalog {
+    Catalog {
+        catalog_id: num(&v["catalog_id"]),
+        categories: v["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| Category {
+                category_id: num(&c["category_id"]),
+                name: c["name"].as_str().unwrap().into(),
+            })
+            .collect(),
+        items: v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| Item {
+                item_id: num(&i["item_id"]),
+                category_id: num(&i["category_id"]),
+                name: i["name"].as_str().unwrap().into(),
+                description: i["description"].as_str().unwrap().into(),
+                buy_price: num(&i["buy_price"]),
+                sell_price: num(&i["sell_price"]),
+                ships: i["ships"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .fold(0u8, |m, s| m | 1 << num::<u8>(s)),
+                max_count: num(&i["max_count"]),
+                usable: i["usable"].as_bool().unwrap(),
+                consumed: i["consumed"].as_bool().unwrap(),
+                cooldown: num(&i["cooldown"]),
+                props: i["props"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| Prop {
+                        key: p["key"].as_str().unwrap().into(),
+                        delta: i32::try_from(p["delta"].as_i64().unwrap()).unwrap(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+fn shop_from(v: &Value) -> ShopMessage {
+    match v["msg"].as_str().unwrap() {
+        "catalog_req" => ShopMessage::CatalogReq,
+        "buy" => ShopMessage::Buy {
+            req: num(&v["req"]),
+            item_id: num(&v["item_id"]),
+            count: num(&v["count"]),
+        },
+        "sell" => ShopMessage::Sell {
+            req: num(&v["req"]),
+            item_id: num(&v["item_id"]),
+            count: num(&v["count"]),
+        },
+        "use" => ShopMessage::Use {
+            req: num(&v["req"]),
+            item_id: num(&v["item_id"]),
+        },
+        "catalog" => ShopMessage::Catalog(shop_catalog_from(v)),
+        "inventory" => ShopMessage::Inventory(Inventory {
+            money: num(&v["money"]),
+            ship: num(&v["ship"]),
+            items: shop_stacks_from(&v["items"]),
+        }),
+        "result" => ShopMessage::Result(ShopResult {
+            req: num(&v["req"]),
+            action: match v["action"].as_str().unwrap() {
+                "buy" => Action::Buy,
+                "sell" => Action::Sell,
+                "use" => Action::Use,
+                other => panic!("unknown action {other}"),
+            },
+            status: num(&v["status"]),
+            item_id: num(&v["item_id"]),
+            message: v["message"].as_str().unwrap().into(),
+        }),
+        "cooldown" => ShopMessage::Cooldown {
+            item_id: num(&v["item_id"]),
+            remaining: num(&v["remaining"]),
+        },
+        other => panic!("unknown shop msg {other}"),
+    }
+}
+
+fn shop_player_json(p: &ShopPlayer) -> Value {
+    json!({
+        "money": p.money,
+        "ship": p.ship,
+        "items": shop_stacks(&p.items),
+        "cooldowns": p.cooldowns.iter().map(|c| json!({ "item_id": c.item_id, "ready_at": c.ready_at })).collect::<Vec<_>>(),
+    })
+}
+
+fn shop_handle(input: &Value) -> Value {
+    let p = &input["player"];
+    let player = ShopPlayer {
+        money: num(&p["money"]),
+        ship: num(&p["ship"]),
+        items: shop_stacks_from(&p["items"]),
+        cooldowns: p["cooldowns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| Ready {
+                item_id: num(&c["item_id"]),
+                ready_at: num(&c["ready_at"]),
+            })
+            .collect(),
+    };
+    let request = Request::from_message(&shop_from(&input["request"])).unwrap();
+    let out = shop::handle(
+        &shop_catalog_from(&input["catalog"]),
+        &player,
+        input["allowed_here"].as_bool().unwrap(),
+        num(&input["now"]),
+        &request,
+    );
+    json!({
+        "status": out.status,
+        "player": shop_player_json(&out.player),
+        "send": out.send.iter().map(shop_json).collect::<Vec<_>>(),
+    })
+}
+
 fn voice_json(m: &VoiceMessage) -> Value {
     match *m {
         VoiceMessage::PlayReq { clip_id } => json!({ "msg": "play_req", "clip_id": clip_id }),
@@ -674,6 +891,11 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
         ("voice-menu", "encode") => {
             json!({ "payload_hex": to_hex(&voice_from(&input["message"])?.encode()?) })
         }
+        ("shop", "decode") => shop_json(&ShopMessage::decode(&bytes("payload_hex"))?),
+        ("shop", "encode") => {
+            json!({ "payload_hex": to_hex(&shop_from(&input["message"]).encode()?) })
+        }
+        ("shop", "handle") => shop_handle(input),
         ("positions-ext", "decode") => pos_json(&PosExt::decode(&bytes("bytes_hex"))?),
         ("positions-ext", "encode") => {
             json!({ "bytes_hex": to_hex(&pos_from(input).encode()?) })
@@ -767,8 +989,13 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
 /// Vector cases that are wrong in the vendored spec commit, by
 /// `<spec>/<case id>`, with the result this codec gives instead. Each one must
 /// still be present and still disagree, so the entry goes when a fixed copy is
-/// vendored. There are none at the moment.
-const KNOWN_BAD: &[(&str, &str)] = &[];
+/// vendored.
+const KNOWN_BAD: &[(&str, &str)] = &[(
+    // The expected bytes carry one 0x00 after the empty message; RESULT ends
+    // at the message, as the page's worked example shows.
+    "shop/encode-result-unknown-status",
+    r#"{"payload_hex":"1301000363010000"}"#,
+)];
 
 /// Runs every case in a vector file; returns the number of cases.
 fn run_file(text: &str, spec: &str) -> usize {
@@ -895,6 +1122,21 @@ fn voice_menu_messages() {
 }
 
 #[test]
+fn shop_messages() {
+    let n = run_file(
+        include_str!("vectors/extensions/shop/messages.json"),
+        "shop",
+    );
+    assert_eq!(n, 67);
+}
+
+#[test]
+fn shop_handle_rules() {
+    let n = run_file(include_str!("vectors/extensions/shop/handle.json"), "shop");
+    assert_eq!(n, 32);
+}
+
+#[test]
 fn voice_menu_phrases() {
     let n = run_voice_table_file(include_str!("vectors/extensions/voice-menu/phrases.json"));
     assert_eq!(n, 27);
@@ -931,6 +1173,7 @@ fn known_bad_cases_exist() {
     let files = [
         include_str!("vectors/extensions/tile-layer/messages.json"),
         include_str!("vectors/extensions/extension-packet/decode.json"),
+        include_str!("vectors/extensions/shop/messages.json"),
     ];
     for (key, _) in KNOWN_BAD {
         let found = files.iter().any(|text| {

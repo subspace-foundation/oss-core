@@ -1,0 +1,1422 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "shop",
+  "spec_version": "0.1.0",
+  "description": "Decoding and encoding shop DATA payloads.",
+  "cases": [
+    {
+      "id": "decode-catalog-req",
+      "description": "CATALOG_REQ has no fields.",
+      "section": "catalog_req-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "payload_hex": "01"
+      },
+      "expect": {
+        "ok": {
+          "msg": "catalog_req"
+        }
+      }
+    },
+    {
+      "id": "encode-catalog-req",
+      "description": "CATALOG_REQ has no fields.",
+      "section": "catalog_req-c2s-0x01",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "catalog_req"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "01"
+        }
+      }
+    },
+    {
+      "id": "decode-buy-worked-example",
+      "description": "BUY, req 5, item 3, count 1.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02050003000100"
+      },
+      "expect": {
+        "ok": {
+          "msg": "buy",
+          "req": 5,
+          "item_id": 3,
+          "count": 1
+        }
+      }
+    },
+    {
+      "id": "encode-buy-worked-example",
+      "description": "BUY, req 5, item 3, count 1.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "buy",
+          "req": 5,
+          "item_id": 3,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "02050003000100"
+        }
+      }
+    },
+    {
+      "id": "decode-sell",
+      "description": "SELL, req 65535, item 1, count 2.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "03ffff01000200"
+      },
+      "expect": {
+        "ok": {
+          "msg": "sell",
+          "req": 65535,
+          "item_id": 1,
+          "count": 2
+        }
+      }
+    },
+    {
+      "id": "encode-sell",
+      "description": "SELL, req 65535, item 1, count 2.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "sell",
+          "req": 65535,
+          "item_id": 1,
+          "count": 2
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "03ffff01000200"
+        }
+      }
+    },
+    {
+      "id": "decode-use",
+      "description": "USE, req 7, item 3.",
+      "section": "use-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0407000300"
+      },
+      "expect": {
+        "ok": {
+          "msg": "use",
+          "req": 7,
+          "item_id": 3
+        }
+      }
+    },
+    {
+      "id": "encode-use",
+      "description": "USE, req 7, item 3.",
+      "section": "use-c2s-0x04",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "use",
+          "req": 7,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0407000300"
+        }
+      }
+    },
+    {
+      "id": "decode-catalog",
+      "description": "A catalogue with two categories and four items.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-catalog",
+      "description": "A catalogue with two categories and four items.",
+      "section": "catalog-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+        }
+      }
+    },
+    {
+      "id": "decode-catalog-empty",
+      "description": "A catalogue with no categories and no items.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11ffffffff000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "catalog",
+          "catalog_id": 4294967295,
+          "categories": [],
+          "items": []
+        }
+      }
+    },
+    {
+      "id": "encode-catalog-empty",
+      "description": "A catalogue with no categories and no items.",
+      "section": "catalog-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "catalog",
+          "catalog_id": 4294967295,
+          "categories": [],
+          "items": []
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "11ffffffff000000"
+        }
+      }
+    },
+    {
+      "id": "decode-catalog-utf8-name",
+      "description": "Names are UTF-8: the byte length counts, not characters.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1101000000010907536368696666650100ffff09074bc3bc686c657206c384c396c39cffffffff0100000080ffff01ffffffff01016100000080"
+      },
+      "expect": {
+        "ok": {
+          "msg": "catalog",
+          "catalog_id": 1,
+          "categories": [
+            {
+              "category_id": 9,
+              "name": "Schiffe"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 65535,
+              "category_id": 9,
+              "name": "Kühler",
+              "description": "ÄÖÜ",
+              "buy_price": 4294967295,
+              "sell_price": 1,
+              "ships": [
+                7
+              ],
+              "max_count": 65535,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 4294967295,
+              "props": [
+                {
+                  "key": "a",
+                  "delta": -2147483648
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-catalog-utf8-name",
+      "description": "Names are UTF-8: the byte length counts, not characters.",
+      "section": "payload",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "catalog",
+          "catalog_id": 1,
+          "categories": [
+            {
+              "category_id": 9,
+              "name": "Schiffe"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 65535,
+              "category_id": 9,
+              "name": "Kühler",
+              "description": "ÄÖÜ",
+              "buy_price": 4294967295,
+              "sell_price": 1,
+              "ships": [
+                7
+              ],
+              "max_count": 65535,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 4294967295,
+              "props": [
+                {
+                  "key": "a",
+                  "delta": -2147483648
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "1101000000010907536368696666650100ffff09074bc3bc686c657206c384c396c39cffffffff0100000080ffff01ffffffff01016100000080"
+        }
+      }
+    },
+    {
+      "id": "decode-inventory-worked-example",
+      "description": "Money 1000, ship 1, one of item 3.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12e803000001010003000100"
+      },
+      "expect": {
+        "ok": {
+          "msg": "inventory",
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-inventory-worked-example",
+      "description": "Money 1000, ship 1, one of item 3.",
+      "section": "inventory-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "inventory",
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "12e803000001010003000100"
+        }
+      }
+    },
+    {
+      "id": "decode-inventory-spectator",
+      "description": "A spectator has money and no items.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12ffffffff080000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "inventory",
+          "money": 4294967295,
+          "ship": 8,
+          "items": []
+        }
+      }
+    },
+    {
+      "id": "encode-inventory-spectator",
+      "description": "A spectator has money and no items.",
+      "section": "inventory-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "inventory",
+          "money": 4294967295,
+          "ship": 8,
+          "items": []
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "12ffffffff080000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-worked-example",
+      "description": "RESULT req 5, buy, no_money, item 3, no message.",
+      "section": "result-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1305000106030000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 5,
+          "action": "buy",
+          "status": 6,
+          "item_id": 3,
+          "message": ""
+        }
+      }
+    },
+    {
+      "id": "encode-result-worked-example",
+      "description": "RESULT req 5, buy, no_money, item 3, no message.",
+      "section": "result-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 5,
+          "action": "buy",
+          "status": 6,
+          "item_id": 3,
+          "message": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "1305000106030000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-with-message",
+      "description": "RESULT with a message.",
+      "section": "result-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "130100020402001053656c6c20617420612073746f72652e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 1,
+          "action": "sell",
+          "status": 4,
+          "item_id": 2,
+          "message": "Sell at a store."
+        }
+      }
+    },
+    {
+      "id": "encode-result-with-message",
+      "description": "RESULT with a message.",
+      "section": "result-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 1,
+          "action": "sell",
+          "status": 4,
+          "item_id": 2,
+          "message": "Sell at a store."
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "130100020402001053656c6c20617420612073746f72652e"
+        }
+      }
+    },
+    {
+      "id": "decode-result-unknown-status",
+      "description": "Status values beyond this page are reported as is.",
+      "section": "result-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "130100036301000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 1,
+          "action": "use",
+          "status": 99,
+          "item_id": 1,
+          "message": ""
+        }
+      }
+    },
+    {
+      "id": "encode-result-unknown-status",
+      "description": "Status values beyond this page are reported as is.",
+      "section": "result-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 1,
+          "action": "use",
+          "status": 99,
+          "item_id": 1,
+          "message": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "130100036301000000"
+        }
+      }
+    },
+    {
+      "id": "decode-cooldown",
+      "description": "COOLDOWN of 15 seconds for item 3.",
+      "section": "cooldown-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "140300dc050000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "cooldown",
+          "item_id": 3,
+          "remaining": 1500
+        }
+      }
+    },
+    {
+      "id": "encode-cooldown",
+      "description": "COOLDOWN of 15 seconds for item 3.",
+      "section": "cooldown-s2c-0x14",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "cooldown",
+          "item_id": 3,
+          "remaining": 1500
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "140300dc050000"
+        }
+      }
+    },
+    {
+      "id": "decode-cooldown-ready",
+      "description": "COOLDOWN 0 means ready.",
+      "section": "cooldown-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "14030000000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "cooldown",
+          "item_id": 3,
+          "remaining": 0
+        }
+      }
+    },
+    {
+      "id": "encode-cooldown-ready",
+      "description": "COOLDOWN 0 means ready.",
+      "section": "cooldown-s2c-0x14",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "cooldown",
+          "item_id": 3,
+          "remaining": 0
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "14030000000000"
+        }
+      }
+    },
+    {
+      "id": "decode-buy-trailing-ignored",
+      "description": "Bytes after the last field are ignored.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02050003000100ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "buy",
+          "req": 5,
+          "item_id": 3,
+          "count": 1
+        }
+      }
+    },
+    {
+      "id": "decode-empty",
+      "description": "No bytes at all.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": ""
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-type",
+      "description": "Type 0x05 is not a shop message.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-type-s2c",
+      "description": "Type 0x15 is not a shop message.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-buy-truncated",
+      "description": "BUY without its count.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0205000300"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-buy-item-zero",
+      "description": "BUY of item 0.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02050000000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-buy-count-zero",
+      "description": "BUY of count 0.",
+      "section": "buy-c2s-0x02-and-sell-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02050003000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-use-item-zero",
+      "description": "USE of item 0.",
+      "section": "use-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-use-truncated",
+      "description": "USE cut short.",
+      "section": "use-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "04010003"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-duplicate-category",
+      "description": "Category 1 listed twice.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000003010548756c6c7302094162696c69746965730105416761696e050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-category-zero",
+      "description": "Category id 0.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11030000000200045a65726f02094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-empty-category-name",
+      "description": "A category name of 0 bytes.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010002094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-duplicate-item",
+      "description": "Item 1 listed twice.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573060001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e000000000000000002010001701700000001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c8000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-item-zero",
+      "description": "Item id 0.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050000000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-missing-category",
+      "description": "An item in category 7, which is not listed.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000709456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-empty-name",
+      "description": "An item name of 0 bytes.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c69746965730500010001000c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-long-name",
+      "description": "An item name of 33 bytes.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c69746965730500010001217878787878787878787878787878787878787878787878787878787878787878780c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-no-ships",
+      "description": "An item no ship may own.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e640000003200000000050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-max-count-zero",
+      "description": "max_count 0.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff000000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-consumed-not-usable",
+      "description": "Item flags with consumed but not usable.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050002000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-prop-key-space",
+      "description": "A prop key containing a space (0x20) is outside 0x21–0x7E.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff05000000000000010a6d617820656e65726779010000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-prop-key-empty",
+      "description": "A prop key of 0 bytes.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000100010000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-too-many-props",
+      "description": "33 props.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff0500000000000021026b3000000000026b3101000000026b3202000000026b3303000000026b3404000000026b3505000000026b3606000000026b3707000000026b3808000000026b3909000000036b31300a000000036b31310b000000036b31320c000000036b31330d000000036b31340e000000036b31350f000000036b313610000000036b313711000000036b313812000000036b313913000000036b323014000000036b323115000000036b323216000000036b323317000000036b323418000000036b323519000000036b32361a000000036b32371b000000036b32381c000000036b32391d000000036b33301e000000036b33311f000000036b3332200000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-too-many-items",
+      "description": "item_count 4097 is refused before reading items.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1101000000000110"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-catalog-items-truncated",
+      "description": "item_count 2 with only one item present.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110300000002010548756c6c7302094162696c6974696573020001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c8000000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-bad-utf8",
+      "description": "A category name that is not valid UTF-8.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1103000000020102c32802094162696c6974696573050001000109456e65726779202b310c4d6f726520656e657267792e6400000032000000ff050000000000000106656e65726779c80000000200010a48656176792068756c6c008813000000000000100100000000000002067261646975732200000005737065656470feffff0300020542757273740e412073686f727420626f6f73742efa0000006400000003030003dc050000000500010742616c6c617374007011010001000000ffffff00000000000004000205526570656c1750757368206e656172627920736869707320617761792e0000000000000000020100017017000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-catalog-string-runs-past-end",
+      "description": "A name length larger than the bytes left.",
+      "section": "catalog-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11010000000101204142"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-spectator-with-items",
+      "description": "A spectator inventory with items.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "120000000008010001000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-ship-9",
+      "description": "Ship 9 does not exist.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1200000000090000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-count-zero",
+      "description": "An entry with count 0.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "120000000000010001000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-duplicate",
+      "description": "Item 1 listed twice.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12000000000002000100010001000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-out-of-order",
+      "description": "Items not ascending.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12000000000002000200010001000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-count-lies",
+      "description": "item_count larger than the bytes present.",
+      "section": "security-considerations",
+      "op": "decode",
+      "input": {
+        "payload_hex": "120000000000ffff01000100"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-result-bad-action",
+      "description": "Action 4 is not defined.",
+      "section": "result-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1301000400010000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-result-no-message-length",
+      "description": "RESULT without its message length.",
+      "section": "result-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "13010001000100"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-cooldown-truncated",
+      "description": "COOLDOWN cut short.",
+      "section": "cooldown-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "140300dc05"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-cooldown-item-zero",
+      "description": "COOLDOWN for item 0.",
+      "section": "cooldown-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "14000001000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-unsorted-inventory",
+      "description": "Encoding refuses what decoding would refuse.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "inventory",
+          "money": 0,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 2,
+              "count": 1
+            },
+            {
+              "item_id": 1,
+              "count": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-buy-count-zero",
+      "description": "Encoding refuses a BUY of count 0.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 0
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}
