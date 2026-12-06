@@ -1,0 +1,5730 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "shop",
+  "spec_version": "0.1.0",
+  "description": "The request rules: what a server answers to BUY, SELL and USE.",
+  "cases": [
+    {
+      "id": "buy-ok",
+      "description": "A buy takes the money and adds to the hull; RESULT then INVENTORY.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 9,
+          "item_id": 1,
+          "count": 2
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 800,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 2
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 9,
+              "action": "buy",
+              "status": 0,
+              "item_id": 1,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 800,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 1,
+                  "count": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-exact-money",
+      "description": "Buying with exactly enough money leaves 0.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 250,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 3,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 0,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 3,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 0,
+              "item_id": 3,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 0,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 3,
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-adds-to-existing",
+      "description": "A buy adds to what the hull holds.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 2
+            },
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 700,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 5
+              },
+              {
+                "item_id": 3,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 0,
+              "item_id": 1,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 700,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 1,
+                  "count": 5
+                },
+                {
+                  "item_id": 3,
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-unknown-item",
+      "description": "An item not in the catalogue.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 99,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 1,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 1,
+              "item_id": 99,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-not-for-sale",
+      "description": "buy_price 0.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 1,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 4,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 2,
+          "player": {
+            "money": 1000,
+            "ship": 1,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 2,
+              "item_id": 4,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-wrong-ship",
+      "description": "Ship 2 may not own item 3.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 2,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 3,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 3,
+          "player": {
+            "money": 1000,
+            "ship": 2,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 3,
+              "item_id": 3,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-spectator",
+      "description": "A spectator cannot buy.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 8,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 3,
+          "player": {
+            "money": 1000,
+            "ship": 8,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 3,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-not-here",
+      "description": "Buying not allowed where the player is.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": false,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 4,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 4,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-max-count",
+      "description": "Two more would exceed max_count 5.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 4
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 2
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 5,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 4
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 5,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-no-money",
+      "description": "Not enough money.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 99,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 6,
+          "player": {
+            "money": 99,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 6,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-no-money-no-overflow",
+      "description": "65535 x 70000 exceeds 32 bits and is refused, not wrapped.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 4294967295,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 5,
+          "count": 65535
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 6,
+          "player": {
+            "money": 4294967295,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 6,
+              "item_id": 5,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-order-wrong-ship-before-not-here",
+      "description": "wrong_ship is checked before not_here.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 2,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": false,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 3,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 3,
+          "player": {
+            "money": 1000,
+            "ship": 2,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 3,
+              "item_id": 3,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-order-not-here-before-max-count",
+      "description": "not_here is checked before max_count.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 5
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": false,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 4,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 5
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 4,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "buy-order-max-count-before-money",
+      "description": "max_count is checked before money.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 0,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 5
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 5,
+          "player": {
+            "money": 0,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 5
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 5,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-ok",
+      "description": "A sell pays sell_price x count and removes the items.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 3
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 1,
+          "count": 2
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 1100,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 0,
+              "item_id": 1,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 1100,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 1,
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-last-removes-entry",
+      "description": "Selling the last one removes the entry.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 1
+            },
+            {
+              "item_id": 3,
+              "count": 2
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 1050,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 3,
+                "count": 2
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 0,
+              "item_id": 1,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 1050,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 3,
+                  "count": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-saturates",
+      "description": "Money saturates at 4294967295.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 4294967200,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 5
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 1,
+          "count": 5
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 4294967295,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 0,
+              "item_id": 1,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 4294967295,
+              "ship": 0,
+              "items": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-not-for-sale",
+      "description": "sell_price 0.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 4,
+          "items": [
+            {
+              "item_id": 2,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 2,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 2,
+          "player": {
+            "money": 1000,
+            "ship": 4,
+            "items": [
+              {
+                "item_id": 2,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 2,
+              "item_id": 2,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-not-owned",
+      "description": "Selling more than the hull holds.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 1,
+          "count": 2
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 7,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 7,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-spectator",
+      "description": "A spectator cannot sell.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 8,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 3,
+          "player": {
+            "money": 1000,
+            "ship": 8,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 3,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-not-here",
+      "description": "Selling not allowed where the player is.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": false,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 4,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 4,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sell-unknown-item",
+      "description": "An item not in the catalogue.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "sell",
+          "req": 1,
+          "item_id": 42,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 1,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "sell",
+              "status": 1,
+              "item_id": 42,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-ok-consumed",
+      "description": "Using a consumed ability: RESULT, INVENTORY, COOLDOWN.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 2
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 4,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 3,
+                "count": 1
+              }
+            ],
+            "cooldowns": [
+              {
+                "item_id": 3,
+                "ready_at": 11500
+              }
+            ]
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 4,
+              "action": "use",
+              "status": 0,
+              "item_id": 3,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 1000,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 3,
+                  "count": 1
+                }
+              ]
+            },
+            {
+              "msg": "cooldown",
+              "item_id": 3,
+              "remaining": 1500
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-ok-not-consumed",
+      "description": "Using an ability that is not consumed: RESULT, COOLDOWN.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 4,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 4
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 1000,
+            "ship": 1,
+            "items": [
+              {
+                "item_id": 4,
+                "count": 1
+              }
+            ],
+            "cooldowns": [
+              {
+                "item_id": 4,
+                "ready_at": 16000
+              }
+            ]
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 0,
+              "item_id": 4,
+              "message": ""
+            },
+            {
+              "msg": "cooldown",
+              "item_id": 4,
+              "remaining": 6000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-not-usable",
+      "description": "Item 1 is not usable.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 8,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 1
+              }
+            ],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 8,
+              "item_id": 1,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-not-owned",
+      "description": "The hull holds none.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 7,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 7,
+              "item_id": 3,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-spectator",
+      "description": "A spectator cannot use an ability.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 8,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 3,
+          "player": {
+            "money": 1000,
+            "ship": 8,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 3,
+              "item_id": 3,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-cooldown",
+      "description": "Still cooling down: ready_at is after now.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 2
+            }
+          ],
+          "cooldowns": [
+            {
+              "item_id": 3,
+              "ready_at": 10001
+            }
+          ]
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 9,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 3,
+                "count": 2
+              }
+            ],
+            "cooldowns": [
+              {
+                "item_id": 3,
+                "ready_at": 10001
+              }
+            ]
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 9,
+              "item_id": 3,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-cooldown-just-over",
+      "description": "ready_at equal to now: the cooldown is over.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 2
+            }
+          ],
+          "cooldowns": [
+            {
+              "item_id": 3,
+              "ready_at": 10000
+            }
+          ]
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 3,
+                "count": 1
+              }
+            ],
+            "cooldowns": [
+              {
+                "item_id": 3,
+                "ready_at": 11500
+              }
+            ]
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 0,
+              "item_id": 3,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 1000,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 3,
+                  "count": 1
+                }
+              ]
+            },
+            {
+              "msg": "cooldown",
+              "item_id": 3,
+              "remaining": 1500
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-unknown-item",
+      "description": "An item not in the catalogue.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [],
+          "cooldowns": []
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 77
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 1,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [],
+            "cooldowns": []
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 1,
+              "item_id": 77,
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "use-not-here-ignored",
+      "description": "Abilities may be used where buying is not allowed.",
+      "section": "request-rules",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ],
+          "cooldowns": []
+        },
+        "allowed_here": false,
+        "now": 10000,
+        "request": {
+          "msg": "use",
+          "req": 1,
+          "item_id": 3
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 1000,
+            "ship": 0,
+            "items": [],
+            "cooldowns": [
+              {
+                "item_id": 3,
+                "ready_at": 11500
+              }
+            ]
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "use",
+              "status": 0,
+              "item_id": 3,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 1000,
+              "ship": 0,
+              "items": []
+            },
+            {
+              "msg": "cooldown",
+              "item_id": 3,
+              "remaining": 1500
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "expired-cooldowns-dropped",
+      "description": "Cooldowns that have ended are not in the result; others are kept.",
+      "section": "operations",
+      "op": "handle",
+      "input": {
+        "catalog": {
+          "msg": "catalog",
+          "catalog_id": 3,
+          "categories": [
+            {
+              "category_id": 1,
+              "name": "Hulls"
+            },
+            {
+              "category_id": 2,
+              "name": "Abilities"
+            }
+          ],
+          "items": [
+            {
+              "item_id": 1,
+              "category_id": 1,
+              "name": "Energy +1",
+              "description": "More energy.",
+              "buy_price": 100,
+              "sell_price": 50,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 5,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "energy",
+                  "delta": 200
+                }
+              ]
+            },
+            {
+              "item_id": 2,
+              "category_id": 1,
+              "name": "Heavy hull",
+              "description": "",
+              "buy_price": 5000,
+              "sell_price": 0,
+              "ships": [
+                4
+              ],
+              "max_count": 1,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": [
+                {
+                  "key": "radius",
+                  "delta": 34
+                },
+                {
+                  "key": "speed",
+                  "delta": -400
+                }
+              ]
+            },
+            {
+              "item_id": 3,
+              "category_id": 2,
+              "name": "Burst",
+              "description": "A short boost.",
+              "buy_price": 250,
+              "sell_price": 100,
+              "ships": [
+                0,
+                1
+              ],
+              "max_count": 3,
+              "usable": true,
+              "consumed": true,
+              "cooldown": 1500,
+              "props": []
+            },
+            {
+              "item_id": 5,
+              "category_id": 1,
+              "name": "Ballast",
+              "description": "",
+              "buy_price": 70000,
+              "sell_price": 1,
+              "ships": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "max_count": 65535,
+              "usable": false,
+              "consumed": false,
+              "cooldown": 0,
+              "props": []
+            },
+            {
+              "item_id": 4,
+              "category_id": 2,
+              "name": "Repel",
+              "description": "Push nearby ships away.",
+              "buy_price": 0,
+              "sell_price": 0,
+              "ships": [
+                1
+              ],
+              "max_count": 1,
+              "usable": true,
+              "consumed": false,
+              "cooldown": 6000,
+              "props": []
+            }
+          ]
+        },
+        "player": {
+          "money": 1000,
+          "ship": 0,
+          "items": [
+            {
+              "item_id": 1,
+              "count": 1
+            }
+          ],
+          "cooldowns": [
+            {
+              "item_id": 3,
+              "ready_at": 9000
+            },
+            {
+              "item_id": 4,
+              "ready_at": 20000
+            }
+          ]
+        },
+        "allowed_here": true,
+        "now": 10000,
+        "request": {
+          "msg": "buy",
+          "req": 1,
+          "item_id": 1,
+          "count": 1
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 0,
+          "player": {
+            "money": 900,
+            "ship": 0,
+            "items": [
+              {
+                "item_id": 1,
+                "count": 2
+              }
+            ],
+            "cooldowns": [
+              {
+                "item_id": 4,
+                "ready_at": 20000
+              }
+            ]
+          },
+          "send": [
+            {
+              "msg": "result",
+              "req": 1,
+              "action": "buy",
+              "status": 0,
+              "item_id": 1,
+              "message": ""
+            },
+            {
+              "msg": "inventory",
+              "money": 900,
+              "ship": 0,
+              "items": [
+                {
+                  "item_id": 1,
+                  "count": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

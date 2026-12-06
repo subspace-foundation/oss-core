@@ -13,7 +13,8 @@
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
 //! [`rate`] the faster position rate (`position_rate`), and [`compress`] the
 //! zstd-compressed large reliable packets (`COMPRESSED`), and [`commands`]
-//! command discovery (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`).
+//! command discovery (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`), and
+//! [`shop`] the shop pack's `DATA` payloads and request rules.
 //!
 //! # Provisional type byte
 //!
@@ -47,6 +48,7 @@ pub mod commands;
 pub mod compress;
 pub mod pos;
 pub mod rate;
+pub mod shop;
 pub mod tile;
 pub mod voice;
 
