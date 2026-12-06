@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "shop",
-  "spec_version": "0.1.0",
+  "spec_version": "0.1.1",
   "description": "Decoding and encoding shop DATA payloads.",
   "cases": [
     {
@@ -738,7 +738,7 @@
       },
       "expect": {
         "ok": {
-          "payload_hex": "130100036301000000"
+          "payload_hex": "1301000363010000"
         }
       }
     },

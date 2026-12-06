@@ -989,13 +989,8 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
 /// Vector cases that are wrong in the vendored spec commit, by
 /// `<spec>/<case id>`, with the result this codec gives instead. Each one must
 /// still be present and still disagree, so the entry goes when a fixed copy is
-/// vendored.
-const KNOWN_BAD: &[(&str, &str)] = &[(
-    // The expected bytes carry one 0x00 after the empty message; RESULT ends
-    // at the message, as the page's worked example shows.
-    "shop/encode-result-unknown-status",
-    r#"{"payload_hex":"1301000363010000"}"#,
-)];
+/// vendored. There are none at the moment.
+const KNOWN_BAD: &[(&str, &str)] = &[];
 
 /// Runs every case in a vector file; returns the number of cases.
 fn run_file(text: &str, spec: &str) -> usize {
@@ -1173,7 +1168,6 @@ fn known_bad_cases_exist() {
     let files = [
         include_str!("vectors/extensions/tile-layer/messages.json"),
         include_str!("vectors/extensions/extension-packet/decode.json"),
-        include_str!("vectors/extensions/shop/messages.json"),
     ];
     for (key, _) in KNOWN_BAD {
         let found = files.iter().any(|text| {
