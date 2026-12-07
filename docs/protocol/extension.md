@@ -101,11 +101,13 @@ A client granted `position_rate` sends positions every granted `delay` ticks ins
 
 `ext::settings` reads and writes the three bodies of the `pack-settings` page. A zone keeps, per arena and per pack id, a revision (0 until the first write) and an **entries list**: `u8` count (≤ 64), then per entry a `u8`-length key (1–32 bytes of `a-z 0-9 . _ -`, strictly ascending) and a `u16`-length value (1–8192 bytes; in a change, 0 deletes). Keys and values together are at most 16384 bytes, so a list is at most 16577 bytes (`settings::MAX_LIST`).
 
-- `SETTINGS`: `u16 pack_idx` (the receiver's), `u32 revision`, `u8 flags` (bit 0 `can_write`, a hint for the pack's interface), then a chunk.
-- `SETTINGS_SET`: `u16 pack_idx`, `u8 request` (1–255), `u32 base` (the revision the change was made against), then a chunk of a changes list.
+Every arena entry has an **epoch** (`u32`): the server counts a player's arena entries, and a change carries the epoch of the settings it was made against, so a change sent in one arena is never applied in another.
+
+- `SETTINGS`: `u16 pack_idx` (the receiver's), `u32 epoch`, `u32 revision`, `u8 flags` (bit 0 `can_write`, a hint for the pack's interface), then a chunk.
+- `SETTINGS_SET`: `u16 pack_idx`, `u8 request` (1–255), `u32 epoch`, `u32 base` (the revision the change was made against), then a chunk of a changes list.
 - `SETTINGS_RESULT`: `u16 pack_idx`, `u8 request`, `u8 status` (0 ok, 1 denied, 2 stale, 3 too_large, 4 invalid, 5 unavailable, 6 busy), `u32 revision`.
-- A chunk is `u16 total`, `u16 offset`, `u16 chunk_len` and the bytes. Lists are sent as reliable datagrams within the frame limit, never in a sized transfer, so they stay in order with the arena entry: `split_settings` and `split_set` cut them (459 bytes a chunk at the default 480-byte limit), and an `Assembler` joins them. A chunk at offset 0 restarts; one that does not continue the list is `malformed` and drops it.
-- `Store::apply_write` is the server's rule for a completed write: denied, invalid, stale, too_large in that order, then all changes at once and the revision plus one.
+- A chunk is `u16 total`, `u16 offset`, `u16 chunk_len` and the bytes. Lists are sent as reliable datagrams within the frame limit, never in a sized transfer, so they stay in order with the arena entry: `split_settings` and `split_set` cut them (455 bytes a chunk at the default 480-byte limit, after 17 fixed bytes), and an `Assembler` joins them. A chunk at offset 0 restarts; one that does not continue the list is `malformed` and drops it.
+- `Store::apply_write` is the server's rule for a completed write: denied, stale (another epoch), invalid, stale (another base), too_large in that order. A change that changes nothing is `ok` with the revision unchanged, and the server need not save or broadcast it; otherwise all changes apply at once and the revision goes up by one.
 
 ## Errors
 

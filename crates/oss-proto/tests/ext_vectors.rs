@@ -1087,6 +1087,7 @@ fn chunk_json(m: &mut Map<String, Value>, c: &Chunk) {
 fn settings_json(s: &Settings) -> Value {
     let mut m = Map::new();
     m.insert("pack_idx".into(), json!(s.pack_idx));
+    m.insert("epoch".into(), json!(s.epoch));
     m.insert("revision".into(), json!(s.revision));
     m.insert("can_write".into(), json!(s.can_write));
     chunk_json(&mut m, &s.chunk);
@@ -1097,6 +1098,7 @@ fn set_json(s: &SettingsSet) -> Value {
     let mut m = Map::new();
     m.insert("pack_idx".into(), json!(s.pack_idx));
     m.insert("request".into(), json!(s.request));
+    m.insert("epoch".into(), json!(s.epoch));
     m.insert("base".into(), json!(s.base));
     chunk_json(&mut m, &s.chunk);
     Value::Object(m)
@@ -1124,6 +1126,7 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
             match msg.unwrap() {
                 "settings" => Settings {
                     pack_idx: num(&m["pack_idx"]),
+                    epoch: num(&m["epoch"]),
                     revision: num(&m["revision"]),
                     can_write: m["can_write"].as_bool().unwrap(),
                     chunk: chunk_from(m),
@@ -1132,6 +1135,7 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
                 "settings_set" => SettingsSet {
                     pack_idx: num(&m["pack_idx"]),
                     request: num(&m["request"]),
+                    epoch: num(&m["epoch"]),
                     base: num(&m["base"]),
                     chunk: chunk_from(m),
                 }
@@ -1139,7 +1143,8 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
                 "settings_result" => SettingsResult {
                     pack_idx: num(&m["pack_idx"]),
                     request: num(&m["request"]),
-                    status: Status::from_name(m["status"].as_str().unwrap()).unwrap(),
+                    status: Status::from_name(m["status"].as_str().unwrap())
+                        .ok_or(ExtError::Malformed("status"))?,
                     revision: num(&m["revision"]),
                 }
                 .encode(&mut body)?,
@@ -1158,6 +1163,7 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
             let bodies = match msg.unwrap() {
                 "settings" => settings::split_settings(
                     num(&m["pack_idx"]),
+                    num(&m["epoch"]),
                     num(&m["revision"]),
                     m["can_write"].as_bool().unwrap(),
                     &e,
@@ -1166,6 +1172,7 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
                 "settings_set" => settings::split_set(
                     num(&m["pack_idx"]),
                     num(&m["request"]),
+                    num(&m["epoch"]),
                     num(&m["base"]),
                     &e,
                     max_frame,
@@ -1176,16 +1183,27 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
         }
         "assemble" => {
             let bodies = input["bodies"].as_array().unwrap();
+            // The pack_idx values assigned in the session; absent means all.
+            let assigned = |p: u16| {
+                input.get("assigned").is_none_or(|a| {
+                    a.as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|v| v.as_u64() == Some(u64::from(p)))
+                })
+            };
             let mut lists = Vec::new();
             let pending = match msg.unwrap() {
                 "settings" => {
                     let mut asm = Assembler::default();
                     for b in bodies {
                         let s = Settings::decode(&hex(b.as_str().unwrap()))?;
-                        if let Some(((p, r, w), list)) = asm.push(s.header(), &s.chunk)? {
+                        if let Some(((p, ep, r, w), list)) = asm.push(s.header(), &s.chunk)? {
                             let e = settings::decode_list(ListKind::Settings, &list)?;
-                            lists.push(json!({ "pack_idx": p, "revision": r, "can_write": w,
-                                "entries": entries_json(&e) }));
+                            if assigned(p) {
+                                lists.push(json!({ "pack_idx": p, "epoch": ep, "revision": r,
+                                    "can_write": w, "entries": entries_json(&e) }));
+                            }
                         }
                     }
                     asm.pending()
@@ -1194,10 +1212,12 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
                     let mut asm = Assembler::default();
                     for b in bodies {
                         let s = SettingsSet::decode(&hex(b.as_str().unwrap()))?;
-                        if let Some(((p, q, base), list)) = asm.push(s.header(), &s.chunk)? {
+                        if let Some(((p, q, ep, base), list)) = asm.push(s.header(), &s.chunk)? {
                             let e = settings::decode_list(ListKind::Changes, &list)?;
-                            lists.push(json!({ "pack_idx": p, "request": q, "base": base,
-                                "entries": entries_json(&e) }));
+                            if assigned(p) {
+                                lists.push(json!({ "pack_idx": p, "request": q, "epoch": ep,
+                                    "base": base, "entries": entries_json(&e) }));
+                            }
                         }
                     }
                     asm.pending()
@@ -1214,6 +1234,8 @@ fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
             };
             let w = &input["write"];
             let status = store.apply_write(
+                num(&w["epoch"]),
+                num(&input["epoch"]),
                 num(&w["base"]),
                 &hex(w["list_hex"].as_str().unwrap()),
                 input["may_write"].as_bool().unwrap(),
@@ -1707,7 +1729,7 @@ fn pack_settings_messages() {
         include_str!("vectors/extensions/pack-settings/messages.json"),
         "pack-settings",
     );
-    assert_eq!(n, 40);
+    assert_eq!(n, 41);
 }
 
 #[test]
@@ -1716,7 +1738,7 @@ fn pack_settings_entries() {
         include_str!("vectors/extensions/pack-settings/entries.json"),
         "pack-settings",
     );
-    assert_eq!(n, 24);
+    assert_eq!(n, 25);
 }
 
 #[test]
@@ -1725,7 +1747,7 @@ fn pack_settings_chunks() {
         include_str!("vectors/extensions/pack-settings/chunks.json"),
         "pack-settings",
     );
-    assert_eq!(n, 20);
+    assert_eq!(n, 25);
 }
 
 #[test]
@@ -1734,5 +1756,5 @@ fn pack_settings_writes() {
         include_str!("vectors/extensions/pack-settings/writes.json"),
         "pack-settings",
     );
-    assert_eq!(n, 12);
+    assert_eq!(n, 18);
 }

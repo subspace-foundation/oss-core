@@ -14,6 +14,11 @@
 //! and an [`Assembler`] puts them back together. [`Store::apply_write`] is
 //! the server's rule for a completed write.
 //!
+//! Every `SETTINGS` carries the player's **epoch**, the server's number for
+//! the player's current stay in an arena, and a `SETTINGS_SET` carries the
+//! epoch of the settings it changes, so a write made in one arena can never
+//! land in another.
+//!
 //! ```
 //! use oss_proto::ext::settings::{
 //!     split_settings, Assembler, Entries, ListKind, Settings, decode_list,
@@ -21,15 +26,15 @@
 //!
 //! let mut entries = Entries::new();
 //! entries.insert("mode".into(), b"2".to_vec());
-//! let bodies = split_settings(2, 7, true, &entries, 480).unwrap();
+//! let bodies = split_settings(2, 3, 7, true, &entries, 480).unwrap();
 //! let mut asm = Assembler::default();
 //! let mut done = None;
 //! for body in &bodies {
 //!     let s = Settings::decode(body).unwrap();
 //!     done = asm.push(s.header(), &s.chunk).unwrap();
 //! }
-//! let ((pack_idx, revision, can_write), list) = done.unwrap();
-//! assert_eq!((pack_idx, revision, can_write), (2, 7, true));
+//! let ((pack_idx, epoch, revision, can_write), list) = done.unwrap();
+//! assert_eq!((pack_idx, epoch, revision, can_write), (2, 3, 7, true));
 //! assert_eq!(decode_list(ListKind::Settings, &list).unwrap(), entries);
 //! ```
 
@@ -51,7 +56,7 @@ pub const MAX_BYTES: usize = 16384;
 pub const MAX_LIST: usize = 1 + MAX_KEYS * 3 + MAX_BYTES;
 /// Bytes of fixed fields before a chunk, in both `SETTINGS` and
 /// `SETTINGS_SET`.
-pub const FIXED_LEN: usize = 13;
+pub const FIXED_LEN: usize = 17;
 /// Seconds a client waits for a `SETTINGS_RESULT` before giving up.
 pub const ANSWER_TIMEOUT_SECS: u32 = 10;
 
@@ -226,7 +231,10 @@ fn pack_idx(p: u16) -> Result<u16, ExtError> {
 pub struct Settings {
     /// The receiver's index of the pack.
     pub pack_idx: u16,
-    /// 0 when nothing was ever written, then one more per accepted write.
+    /// The player's current stay in an arena; it changes on every entry.
+    pub epoch: u32,
+    /// 0 when nothing was ever written, then one more per write that changed
+    /// them.
     pub revision: u32,
     /// This player may change the settings now (a hint for the pack).
     pub can_write: bool,
@@ -239,11 +247,13 @@ impl Settings {
     pub fn decode(b: &[u8]) -> Result<Self, ExtError> {
         let mut r = Rd::new(b);
         let p = r.u16()?;
+        let epoch = r.u32()?;
         let revision = r.u32()?;
         let flags = r.u8()?;
         let chunk = Chunk::read(&mut r)?;
         Ok(Self {
             pack_idx: pack_idx(p)?,
+            epoch,
             revision,
             can_write: flags & 1 != 0,
             chunk,
@@ -254,14 +264,16 @@ impl Settings {
     pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), ExtError> {
         pack_idx(self.pack_idx)?;
         out.extend_from_slice(&self.pack_idx.to_le_bytes());
+        out.extend_from_slice(&self.epoch.to_le_bytes());
         out.extend_from_slice(&self.revision.to_le_bytes());
         out.push(u8::from(self.can_write));
         self.chunk.write(out)
     }
 
     /// The fields every chunk of one list shares, for an [`Assembler`].
-    pub fn header(&self) -> (u16, u32, bool) {
-        (self.pack_idx, self.revision, self.can_write)
+    /// `(pack_idx, epoch, revision, can_write)`.
+    pub fn header(&self) -> (u16, u32, u32, bool) {
+        (self.pack_idx, self.epoch, self.revision, self.can_write)
     }
 
     /// The body as a control frame.
@@ -279,6 +291,8 @@ pub struct SettingsSet {
     pub pack_idx: u16,
     /// Chosen by the client, 1–255, returned in the answer.
     pub request: u8,
+    /// The epoch of the `SETTINGS` the change was made against.
+    pub epoch: u32,
     /// The revision the change was made against.
     pub base: u32,
     /// The chunk of the changes list.
@@ -291,6 +305,7 @@ impl SettingsSet {
         let mut r = Rd::new(b);
         let p = r.u16()?;
         let request = r.u8()?;
+        let epoch = r.u32()?;
         let base = r.u32()?;
         let chunk = Chunk::read(&mut r)?;
         if request == 0 {
@@ -299,6 +314,7 @@ impl SettingsSet {
         Ok(Self {
             pack_idx: pack_idx(p)?,
             request,
+            epoch,
             base,
             chunk,
         })
@@ -312,13 +328,15 @@ impl SettingsSet {
         }
         out.extend_from_slice(&self.pack_idx.to_le_bytes());
         out.push(self.request);
+        out.extend_from_slice(&self.epoch.to_le_bytes());
         out.extend_from_slice(&self.base.to_le_bytes());
         self.chunk.write(out)
     }
 
     /// The fields every chunk of one write shares, for an [`Assembler`].
-    pub fn header(&self) -> (u16, u8, u32) {
-        (self.pack_idx, self.request, self.base)
+    /// `(pack_idx, request, epoch, base)`.
+    pub fn header(&self) -> (u16, u8, u32, u32) {
+        (self.pack_idx, self.request, self.epoch, self.base)
     }
 
     /// The body as a control frame.
@@ -333,19 +351,21 @@ impl SettingsSet {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Status {
-    /// Written; the new `SETTINGS` came first.
+    /// Written. If it changed the settings, the new `SETTINGS` came first.
     Ok = 0,
     /// This player may not change this pack's settings here.
     Denied = 1,
-    /// `base` is not the current revision.
+    /// Made against settings no longer current: another write came first, or
+    /// it was made in an earlier stay. The current settings already arrived.
     Stale = 2,
-    /// The result would break a limit.
+    /// The result of a well-formed change would break a limit.
     TooLarge = 3,
     /// The change could not be assembled or decoded.
     Invalid = 4,
-    /// Not now: no arena, no store, or saving failed.
+    /// Not now: no arena, the player left, no answer in time, no store, a
+    /// full store, or saving failed.
     Unavailable = 5,
-    /// Too many writes.
+    /// Too many writes, or replaced by a newer write before it was complete.
     Busy = 6,
 }
 
@@ -456,6 +476,7 @@ fn chunks(list: &[u8], max_frame: usize) -> Result<Vec<Chunk>, ExtError> {
 /// (the session's frame limit) allows, in order.
 pub fn split_settings(
     pack_idx: u16,
+    epoch: u32,
     revision: u32,
     can_write: bool,
     entries: &Entries,
@@ -468,6 +489,7 @@ pub fn split_settings(
             let mut body = Vec::new();
             Settings {
                 pack_idx,
+                epoch,
                 revision,
                 can_write,
                 chunk,
@@ -483,6 +505,7 @@ pub fn split_settings(
 pub fn split_set(
     pack_idx: u16,
     request: u8,
+    epoch: u32,
     base: u32,
     changes: &Entries,
     max_frame: usize,
@@ -495,6 +518,7 @@ pub fn split_set(
             SettingsSet {
                 pack_idx,
                 request,
+                epoch,
                 base,
                 chunk,
             }
@@ -563,22 +587,37 @@ impl<H: PartialEq + Clone> Assembler<H> {
 /// One pack's settings in one arena, as a server keeps them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Store {
-    /// 0 when nothing was ever written, then one more per accepted write.
+    /// 0 when nothing was ever written, then one more per write that
+    /// changed the settings.
     pub revision: u32,
     /// The settings.
     pub entries: Entries,
 }
 
 impl Store {
-    /// Applies a completed write (its changes list, still encoded) made
-    /// against `base`, by a player who may (`may_write`) or may not write.
-    /// Checks in the spec's order: `Denied`, `Invalid`, `Stale`,
-    /// `TooLarge`; a store at revision `u32::MAX` is `Unavailable`. On `Ok`
-    /// the store has changed and its revision is one higher; otherwise it is
-    /// unchanged.
-    pub fn apply_write(&mut self, base: u32, list: &[u8], may_write: bool) -> Status {
+    /// Applies a completed write (its changes list, still encoded) made in
+    /// stay `epoch` against `base`, by a player whose stay is now `current`
+    /// and who may (`may_write`) or may not write. Checks in the spec's
+    /// order: `Denied`, `Stale` (another stay), `Invalid`, `Stale` (another
+    /// revision), `TooLarge`; a change to a store at revision `u32::MAX` is
+    /// `Unavailable`.
+    ///
+    /// On `Ok` the store changed and its revision is one higher, unless the
+    /// write changed nothing: then it is `Ok` with the store as it was, and
+    /// there is nothing to save or send. Compare the revision to tell.
+    pub fn apply_write(
+        &mut self,
+        epoch: u32,
+        current: u32,
+        base: u32,
+        list: &[u8],
+        may_write: bool,
+    ) -> Status {
         if !may_write {
             return Status::Denied;
+        }
+        if epoch != current {
+            return Status::Stale;
         }
         let Ok(changes) = decode_list(ListKind::Changes, list) else {
             return Status::Invalid;
@@ -597,6 +636,9 @@ impl Store {
         if next.len() > MAX_KEYS || size(&next) > MAX_BYTES {
             return Status::TooLarge;
         }
+        if next == self.entries {
+            return Status::Ok;
+        }
         let Some(revision) = self.revision.checked_add(1) else {
             return Status::Unavailable;
         };
@@ -605,14 +647,22 @@ impl Store {
         Status::Ok
     }
 
-    /// The `SETTINGS` bodies for this store, for one player.
+    /// The `SETTINGS` bodies for this store, for one player in stay `epoch`.
     pub fn bodies(
         &self,
         pack_idx: u16,
+        epoch: u32,
         can_write: bool,
         max_frame: usize,
     ) -> Result<Vec<Vec<u8>>, ExtError> {
-        split_settings(pack_idx, self.revision, can_write, &self.entries, max_frame)
+        split_settings(
+            pack_idx,
+            epoch,
+            self.revision,
+            can_write,
+            &self.entries,
+            max_frame,
+        )
     }
 }
 
@@ -631,18 +681,18 @@ mod tests {
     #[test]
     fn worked_examples() {
         let e = entries(&[("mode", b"2")]);
-        let bodies = split_settings(2, 7, true, &e, 480).unwrap();
+        let bodies = split_settings(2, 3, 7, true, &e, 480).unwrap();
         assert_eq!(
             bodies,
             vec![vec![
-                0x02, 0x00, 0x07, 0, 0, 0, 0x01, 0x09, 0, 0, 0, 0x09, 0, 0x01, 0x04, b'm', b'o',
-                b'd', b'e', 0x01, 0x00, b'2'
+                0x02, 0x00, 0x03, 0, 0, 0, 0x07, 0, 0, 0, 0x01, 0x09, 0, 0, 0, 0x09, 0, 0x01, 0x04,
+                b'm', b'o', b'd', b'e', 0x01, 0x00, b'2'
             ]]
         );
         let c = entries(&[("a", b"1"), ("b", b"")]);
-        let bodies = split_set(2, 5, 7, &c, 480).unwrap();
+        let bodies = split_set(2, 5, 3, 7, &c, 480).unwrap();
         assert_eq!(bodies.len(), 1);
-        assert_eq!(bodies[0].len(), 23);
+        assert_eq!(bodies[0].len(), 27);
         let r = SettingsResult {
             pack_idx: 2,
             request: 5,
@@ -665,7 +715,7 @@ mod tests {
             MAX_LIST
         );
         for max_frame in [480usize, 1168] {
-            let bodies = split_settings(4, 12, false, &big, max_frame).unwrap();
+            let bodies = split_settings(4, 2, 12, false, &big, max_frame).unwrap();
             let mut asm = Assembler::default();
             let mut done = None;
             for b in &bodies {
@@ -674,7 +724,7 @@ mod tests {
                 done = asm.push(s.header(), &s.chunk).unwrap();
             }
             let (h, list) = done.unwrap();
-            assert_eq!(h, (4, 12, false));
+            assert_eq!(h, (4, 2, 12, false));
             assert_eq!(decode_list(ListKind::Settings, &list).unwrap(), big);
             assert!(!asm.pending());
         }
@@ -685,22 +735,31 @@ mod tests {
         let mut s = Store::default();
         let set =
             |pairs: &[(&str, &[u8])]| encode_list(ListKind::Changes, &entries(pairs)).unwrap();
+        let w =
+            |s: &mut Store, base: u32, list: &[u8], may: bool| s.apply_write(5, 5, base, list, may);
+        assert_eq!(w(&mut s, 0, &set(&[("a", b"1")]), false), Status::Denied);
         assert_eq!(
-            s.apply_write(0, &set(&[("a", b"1")]), false),
-            Status::Denied
+            s.apply_write(4, 5, 0, &set(&[("a", b"1")]), true),
+            Status::Stale,
+            "a write from another stay, though both revisions are 0"
         );
-        assert_eq!(s.apply_write(0, &[0], true), Status::Invalid);
-        assert_eq!(s.apply_write(1, &set(&[("a", b"1")]), true), Status::Stale);
-        assert_eq!(s.apply_write(0, &set(&[("a", b"1")]), true), Status::Ok);
+        assert_eq!(w(&mut s, 0, &[0], true), Status::Invalid);
+        assert_eq!(w(&mut s, 1, &set(&[("a", b"1")]), true), Status::Stale);
+        assert_eq!(w(&mut s, 0, &set(&[("a", b"1")]), true), Status::Ok);
         assert_eq!(s.revision, 1);
         assert_eq!(
-            s.apply_write(1, &set(&[("a", b""), ("b", b"2")]), true),
+            w(&mut s, 1, &set(&[("a", b"1"), ("z", b"")]), true),
+            Status::Ok
+        );
+        assert_eq!(s.revision, 1, "a write that changes nothing");
+        assert_eq!(
+            w(&mut s, 1, &set(&[("a", b""), ("b", b"2")]), true),
             Status::Ok
         );
         assert_eq!(s.entries, entries(&[("b", b"2")]));
         let huge = [0u8; MAX_VALUE];
         assert_eq!(
-            s.apply_write(2, &set(&[("x", &huge), ("y", &huge)]), true),
+            w(&mut s, 2, &set(&[("x", &huge), ("y", &huge)]), true),
             Status::TooLarge
         );
         assert_eq!(s.revision, 2);
@@ -709,7 +768,7 @@ mod tests {
             entries: Entries::new(),
         };
         assert_eq!(
-            full.apply_write(u32::MAX, &set(&[("a", b"1")]), true),
+            w(&mut full, u32::MAX, &set(&[("a", b"1")]), true),
             Status::Unavailable
         );
     }
@@ -717,7 +776,7 @@ mod tests {
     #[test]
     fn tiny_frame_limit_is_oversize() {
         assert_eq!(
-            split_settings(0, 0, false, &Entries::new(), HEADER_LEN + FIXED_LEN),
+            split_settings(0, 1, 0, false, &Entries::new(), HEADER_LEN + FIXED_LEN),
             Err(ExtError::Oversize)
         );
     }

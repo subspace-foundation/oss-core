@@ -10,7 +10,7 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 - New `ext::cap::PACK_SETTINGS`, and `ext::msg::SETTINGS`, `SETTINGS_SET` and `SETTINGS_RESULT`.
 - New `Message::Settings`, `SettingsSet` and `SettingsResult`, holding their bodies as bytes.
-- `ext::settings`: `Settings`, `SettingsSet`, `SettingsResult` and `Status`; `encode_list`/`decode_list` with `Entries` and `ListKind`; `split_settings`, `split_set` and `Assembler` for chunks; `Store::apply_write` for the server's rule.
+- `ext::settings`: `Settings`, `SettingsSet`, `SettingsResult` and `Status`; `encode_list`/`decode_list` with `Entries` and `ListKind`; `split_settings`, `split_set` and `Assembler` for chunks; `Store::apply_write` for the server's rule. `SETTINGS` and `SETTINGS_SET` carry the arena epoch, and a change from another epoch is `stale`.
 - **`Capabilities` gained a public field, `pack_settings`.** Code that builds a `Capabilities` with a struct literal must add it, or use `..Capabilities::default()`.
 
 ### oss-proto (command discovery: `commands` 0.1.0)
