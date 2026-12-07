@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -1763,6 +1763,277 @@
       },
       "expect": {
         "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-list",
+      "description": "CAPS offering pack_list.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff06000101010b0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_list": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-pack-list",
+      "description": "CAPS_ACK granting pack_list lists no packs.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff050001010b0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_list": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-pack-list-with-packs",
+      "description": "A CAPS_ACK that grants pack_list must not list packs.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff3e0001010b00010f6578616d706c652e7061636b2d30310100000001000101010101010101010101010101010101010101010101010101010101010101010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-list-with-value",
+      "description": "pack_list is a flag capability: a value is malformed.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010b010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-list-two",
+      "description": "PACK_LIST carrying the whole list: one required, one optional pack.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff75000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 2,
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-list-empty",
+      "description": "PACK_LIST for a zone with no packs.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff0300000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 0,
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-list-part",
+      "description": "One PACK_LIST frame of a longer list: two of three packs.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff75000300020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 3,
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-list-count-above-total",
+      "description": "More entries in one frame than the list's total.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff75000100020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-list-duplicate-idx",
+      "description": "The same pack_idx twice in one frame.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff75000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-list-control-idx",
+      "description": "pack_idx 0xFFFF in a PACK_LIST entry.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff3c000100010f6578616d706c652e7061636b2d3031010000000100010101010101010101010101010101010101010101010101010101010101010101ffff",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-list-bad-flags",
+      "description": "pack_flags with neither required nor optional set.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff3c000100010f6578616d706c652e7061636b2d30310100000001000101010101010101010101010101010101010101010101010101010101010101000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-list-count-overstated",
+      "description": "count 2 but one entry present.",
+      "section": "pack_list-s2c-0x17",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff3c000200020f6578616d706c652e7061636b2d30310100000001000101010101010101010101010101010101010101010101010101010101010101010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-list-on-pack-idx",
+      "description": "PACK_LIST is a control message.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "4001170000000300000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
       },
       "tags": [
         "negative"

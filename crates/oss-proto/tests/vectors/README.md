@@ -40,6 +40,12 @@ from a newer commit and change the commit above and the counts in the test.
   All three were then updated from
   `4fa2cd18e109356597b689499bbb6163f4c856fa` (`extension-packet` 0.7.0,
   draft: capability `personal_packs`).
+  `decode.json`, `encode.json`, `handshake.json` and `transport.json` were
+  then updated, and `pack-list.json` (the `assemble_pack_list` operation)
+  added, from `d9ffd28` on subspace-extensions branch `t/63-pack-list`
+  (`extension-packet` 0.8.0, draft: capability `pack_list` and `PACK_LIST`,
+  subspace-extensions#63). Replace it with the merge commit once that merges;
+  the files are identical.
 - `commands/messages.json`, `encode.json`, `answer.json`: the `commands`
   0.1.0 (draft) bodies (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`) and
   which `CMD_LIST` answers a request, from

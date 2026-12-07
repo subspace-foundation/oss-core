@@ -4,10 +4,14 @@
 //! both directions. A client offers its capabilities and installed packs with
 //! [`Caps`] right after login; a server that supports extensions answers with
 //! [`CapsAck`], granting a subset and giving each pack a `pack_idx`. After
-//! that, packs exchange opaque [`Message::Data`] on their `pack_idx`.
+//! that, packs exchange opaque [`Message::Data`] on their `pack_idx`. A client
+//! that offers `pack_list` gets the pack list in [`PackList`] frames right
+//! after the `CAPS_ACK` instead, so a zone can offer more packs than fit in
+//! one frame: [`split_pack_list`] builds them and [`PackListBuilder`] puts
+//! them back together.
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.6.0, draft), together with
+//! Open SubSpace extension spec (version 0.8.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
@@ -101,6 +105,8 @@ pub mod msg {
     pub const CMD_LIST: u8 = 0x15;
     /// The command list changed (S2C).
     pub const CMD_LIST_CHANGED: u8 = 0x16;
+    /// The zone's pack list, after a `CAPS_ACK` that grants `pack_list` (S2C).
+    pub const PACK_LIST: u8 = 0x17;
 }
 
 /// Capability ids.
@@ -126,6 +132,8 @@ pub mod cap {
     /// The player's own packs may run in this zone (`personal_packs`), with
     /// scope ids in preference order.
     pub const PERSONAL_PACKS: u8 = 0x0A;
+    /// The pack list goes in `PACK_LIST` frames after `CAPS_ACK`.
+    pub const PACK_LIST: u8 = 0x0B;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -280,6 +288,9 @@ pub struct Capabilities {
     /// `CAPS` the scopes the client can enforce, in `CAPS_ACK` the one the
     /// zone allows. Empty means the player's own packs stay off.
     pub personal_packs: Vec<u8>,
+    /// The pack list follows `CAPS_ACK` in `PACK_LIST` frames, and `CAPS_ACK`
+    /// lists no packs.
+    pub pack_list: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -326,6 +337,17 @@ pub struct CapsAck {
     /// name one id each.
     pub caps: Capabilities,
     /// Packs and their session indexes.
+    pub packs: Vec<AckPack>,
+}
+
+/// `PACK_LIST` (S2C): part or all of the zone's pack list, for a client
+/// granted `pack_list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackList {
+    /// Number of packs in the whole list, the same in every frame of it.
+    pub total: u16,
+    /// This frame's entries (at most `total`, at most 255), each `pack_idx`
+    /// unique.
     pub packs: Vec<AckPack>,
 }
 
@@ -423,6 +445,8 @@ pub enum Message {
     /// `CMD_LIST_CHANGED` (S2C): the body, read with
     /// [`commands::decode_changed`].
     CmdListChanged(Vec<u8>),
+    /// `PACK_LIST` (S2C): put the list together with [`PackListBuilder`].
+    PackList(PackList),
 }
 
 impl Message {
@@ -442,6 +466,7 @@ impl Message {
             Self::CmdListReq(_) => msg::CMD_LIST_REQ,
             Self::CmdList(_) => msg::CMD_LIST,
             Self::CmdListChanged(_) => msg::CMD_LIST_CHANGED,
+            Self::PackList(_) => msg::PACK_LIST,
         }
     }
 }
@@ -473,6 +498,7 @@ fn known_msg(m: u8) -> bool {
             | msg::CMD_LIST_REQ
             | msg::CMD_LIST
             | msg::CMD_LIST_CHANGED
+            | msg::PACK_LIST
     )
 }
 
@@ -644,6 +670,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.ship_visual || o.ship_visual)
         && (!g.login_token || o.login_token)
         && (!g.commands || o.commands)
+        && (!g.pack_list || o.pack_list)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -716,6 +743,118 @@ pub fn transport_limits(granted: Option<u16>) -> Result<TransportLimits, ExtErro
 
 // ---- body decoding ----
 
+/// Bytes a `CAPS_ACK` or `PACK_LIST` entry takes on the wire.
+fn ack_entry_len(p: &AckPack) -> usize {
+    1 + p.pack.id.len() + 6 + 32 + 3
+}
+
+/// Splits a pack list into `PACK_LIST` frames of at most `max_frame` bytes
+/// each, as many entries per frame as fit, in the order given. An empty list
+/// gives one frame with `total` 0, so the client knows the list is complete.
+///
+/// Fails with [`ExtError::Oversize`] if the list has more than 65535 packs
+/// or one entry does not fit in a frame on its own, and with
+/// [`ExtError::Malformed`] for an entry the encoder refuses (a bad pack id, a
+/// `pack_idx` of [`CONTROL`] or used twice in the list).
+pub fn split_pack_list(packs: &[AckPack], max_frame: usize) -> Result<Vec<Frame>, ExtError> {
+    let total = u16::try_from(packs.len()).map_err(|_| ExtError::Oversize)?;
+    let mut seen = alloc::collections::BTreeSet::new();
+    if packs
+        .iter()
+        .any(|p| p.pack_idx == CONTROL || !seen.insert(p.pack_idx))
+    {
+        return Err(ExtError::Malformed("pack_idx"));
+    }
+    // header, total, count
+    let empty = HEADER_LEN + 2 + 1;
+    let mut frames = Vec::new();
+    let mut cur: Vec<AckPack> = Vec::new();
+    let mut size = empty;
+    for p in packs {
+        let n = ack_entry_len(p);
+        if empty + n > max_frame {
+            return Err(ExtError::Oversize);
+        }
+        if size + n > max_frame || cur.len() == usize::from(u8::MAX) {
+            frames.push(core::mem::take(&mut cur));
+            size = empty;
+        }
+        cur.push(p.clone());
+        size += n;
+    }
+    frames.push(cur);
+    let frames: Vec<Frame> = frames
+        .into_iter()
+        .map(|packs| Frame::control(Message::PackList(PackList { total, packs })))
+        .collect();
+    // Encode once to refuse what a receiver would (bad ids) before any is sent.
+    for f in &frames {
+        f.encode(Via::Datagram { max_frame })?;
+    }
+    Ok(frames)
+}
+
+/// Puts a pack list back together from its `PACK_LIST` frames (spec page
+/// `extension-packet`, "Assembling the list"). Feed it each frame's
+/// [`PackList`] in arrival order; a frame it refuses is dropped whole and the
+/// list is left as it was.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PackListBuilder {
+    total: Option<u16>,
+    packs: Vec<AckPack>,
+    idx: alloc::collections::BTreeSet<u16>,
+}
+
+impl PackListBuilder {
+    /// An empty list, before the first frame.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds one frame's entries. [`ExtError::Malformed`] when its `total`
+    /// differs from the first frame's, an entry's `pack_idx` is already in
+    /// the list, or the list would hold more than `total` entries.
+    pub fn add(&mut self, frame: &PackList) -> Result<(), ExtError> {
+        if self.total.is_some_and(|t| t != frame.total) {
+            return Err(ExtError::Malformed("PACK_LIST total changed"));
+        }
+        if self.packs.len() + frame.packs.len() > usize::from(frame.total) {
+            return Err(ExtError::Malformed("PACK_LIST entries beyond total"));
+        }
+        let mut fresh = alloc::collections::BTreeSet::new();
+        if frame.packs.iter().any(|p| {
+            p.pack_idx == CONTROL || self.idx.contains(&p.pack_idx) || !fresh.insert(p.pack_idx)
+        }) {
+            return Err(ExtError::Malformed("pack_idx"));
+        }
+        self.total = Some(frame.total);
+        self.idx.extend(fresh);
+        self.packs.extend(frame.packs.iter().cloned());
+        Ok(())
+    }
+
+    /// The list's `total`, once a frame has arrived.
+    pub fn total(&self) -> Option<u16> {
+        self.total
+    }
+
+    /// Whether the list holds `total` entries.
+    pub fn is_complete(&self) -> bool {
+        self.total
+            .is_some_and(|t| self.packs.len() == usize::from(t))
+    }
+
+    /// The entries so far, in arrival order.
+    pub fn packs(&self) -> &[AckPack] {
+        &self.packs
+    }
+
+    /// The entries, in arrival order.
+    pub fn into_packs(self) -> Vec<AckPack> {
+        self.packs
+    }
+}
+
 pub(crate) struct Rd<'a> {
     b: &'a [u8],
 }
@@ -787,29 +926,27 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
             let ext_protocol = nonzero(r.u8()?, "ext_protocol")?;
             let caps = decode_caps(&mut r, true)?;
             let count = r.u8()?;
-            let mut packs: Vec<AckPack> = Vec::new();
-            for _ in 0..count {
-                let pack = decode_pack(&mut r)?;
-                let flags = r.u8()? & 0x03;
-                let pack_idx = r.u16()?;
-                let required = match flags {
-                    0x01 => true,
-                    0x02 => false,
-                    _ => return Err(ExtError::Malformed("pack_flags")),
-                };
-                if pack_idx == CONTROL || packs.iter().any(|p| p.pack_idx == pack_idx) {
-                    return Err(ExtError::Malformed("pack_idx"));
-                }
-                packs.push(AckPack {
-                    pack,
-                    required,
-                    pack_idx,
-                });
+            if caps.pack_list && count != 0 {
+                return Err(ExtError::Malformed(
+                    "packs in a CAPS_ACK granting pack_list",
+                ));
             }
+            let packs = decode_ack_packs(&mut r, count)?;
             Message::CapsAck(CapsAck {
                 ext_protocol,
                 caps,
                 packs,
+            })
+        }
+        msg::PACK_LIST => {
+            let total = r.u16()?;
+            let count = r.u8()?;
+            if u16::from(count) > total {
+                return Err(ExtError::Malformed("PACK_LIST count above total"));
+            }
+            Message::PackList(PackList {
+                total,
+                packs: decode_ack_packs(&mut r, count)?,
             })
         }
         msg::PACK_WANT => Message::PackWant { sha256: r.sha()? },
@@ -872,6 +1009,30 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
     })
 }
 
+/// `count` entries of a `CAPS_ACK` or `PACK_LIST`: pack entry, flags, index.
+fn decode_ack_packs(r: &mut Rd<'_>, count: u8) -> Result<Vec<AckPack>, ExtError> {
+    let mut packs: Vec<AckPack> = Vec::new();
+    for _ in 0..count {
+        let pack = decode_pack(r)?;
+        let flags = r.u8()? & 0x03;
+        let pack_idx = r.u16()?;
+        let required = match flags {
+            0x01 => true,
+            0x02 => false,
+            _ => return Err(ExtError::Malformed("pack_flags")),
+        };
+        if pack_idx == CONTROL || packs.iter().any(|p| p.pack_idx == pack_idx) {
+            return Err(ExtError::Malformed("pack_idx"));
+        }
+        packs.push(AckPack {
+            pack,
+            required,
+            pack_idx,
+        });
+    }
+    Ok(packs)
+}
+
 fn nonzero(v: u8, field: &'static str) -> Result<u8, ExtError> {
     if v == 0 {
         Err(ExtError::Malformed(field))
@@ -927,6 +1088,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::SHIP_VISUAL => flag(&mut caps.ship_visual)?,
             cap::LOGIN_TOKEN => flag(&mut caps.login_token)?,
             cap::COMMANDS => flag(&mut caps.commands)?,
+            cap::PACK_LIST => flag(&mut caps.pack_list)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -997,15 +1159,19 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
         Message::CapsAck(a) => {
             out.push(nonzero(a.ext_protocol, "ext_protocol")?);
             encode_caps(&a.caps, true, out)?;
-            out.push(count(a.packs.len(), "pack_count")?);
-            for (i, p) in a.packs.iter().enumerate() {
-                if p.pack_idx == CONTROL || a.packs[..i].iter().any(|q| q.pack_idx == p.pack_idx) {
-                    return Err(ExtError::Malformed("pack_idx"));
-                }
-                encode_pack(&p.pack, out)?;
-                out.push(if p.required { 0x01 } else { 0x02 });
-                out.extend_from_slice(&p.pack_idx.to_le_bytes());
+            if a.caps.pack_list && !a.packs.is_empty() {
+                return Err(ExtError::Malformed(
+                    "packs in a CAPS_ACK granting pack_list",
+                ));
             }
+            encode_ack_packs(&a.packs, out)?;
+        }
+        Message::PackList(l) => {
+            if l.packs.len() > usize::from(l.total) {
+                return Err(ExtError::Malformed("PACK_LIST count above total"));
+            }
+            out.extend_from_slice(&l.total.to_le_bytes());
+            encode_ack_packs(&l.packs, out)?;
         }
         Message::PackWant { sha256 } => out.extend_from_slice(sha256),
         Message::PackBlob { sha256, zip } => {
@@ -1093,12 +1259,29 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
             list(&c.personal_packs, KNOWN_PERSONAL_SCOPES)?,
         ));
     }
+    if c.pack_list {
+        entries.push((cap::PACK_LIST, Vec::new()));
+    }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
     for (id, v) in entries {
         out.push(id);
         out.push(count(v.len(), "value_len")?);
         out.extend_from_slice(&v);
+    }
+    Ok(())
+}
+
+/// `u8` count, then each entry as in `CAPS_ACK`: pack entry, flags, index.
+fn encode_ack_packs(packs: &[AckPack], out: &mut Vec<u8>) -> Result<(), ExtError> {
+    out.push(count(packs.len(), "pack_count")?);
+    for (i, p) in packs.iter().enumerate() {
+        if p.pack_idx == CONTROL || packs[..i].iter().any(|q| q.pack_idx == p.pack_idx) {
+            return Err(ExtError::Malformed("pack_idx"));
+        }
+        encode_pack(&p.pack, out)?;
+        out.push(if p.required { 0x01 } else { 0x02 });
+        out.extend_from_slice(&p.pack_idx.to_le_bytes());
     }
     Ok(())
 }
@@ -1197,6 +1380,7 @@ mod tests {
             position_rate: Some(5),
             commands: true,
             personal_packs: vec![personal_scope::ALL],
+            pack_list: true,
         };
         let sha = [0x11; 32];
         let frames = [
@@ -1208,7 +1392,10 @@ mod tests {
             })),
             Frame::control(Message::CapsAck(CapsAck {
                 ext_protocol: 1,
-                caps,
+                caps: Capabilities {
+                    pack_list: false,
+                    ..caps.clone()
+                },
                 packs: vec![
                     AckPack {
                         pack: pack("example.a"),
@@ -1221,6 +1408,19 @@ mod tests {
                         pack_idx: 0xFFFE,
                     },
                 ],
+            })),
+            Frame::control(Message::CapsAck(CapsAck {
+                ext_protocol: 1,
+                caps,
+                packs: vec![],
+            })),
+            Frame::control(Message::PackList(PackList {
+                total: 3,
+                packs: vec![AckPack {
+                    pack: pack("example.c"),
+                    required: false,
+                    pack_idx: 2,
+                }],
             })),
             Frame::control(Message::PackWant { sha256: sha }),
             Frame::control(Message::PackBlob {
@@ -1365,5 +1565,150 @@ mod tests {
             let _ = Frame::decode(&full[..n], Via::DATAGRAM);
             let _ = Frame::decode(&full[..n], Via::Sized);
         }
+    }
+
+    fn ack_packs(n: usize, id_len: usize) -> Vec<AckPack> {
+        (0..n)
+            .map(|i| {
+                let mut id = alloc::format!("p{i:03}.");
+                while id.len() < id_len {
+                    id.push('x');
+                }
+                AckPack {
+                    pack: PackEntry {
+                        id,
+                        version: [1, 0, i as u16],
+                        sha256: [i as u8; 32],
+                    },
+                    required: i % 5 == 0,
+                    pack_idx: i as u16,
+                }
+            })
+            .collect()
+    }
+
+    /// Splits `packs`, checks every frame's size and decodes them back into
+    /// the same list; returns the number of frames.
+    fn split_and_assemble(packs: &[AckPack], max_frame: usize) -> usize {
+        let via = Via::Datagram { max_frame };
+        let frames = split_pack_list(packs, max_frame).unwrap();
+        let mut list = PackListBuilder::new();
+        for (i, f) in frames.iter().enumerate() {
+            let bytes = f.encode(via).unwrap();
+            assert!(bytes.len() <= max_frame);
+            let Message::PackList(l) = Frame::decode(&bytes, via).unwrap().message else {
+                panic!("not PACK_LIST");
+            };
+            assert_eq!(usize::from(l.total), packs.len());
+            assert!(!list.is_complete(), "complete before frame {i}");
+            list.add(&l).unwrap();
+        }
+        assert!(list.is_complete());
+        assert_eq!(list.into_packs(), packs);
+        frames.len()
+    }
+
+    #[test]
+    fn pack_list_many_packs() {
+        // 24 packs with 20-byte ids (62 bytes an entry): 7 per 480-byte frame,
+        // 18 per 1168.
+        assert_eq!(
+            split_and_assemble(&ack_packs(24, 20), DEFAULT_FRAME_LIMIT),
+            4
+        );
+        assert_eq!(split_and_assemble(&ack_packs(24, 20), 1168), 2);
+        // 60 packs with the longest ids still fit, 4 per frame.
+        assert_eq!(
+            split_and_assemble(&ack_packs(60, 64), DEFAULT_FRAME_LIMIT),
+            15
+        );
+        // Short ids: no frame holds more than 255 entries.
+        assert_eq!(split_and_assemble(&ack_packs(600, 6), 1368 * 100), 3);
+    }
+
+    #[test]
+    fn pack_list_empty_is_one_frame() {
+        let frames = split_pack_list(&[], DEFAULT_FRAME_LIMIT).unwrap();
+        assert_eq!(
+            frames,
+            vec![Frame::control(Message::PackList(PackList {
+                total: 0,
+                packs: vec![]
+            }))]
+        );
+        let mut list = PackListBuilder::new();
+        assert!(!list.is_complete());
+        list.add(&PackList {
+            total: 0,
+            packs: vec![],
+        })
+        .unwrap();
+        assert!(list.is_complete());
+    }
+
+    #[test]
+    fn pack_list_refusals() {
+        // an entry that can never fit
+        assert_eq!(
+            split_pack_list(&ack_packs(1, 64), 100),
+            Err(ExtError::Oversize)
+        );
+        let mut dup = ack_packs(3, 10);
+        dup[2].pack_idx = 0;
+        assert!(matches!(
+            split_pack_list(&dup, DEFAULT_FRAME_LIMIT),
+            Err(ExtError::Malformed(_))
+        ));
+        let mut control = ack_packs(1, 10);
+        control[0].pack_idx = CONTROL;
+        assert!(matches!(
+            split_pack_list(&control, DEFAULT_FRAME_LIMIT),
+            Err(ExtError::Malformed(_))
+        ));
+    }
+
+    #[test]
+    fn pack_list_builder_drops_bad_frames_whole() {
+        let packs = ack_packs(4, 10);
+        let part = |total, r: core::ops::Range<usize>| PackList {
+            total,
+            packs: packs[r].to_vec(),
+        };
+        let mut list = PackListBuilder::new();
+        list.add(&part(4, 0..2)).unwrap();
+        let before = list.clone();
+        // total changed
+        assert!(list.add(&part(5, 2..3)).is_err());
+        // a pack_idx already listed, next to a fresh one
+        assert!(list.add(&part(4, 1..3)).is_err());
+        // beyond total
+        let mut extra = part(4, 2..4);
+        extra.packs.push(AckPack {
+            pack_idx: 9,
+            ..packs[0].clone()
+        });
+        assert!(list.add(&extra).is_err());
+        assert_eq!(list, before);
+        list.add(&part(4, 2..4)).unwrap();
+        assert!(list.is_complete());
+        assert_eq!(list.packs(), &packs[..]);
+    }
+
+    #[test]
+    fn caps_ack_granting_pack_list_lists_no_packs() {
+        let mut ack = CapsAck {
+            ext_protocol: 1,
+            caps: Capabilities {
+                pack_list: true,
+                ..Capabilities::default()
+            },
+            packs: vec![],
+        };
+        roundtrip(Frame::control(Message::CapsAck(ack.clone())), Via::DATAGRAM);
+        ack.packs = ack_packs(1, 10);
+        assert!(matches!(
+            Frame::control(Message::CapsAck(ack)).encode(Via::DATAGRAM),
+            Err(ExtError::Malformed(_))
+        ));
     }
 }

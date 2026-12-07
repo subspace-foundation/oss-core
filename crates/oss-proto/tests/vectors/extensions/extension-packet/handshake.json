@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "description": "Checking a CAPS_ACK against the CAPS it answers.",
   "cases": [
     {
@@ -321,6 +321,42 @@
       "tags": [
         "negative",
         "security"
+      ]
+    },
+    {
+      "id": "check-ack-pack-list",
+      "description": "pack_list granted when offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0a000101020502b0040b0000",
+        "ack_hex": "40010200ffff090001020502b0040b0000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "max_datagram": 1200,
+            "pack_list": true
+          },
+          "max_frame": 1168
+        }
+      }
+    },
+    {
+      "id": "check-ack-pack-list-not-offered",
+      "description": "pack_list granted although not offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff040001010000",
+        "ack_hex": "40010200ffff050001010b0000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
       ]
     }
   ]

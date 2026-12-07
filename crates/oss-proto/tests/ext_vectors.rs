@@ -14,8 +14,9 @@ use oss_proto::ext::shop::{
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
-    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, ShipSprite,
-    ShipVisual, Via, check_ack, compression, personal_scope, transport, transport_limits,
+    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, PackList,
+    PackListBuilder, ShipSprite, ShipVisual, Via, check_ack, compression, personal_scope,
+    transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -70,6 +71,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.ship_visual, "ship_visual"),
         (c.login_token, "login_token"),
         (c.commands, "commands"),
+        (c.pack_list, "pack_list"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -111,7 +113,8 @@ fn caps_from(v: &Value) -> Capabilities {
                 "login_token",
                 "position_rate",
                 "commands",
-                "personal_packs"
+                "personal_packs",
+                "pack_list"
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -134,6 +137,7 @@ fn caps_from(v: &Value) -> Capabilities {
         personal_packs: m
             .get("personal_packs")
             .map_or(vec![], |v| ids(v, SCOPE_NAMES)),
+        pack_list: flag("pack_list"),
     }
 }
 
@@ -232,6 +236,30 @@ fn pack_from(v: &Value) -> PackEntry {
     }
 }
 
+fn ack_packs_json(packs: &[AckPack]) -> Value {
+    packs
+        .iter()
+        .map(|p| {
+            let mut m = pack_json(&p.pack);
+            m.insert("required".into(), json!(p.required));
+            m.insert("pack_idx".into(), json!(p.pack_idx));
+            Value::Object(m)
+        })
+        .collect()
+}
+
+fn ack_packs_from(v: &Value) -> Vec<AckPack> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|p| AckPack {
+            pack: pack_from(p),
+            required: p["required"].as_bool().unwrap(),
+            pack_idx: num(&p["pack_idx"]),
+        })
+        .collect()
+}
+
 fn frame_json(f: &Frame) -> Value {
     let (name, body) = match &f.message {
         Message::Caps(c) => (
@@ -248,13 +276,12 @@ fn frame_json(f: &Frame) -> Value {
             json!({
                 "ext_protocol": a.ext_protocol,
                 "caps": caps_json(&a.caps),
-                "packs": a.packs.iter().map(|p| {
-                    let mut m = pack_json(&p.pack);
-                    m.insert("required".into(), json!(p.required));
-                    m.insert("pack_idx".into(), json!(p.pack_idx));
-                    Value::Object(m)
-                }).collect::<Vec<_>>(),
+                "packs": ack_packs_json(&a.packs),
             }),
+        ),
+        Message::PackList(l) => (
+            "pack_list",
+            json!({ "total": l.total, "packs": ack_packs_json(&l.packs) }),
         ),
         Message::PackWant { sha256 } => ("pack_want", json!({ "sha256_hex": to_hex(sha256) })),
         Message::PackBlob { sha256, zip } => (
@@ -303,16 +330,11 @@ fn frame_from(v: &Value) -> Frame {
         "caps_ack" => Message::CapsAck(CapsAck {
             ext_protocol: num(&b["ext_protocol"]),
             caps: caps_from(&b["caps"]),
-            packs: b["packs"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|p| AckPack {
-                    pack: pack_from(p),
-                    required: p["required"].as_bool().unwrap(),
-                    pack_idx: num(&p["pack_idx"]),
-                })
-                .collect(),
+            packs: ack_packs_from(&b["packs"]),
+        }),
+        "pack_list" => Message::PackList(PackList {
+            total: num(&b["total"]),
+            packs: ack_packs_from(&b["packs"]),
         }),
         "pack_want" => Message::PackWant {
             sha256: sha(&b["sha256_hex"]),
@@ -888,6 +910,23 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
                 "reliable_window": l.reliable_window,
             })
         }
+        ("extension-packet", "assemble_pack_list") => {
+            let via = Via::Datagram {
+                max_frame: input.get("max_frame").map_or(480, num),
+            };
+            let mut list = PackListBuilder::new();
+            for f in input["frames"].as_array().unwrap() {
+                match Frame::decode(&hex(f.as_str().unwrap()), via)?.message {
+                    Message::PackList(l) => list.add(&l)?,
+                    _ => return Err(ExtError::Malformed("not PACK_LIST")),
+                }
+            }
+            json!({
+                "complete": list.is_complete(),
+                "total": list.total(),
+                "packs": ack_packs_json(list.packs()),
+            })
+        }
         ("voice-menu", "decode") => voice_json(&VoiceMessage::decode(&bytes("payload_hex"))?),
         ("voice-menu", "encode") => {
             json!({ "payload_hex": to_hex(&voice_from(&input["message"])?.encode()?) })
@@ -1002,7 +1041,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7."],
+        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8."],
         "voice-menu" => &["0.1.", "0.2."],
         _ => &["0.1."],
     };
@@ -1069,7 +1108,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 90);
+    assert_eq!(n, 103);
 }
 
 #[test]
@@ -1078,7 +1117,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 30);
+    assert_eq!(n, 36);
 }
 
 #[test]
@@ -1087,7 +1126,7 @@ fn extension_packet_handshake() {
         include_str!("vectors/extensions/extension-packet/handshake.json"),
         "extension-packet",
     );
-    assert_eq!(n, 18);
+    assert_eq!(n, 20);
 }
 
 #[test]
@@ -1097,6 +1136,15 @@ fn extension_packet_transport() {
         "extension-packet",
     );
     assert_eq!(n, 7);
+}
+
+#[test]
+fn extension_packet_pack_list() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/pack-list.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 10);
 }
 
 #[test]
