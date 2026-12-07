@@ -53,8 +53,8 @@ from a newer commit and change the commit above and the counts in the test.
   (`compression` 0.1.0, draft).
 - `position-rate/thin.json`: the thinning rule for a fast sender's positions,
   from `616d369fab5b5c6df215b0582316e2d2c4383f04` (`position-rate` 0.1.0, draft).
-- `bots/messages.json`, `names.json`: bots `DATA` payloads and the name rules (`bots` 0.1.0, draft), from subspace-extensions commit 1c0ba88 on branch `t/58-bots-spec` (subspace-extensions#58); re-vendor from the merged commit if it changes.
-- `shop/messages.json`, `handle.json`: shop `DATA` payloads and the request rules (`shop` 0.1.0, draft), from subspace-extensions commit 159ee66 (subspace-extensions#17), unchanged at 76a7f71.
+- `bots/messages.json`, `names.json`: bots `DATA` payloads and the name rules (`bots` 0.1.0, draft), from subspace-extensions commit 0676289f34fe9d6c615ce20d63b0bc64d5c2e116 (subspace-extensions#62, closing #58).
+- `shop/messages.json`, `handle.json`: shop `DATA` payloads and the request rules (`shop` 0.1.1, draft), from subspace-extensions commit 669df742f59738504fbc44ac46872baf3b0ba859 (subspace-extensions#61, closing #59: `encode-result-unknown-status` lost a stray byte). `handle.json` is unchanged since 159ee66 (subspace-extensions#17).
 - `voice-menu/messages.json`, `phrases.json`, `square.json`: Voice Menu `DATA` payloads, the phrase table and the map square (`voice-menu` 0.2.0, draft), from subspace-extensions commit 76a7f71 (subspace-extensions#57, closing #56).
 - `positions-ext/decode.json`, `encode.json`: `POS_EXT` frame bodies. These
   were written here, from the spec page's layout by an encoder independent of
