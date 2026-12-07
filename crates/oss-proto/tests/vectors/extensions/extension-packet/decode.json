@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.8.0",
+  "spec_version": "0.9.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -2034,6 +2034,139 @@
       },
       "expect": {
         "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-opaque",
+      "description": "SETTINGS body is passed on as bytes.",
+      "section": "settings-s2c-0x18-settings_set-c2s-0x19-settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011800ffff1a00020003000000070000000109000000090001046d6f6465010032",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "settings",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "020003000000070000000109000000090001046d6f6465010032"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-settings-set-opaque",
+      "description": "SETTINGS_SET body is passed on as bytes.",
+      "section": "settings-s2c-0x18-settings_set-c2s-0x19-settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011900ffff1b0002000503000000070000000a0000000a0002016101003101620000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "settings_set",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "02000503000000070000000a0000000a0002016101003101620000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-settings-result-opaque",
+      "description": "SETTINGS_RESULT body is passed on as bytes.",
+      "section": "settings-s2c-0x18-settings_set-c2s-0x19-settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011a00ffff08000200050008000000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "settings_result",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "0200050008000000"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-settings-on-pack-idx",
+      "description": "SETTINGS is a control message: not on a pack's index.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "4001180002001a00020003000000070000000109000000090001046d6f6465010032",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-msg-0x1b",
+      "description": "msg 0x1b is not assigned.",
+      "section": "unknown-proto-and-msg",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011b00ffff0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-settings",
+      "description": "CAPS offering pack_settings.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff06000101010c0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_settings": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-pack-settings-value",
+      "description": "pack_settings takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010c010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
       },
       "tags": [
         "negative"

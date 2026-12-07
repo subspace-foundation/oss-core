@@ -7,6 +7,9 @@ use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
+use oss_proto::ext::settings::{
+    self, Assembler, Chunk, Entries, ListKind, Settings, SettingsResult, SettingsSet, Status, Store,
+};
 use oss_proto::ext::shop::{
     self, Action, Catalog, Category, Inventory, Item, Prop, Ready, Request, ShopMessage,
     ShopPlayer, ShopResult, Stack,
@@ -72,6 +75,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.login_token, "login_token"),
         (c.commands, "commands"),
         (c.pack_list, "pack_list"),
+        (c.pack_settings, "pack_settings"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -114,7 +118,8 @@ fn caps_from(v: &Value) -> Capabilities {
                 "position_rate",
                 "commands",
                 "personal_packs",
-                "pack_list"
+                "pack_list",
+                "pack_settings"
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -138,6 +143,7 @@ fn caps_from(v: &Value) -> Capabilities {
             .get("personal_packs")
             .map_or(vec![], |v| ids(v, SCOPE_NAMES)),
         pack_list: flag("pack_list"),
+        pack_settings: flag("pack_settings"),
     }
 }
 
@@ -298,6 +304,9 @@ fn frame_json(f: &Frame) -> Value {
         Message::CmdList(d) => ("cmd_list", json!({ "body_hex": to_hex(d) })),
         Message::CmdListChanged(d) => ("cmd_list_changed", json!({ "body_hex": to_hex(d) })),
         Message::Compressed(d) => ("compressed", json!({ "body_hex": to_hex(d) })),
+        Message::Settings(d) => ("settings", json!({ "body_hex": to_hex(d) })),
+        Message::SettingsSet(d) => ("settings_set", json!({ "body_hex": to_hex(d) })),
+        Message::SettingsResult(d) => ("settings_result", json!({ "body_hex": to_hex(d) })),
         Message::ShipVisual(s) => (
             "ship_visual",
             json!({
@@ -353,6 +362,9 @@ fn frame_from(v: &Value) -> Frame {
         "cmd_list" => Message::CmdList(hex(b["body_hex"].as_str().unwrap())),
         "cmd_list_changed" => Message::CmdListChanged(hex(b["body_hex"].as_str().unwrap())),
         "compressed" => Message::Compressed(hex(b["body_hex"].as_str().unwrap())),
+        "settings" => Message::Settings(hex(b["body_hex"].as_str().unwrap())),
+        "settings_set" => Message::SettingsSet(hex(b["body_hex"].as_str().unwrap())),
+        "settings_result" => Message::SettingsResult(hex(b["body_hex"].as_str().unwrap())),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
             radius_px: num(&b["radius_px"]),
@@ -1022,7 +1034,216 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
                 num(&input["len"]),
             ) })
         }
+        ("pack-settings", op) => settings_op(op, input)?,
         other => panic!("no runner for {other:?}"),
+    })
+}
+
+// ---- pack-settings ----------------------------------------------------------
+
+fn kind(v: &Value) -> ListKind {
+    match v.as_str().unwrap() {
+        "settings" => ListKind::Settings,
+        "changes" => ListKind::Changes,
+        other => panic!("unknown kind {other}"),
+    }
+}
+
+fn entries_json(e: &Entries) -> Value {
+    Value::Array(
+        e.iter()
+            .map(|(k, v)| json!({ "key": k, "value_hex": to_hex(v) }))
+            .collect(),
+    )
+}
+
+fn entries_from(v: &Value) -> Entries {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["key"].as_str().unwrap().to_owned(),
+                hex(e["value_hex"].as_str().unwrap()),
+            )
+        })
+        .collect()
+}
+
+fn chunk_from(m: &Value) -> Chunk {
+    Chunk {
+        total: num(&m["total"]),
+        offset: num(&m["offset"]),
+        data: hex(m["chunk_hex"].as_str().unwrap()),
+    }
+}
+
+fn chunk_json(m: &mut Map<String, Value>, c: &Chunk) {
+    m.insert("total".into(), json!(c.total));
+    m.insert("offset".into(), json!(c.offset));
+    m.insert("chunk_hex".into(), json!(to_hex(&c.data)));
+}
+
+fn settings_json(s: &Settings) -> Value {
+    let mut m = Map::new();
+    m.insert("pack_idx".into(), json!(s.pack_idx));
+    m.insert("epoch".into(), json!(s.epoch));
+    m.insert("revision".into(), json!(s.revision));
+    m.insert("can_write".into(), json!(s.can_write));
+    chunk_json(&mut m, &s.chunk);
+    Value::Object(m)
+}
+
+fn set_json(s: &SettingsSet) -> Value {
+    let mut m = Map::new();
+    m.insert("pack_idx".into(), json!(s.pack_idx));
+    m.insert("request".into(), json!(s.request));
+    m.insert("epoch".into(), json!(s.epoch));
+    m.insert("base".into(), json!(s.base));
+    chunk_json(&mut m, &s.chunk);
+    Value::Object(m)
+}
+
+fn settings_op(op: &str, input: &Value) -> Result<Value, ExtError> {
+    let msg = input.get("msg").and_then(Value::as_str);
+    Ok(match op {
+        "decode" => {
+            let body = hex(input["body_hex"].as_str().unwrap());
+            match msg.unwrap() {
+                "settings" => settings_json(&Settings::decode(&body)?),
+                "settings_set" => set_json(&SettingsSet::decode(&body)?),
+                "settings_result" => {
+                    let r = SettingsResult::decode(&body)?;
+                    json!({ "pack_idx": r.pack_idx, "request": r.request,
+                        "status": r.status.name(), "revision": r.revision })
+                }
+                other => panic!("unknown msg {other}"),
+            }
+        }
+        "encode" => {
+            let m = &input["message"];
+            let mut body = Vec::new();
+            match msg.unwrap() {
+                "settings" => Settings {
+                    pack_idx: num(&m["pack_idx"]),
+                    epoch: num(&m["epoch"]),
+                    revision: num(&m["revision"]),
+                    can_write: m["can_write"].as_bool().unwrap(),
+                    chunk: chunk_from(m),
+                }
+                .encode(&mut body)?,
+                "settings_set" => SettingsSet {
+                    pack_idx: num(&m["pack_idx"]),
+                    request: num(&m["request"]),
+                    epoch: num(&m["epoch"]),
+                    base: num(&m["base"]),
+                    chunk: chunk_from(m),
+                }
+                .encode(&mut body)?,
+                "settings_result" => SettingsResult {
+                    pack_idx: num(&m["pack_idx"]),
+                    request: num(&m["request"]),
+                    status: Status::from_name(m["status"].as_str().unwrap())
+                        .ok_or(ExtError::Malformed("status"))?,
+                    revision: num(&m["revision"]),
+                }
+                .encode(&mut body)?,
+                other => panic!("unknown msg {other}"),
+            }
+            json!({ "body_hex": to_hex(&body) })
+        }
+        "decode_entries" => {
+            let list = hex(input["list_hex"].as_str().unwrap());
+            json!({ "entries": entries_json(&settings::decode_list(kind(&input["kind"]), &list)?) })
+        }
+        "split" => {
+            let m = &input["message"];
+            let e = entries_from(&input["entries"]);
+            let max_frame = input.get("max_frame").map_or(480, num);
+            let bodies = match msg.unwrap() {
+                "settings" => settings::split_settings(
+                    num(&m["pack_idx"]),
+                    num(&m["epoch"]),
+                    num(&m["revision"]),
+                    m["can_write"].as_bool().unwrap(),
+                    &e,
+                    max_frame,
+                )?,
+                "settings_set" => settings::split_set(
+                    num(&m["pack_idx"]),
+                    num(&m["request"]),
+                    num(&m["epoch"]),
+                    num(&m["base"]),
+                    &e,
+                    max_frame,
+                )?,
+                other => panic!("unknown msg {other}"),
+            };
+            json!({ "bodies": bodies.iter().map(|b| to_hex(b)).collect::<Vec<_>>() })
+        }
+        "assemble" => {
+            let bodies = input["bodies"].as_array().unwrap();
+            // The pack_idx values assigned in the session; absent means all.
+            let assigned = |p: u16| {
+                input.get("assigned").is_none_or(|a| {
+                    a.as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|v| v.as_u64() == Some(u64::from(p)))
+                })
+            };
+            let mut lists = Vec::new();
+            let pending = match msg.unwrap() {
+                "settings" => {
+                    let mut asm = Assembler::default();
+                    for b in bodies {
+                        let s = Settings::decode(&hex(b.as_str().unwrap()))?;
+                        if let Some(((p, ep, r, w), list)) = asm.push(s.header(), &s.chunk)? {
+                            let e = settings::decode_list(ListKind::Settings, &list)?;
+                            if assigned(p) {
+                                lists.push(json!({ "pack_idx": p, "epoch": ep, "revision": r,
+                                    "can_write": w, "entries": entries_json(&e) }));
+                            }
+                        }
+                    }
+                    asm.pending()
+                }
+                "settings_set" => {
+                    let mut asm = Assembler::default();
+                    for b in bodies {
+                        let s = SettingsSet::decode(&hex(b.as_str().unwrap()))?;
+                        if let Some(((p, q, ep, base), list)) = asm.push(s.header(), &s.chunk)? {
+                            let e = settings::decode_list(ListKind::Changes, &list)?;
+                            if assigned(p) {
+                                lists.push(json!({ "pack_idx": p, "request": q, "epoch": ep,
+                                    "base": base, "entries": entries_json(&e) }));
+                            }
+                        }
+                    }
+                    asm.pending()
+                }
+                other => panic!("unknown msg {other}"),
+            };
+            json!({ "lists": lists, "pending": pending })
+        }
+        "apply_write" => {
+            let s = &input["settings"];
+            let mut store = Store {
+                revision: num(&s["revision"]),
+                entries: entries_from(&s["entries"]),
+            };
+            let w = &input["write"];
+            let status = store.apply_write(
+                num(&w["epoch"]),
+                num(&input["epoch"]),
+                num(&w["base"]),
+                &hex(w["list_hex"].as_str().unwrap()),
+                input["may_write"].as_bool().unwrap(),
+            );
+            json!({ "status": status.name(), "revision": store.revision,
+                "entries": entries_json(&store.entries) })
+        }
+        other => panic!("no pack-settings runner for {other}"),
     })
 }
 
@@ -1041,7 +1262,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8."],
+        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9."],
         "voice-menu" => &["0.1.", "0.2."],
         _ => &["0.1."],
     };
@@ -1108,7 +1329,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 103);
+    assert_eq!(n, 110);
 }
 
 #[test]
@@ -1117,7 +1338,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 36);
+    assert_eq!(n, 39);
 }
 
 #[test]
@@ -1500,4 +1721,40 @@ fn bots_messages() {
 fn bots_names() {
     let n = run_bots_file(include_str!("vectors/extensions/bots/names.json"));
     assert_eq!(n, 15);
+}
+
+#[test]
+fn pack_settings_messages() {
+    let n = run_file(
+        include_str!("vectors/extensions/pack-settings/messages.json"),
+        "pack-settings",
+    );
+    assert_eq!(n, 41);
+}
+
+#[test]
+fn pack_settings_entries() {
+    let n = run_file(
+        include_str!("vectors/extensions/pack-settings/entries.json"),
+        "pack-settings",
+    );
+    assert_eq!(n, 25);
+}
+
+#[test]
+fn pack_settings_chunks() {
+    let n = run_file(
+        include_str!("vectors/extensions/pack-settings/chunks.json"),
+        "pack-settings",
+    );
+    assert_eq!(n, 25);
+}
+
+#[test]
+fn pack_settings_writes() {
+    let n = run_file(
+        include_str!("vectors/extensions/pack-settings/writes.json"),
+        "pack-settings",
+    );
+    assert_eq!(n, 18);
 }

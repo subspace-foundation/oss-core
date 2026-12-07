@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.8.0",
+  "spec_version": "0.9.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -1000,6 +1000,72 @@
       "tags": [
         "negative"
       ]
+    },
+    {
+      "id": "encode-settings-opaque",
+      "description": "SETTINGS with an opaque body.",
+      "section": "settings-s2c-0x18-settings_set-c2s-0x19-settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "settings",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "020003000000070000000109000000090001046d6f6465010032"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011800ffff1a00020003000000070000000109000000090001046d6f6465010032"
+        }
+      }
+    },
+    {
+      "id": "encode-settings-set-opaque",
+      "description": "SETTINGS_SET with an opaque body.",
+      "section": "settings-s2c-0x18-settings_set-c2s-0x19-settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "settings_set",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "02000503000000070000000a0000000a0002016101003101620000"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011900ffff1b0002000503000000070000000a0000000a0002016101003101620000"
+        }
+      }
+    },
+    {
+      "id": "encode-settings-result-opaque",
+      "description": "SETTINGS_RESULT with an opaque body.",
+      "section": "settings-s2c-0x18-settings_set-c2s-0x19-settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "settings_result",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "0200050008000000"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011a00ffff08000200050008000000"
+        }
+      }
     }
   ]
 }

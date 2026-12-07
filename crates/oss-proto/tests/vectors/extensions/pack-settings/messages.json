@@ -1,0 +1,785 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "pack-settings",
+  "spec_version": "0.1.0",
+  "description": "Decoding and encoding the three message bodies: worked examples, every status, then the errors.",
+  "cases": [
+    {
+      "id": "decode-settings-worked-example",
+      "description": "SETTINGS: pack 2, epoch 3, revision 7, can_write, one entry mode=2 in one chunk.",
+      "section": "settings-s2c-0x18",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "020003000000070000000109000000090001046d6f6465010032"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "epoch": 3,
+          "revision": 7,
+          "can_write": true,
+          "total": 9,
+          "offset": 0,
+          "chunk_hex": "01046d6f6465010032"
+        }
+      }
+    },
+    {
+      "id": "encode-settings-worked-example",
+      "description": "SETTINGS worked example.",
+      "section": "settings-s2c-0x18",
+      "op": "encode",
+      "input": {
+        "msg": "settings",
+        "message": {
+          "pack_idx": 2,
+          "epoch": 3,
+          "revision": 7,
+          "can_write": true,
+          "total": 9,
+          "offset": 0,
+          "chunk_hex": "01046d6f6465010032"
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "020003000000070000000109000000090001046d6f6465010032"
+        }
+      }
+    },
+    {
+      "id": "decode-settings-empty",
+      "description": "Nothing stored: revision 0, an empty list (total 1, 00), can_write clear.",
+      "section": "settings-s2c-0x18",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "000001000000000000000001000000010000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 0,
+          "epoch": 1,
+          "revision": 0,
+          "can_write": false,
+          "total": 1,
+          "offset": 0,
+          "chunk_hex": "00"
+        }
+      }
+    },
+    {
+      "id": "encode-settings-empty",
+      "description": "Nothing stored.",
+      "section": "settings-s2c-0x18",
+      "op": "encode",
+      "input": {
+        "msg": "settings",
+        "message": {
+          "pack_idx": 0,
+          "epoch": 1,
+          "revision": 0,
+          "can_write": false,
+          "total": 1,
+          "offset": 0,
+          "chunk_hex": "00"
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "000001000000000000000001000000010000"
+        }
+      }
+    },
+    {
+      "id": "decode-settings-middle-chunk",
+      "description": "A middle chunk of a 1000-byte list; the chunk is not decoded on its own.",
+      "section": "settings-s2c-0x18",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "0900020000002c01000000e803c701c701aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 9,
+          "epoch": 2,
+          "revision": 300,
+          "can_write": false,
+          "total": 1000,
+          "offset": 455,
+          "chunk_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "id": "encode-settings-middle-chunk",
+      "description": "A middle chunk.",
+      "section": "settings-s2c-0x18",
+      "op": "encode",
+      "input": {
+        "msg": "settings",
+        "message": {
+          "pack_idx": 9,
+          "epoch": 2,
+          "revision": 300,
+          "can_write": false,
+          "total": 1000,
+          "offset": 455,
+          "chunk_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0900020000002c01000000e803c701c701aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "id": "decode-settings-reserved-flags",
+      "description": "Reserved flag bits are ignored.",
+      "section": "settings-s2c-0x18",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "020001000000070000008101000000010000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "epoch": 1,
+          "revision": 7,
+          "can_write": true,
+          "total": 1,
+          "offset": 0,
+          "chunk_hex": "00"
+        }
+      }
+    },
+    {
+      "id": "decode-settings-trailing",
+      "description": "Bytes after the chunk are ignored.",
+      "section": "settings-s2c-0x18",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "000001000000000000000001000000010000ffff"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 0,
+          "epoch": 1,
+          "revision": 0,
+          "can_write": false,
+          "total": 1,
+          "offset": 0,
+          "chunk_hex": "00"
+        }
+      }
+    },
+    {
+      "id": "decode-set-worked-example",
+      "description": "SETTINGS_SET: pack 2, request 5, epoch 3, base 7, a=1 and delete b.",
+      "section": "settings_set-c2s-0x19",
+      "op": "decode",
+      "input": {
+        "msg": "settings_set",
+        "body_hex": "02000503000000070000000a0000000a0002016101003101620000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "epoch": 3,
+          "base": 7,
+          "total": 10,
+          "offset": 0,
+          "chunk_hex": "02016101003101620000"
+        }
+      }
+    },
+    {
+      "id": "encode-set-worked-example",
+      "description": "SETTINGS_SET worked example.",
+      "section": "settings_set-c2s-0x19",
+      "op": "encode",
+      "input": {
+        "msg": "settings_set",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "epoch": 3,
+          "base": 7,
+          "total": 10,
+          "offset": 0,
+          "chunk_hex": "02016101003101620000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "02000503000000070000000a0000000a0002016101003101620000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-ok",
+      "description": "SETTINGS_RESULT ok.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050008000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "ok",
+          "revision": 8
+        }
+      }
+    },
+    {
+      "id": "encode-result-ok",
+      "description": "SETTINGS_RESULT ok.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "ok",
+          "revision": 8
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050008000000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-denied",
+      "description": "SETTINGS_RESULT denied.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050107000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "denied",
+          "revision": 7
+        }
+      }
+    },
+    {
+      "id": "encode-result-denied",
+      "description": "SETTINGS_RESULT denied.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "denied",
+          "revision": 7
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050107000000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-stale",
+      "description": "SETTINGS_RESULT stale.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050207000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "stale",
+          "revision": 7
+        }
+      }
+    },
+    {
+      "id": "encode-result-stale",
+      "description": "SETTINGS_RESULT stale.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "stale",
+          "revision": 7
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050207000000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-too-large",
+      "description": "SETTINGS_RESULT too_large.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050307000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "too_large",
+          "revision": 7
+        }
+      }
+    },
+    {
+      "id": "encode-result-too-large",
+      "description": "SETTINGS_RESULT too_large.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "too_large",
+          "revision": 7
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050307000000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-invalid",
+      "description": "SETTINGS_RESULT invalid.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050407000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "invalid",
+          "revision": 7
+        }
+      }
+    },
+    {
+      "id": "encode-result-invalid",
+      "description": "SETTINGS_RESULT invalid.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "invalid",
+          "revision": 7
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050407000000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-unavailable",
+      "description": "SETTINGS_RESULT unavailable.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050507000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "unavailable",
+          "revision": 7
+        }
+      }
+    },
+    {
+      "id": "encode-result-unavailable",
+      "description": "SETTINGS_RESULT unavailable.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "unavailable",
+          "revision": 7
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050507000000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-busy",
+      "description": "SETTINGS_RESULT busy.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050607000000"
+      },
+      "expect": {
+        "ok": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "busy",
+          "revision": 7
+        }
+      }
+    },
+    {
+      "id": "encode-result-busy",
+      "description": "SETTINGS_RESULT busy.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "busy",
+          "revision": 7
+        }
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "0200050607000000"
+        }
+      }
+    },
+    {
+      "id": "decode-settings-empty-body",
+      "description": "An empty body is truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": ""
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-short-header",
+      "description": "16 bytes of fixed fields are truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "00000100000000000000000100000001"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-chunk-cut",
+      "description": "chunk_len 4 with 2 bytes present is truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "00000100000000000000000400000004000000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-pack-idx-ffff",
+      "description": "pack_idx 0xFFFF is malformed.",
+      "section": "messages",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "ffff01000000000000000001000000010000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-total-zero",
+      "description": "total 0 is malformed: every list holds its count byte.",
+      "section": "chunks",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "000001000000000000000000000000010000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-total-too-big",
+      "description": "total above 16577 is malformed.",
+      "section": "chunks",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "0000010000000000000000c2400000010000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-chunk-empty",
+      "description": "chunk_len 0 is malformed.",
+      "section": "chunks",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "0000010000000000000000010000000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-settings-chunk-past-total",
+      "description": "offset + chunk_len above total is malformed.",
+      "section": "chunks",
+      "op": "decode",
+      "input": {
+        "msg": "settings",
+        "body_hex": "00000100000000000000000200010002000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-request-zero",
+      "description": "request 0 is malformed.",
+      "section": "settings_set-c2s-0x19",
+      "op": "decode",
+      "input": {
+        "msg": "settings_set",
+        "body_hex": "02000003000000070000000500000005000201610100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-pack-idx-ffff",
+      "description": "pack_idx 0xFFFF is malformed.",
+      "section": "messages",
+      "op": "decode",
+      "input": {
+        "msg": "settings_set",
+        "body_hex": "ffff0103000000070000000500000005000201610100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-set-truncated",
+      "description": "A SETTINGS_SET cut in its fixed fields is truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "msg": "settings_set",
+        "body_hex": "02000503000000070000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-result-unknown-status",
+      "description": "status 7 is malformed.",
+      "section": "settings_result-s2c-0x1a",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "0200050708000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-result-truncated",
+      "description": "7 bytes are truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "02000500080000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-result-pack-idx-ffff",
+      "description": "pack_idx 0xFFFF is malformed.",
+      "section": "messages",
+      "op": "decode",
+      "input": {
+        "msg": "settings_result",
+        "body_hex": "ffff050008000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-settings-chunk-past-total",
+      "description": "Encoding refuses a chunk running past total.",
+      "section": "chunks",
+      "op": "encode",
+      "input": {
+        "msg": "settings",
+        "message": {
+          "pack_idx": 1,
+          "epoch": 1,
+          "revision": 1,
+          "can_write": false,
+          "total": 2,
+          "offset": 1,
+          "chunk_hex": "0000"
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-set-request-zero",
+      "description": "Encoding refuses request 0.",
+      "section": "settings_set-c2s-0x19",
+      "op": "encode",
+      "input": {
+        "msg": "settings_set",
+        "message": {
+          "pack_idx": 2,
+          "request": 0,
+          "epoch": 3,
+          "base": 7,
+          "total": 10,
+          "offset": 0,
+          "chunk_hex": "02016101003101620000"
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-result-unknown-status",
+      "description": "Encoding refuses a status this page does not define (none above 6).",
+      "section": "settings_result-s2c-0x1a",
+      "op": "encode",
+      "input": {
+        "msg": "settings_result",
+        "message": {
+          "pack_idx": 2,
+          "request": 5,
+          "status": "retry",
+          "revision": 8
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

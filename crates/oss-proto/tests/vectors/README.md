@@ -46,6 +46,13 @@ from a newer commit and change the commit above and the counts in the test.
   (`extension-packet` 0.8.0, draft: capability `pack_list` and `PACK_LIST`,
   subspace-extensions#63). Replace it with the merge commit once that merges;
   the files are identical.
+  `decode.json` and `encode.json` were then updated from `026c506` on
+  subspace-extensions branch `t/67-pack-settings` (`extension-packet` 0.9.0,
+  draft: capability `pack_settings` and `msg` `0x18`–`0x1A`,
+  subspace-extensions#67). Replace it with the merge commit once that merges.
+- `pack-settings/messages.json`, `entries.json`, `chunks.json`, `writes.json`:
+  the `pack-settings` 0.1.0 (draft) bodies, entries lists, chunking and the
+  server's write rule, from the same commit `026c506`.
 - `commands/messages.json`, `encode.json`, `answer.json`: the `commands`
   0.1.0 (draft) bodies (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`) and
   which `CMD_LIST` answers a request, from

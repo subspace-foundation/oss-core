@@ -44,6 +44,8 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 
 `0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
 
+`0x18` `SETTINGS` (S2C), `0x19` `SETTINGS_SET` (C2S) and `0x1A` `SETTINGS_RESULT` (S2C) are pack settings, control messages sent only when `pack_settings` was granted. The frame carries their bodies as bytes (`Message::Settings`, `SettingsSet`, `SettingsResult`); see [Pack settings](#pack-settings).
+
 `0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).
 
 A pack entry is `u8 id_len` (1–64), the id (lower-case letters, digits, `.`, `-`, `_`), `u16` major, minor and patch, and the archive's `sha256[32]`. Bytes after a body's last field are ignored, so later minor versions can append fields.
@@ -64,6 +66,8 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
 | `0x09` | `commands` | none: the client may ask for the commands the player may use |
 | `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all (`ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
+| `0x0B` | `pack_list` | none: the pack list follows `CAPS_ACK` in `PACK_LIST` frames |
+| `0x0C` | `pack_settings` | none: the zone sends each pack's settings for the player's arena; see [Pack settings](#pack-settings) |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 
@@ -92,6 +96,18 @@ A client granted `position_rate` sends positions every granted `delay` ticks ins
 - The body is at most 256 KiB, so a long list goes in a sized transfer.
 
 `commands::answer` gives `unchanged` with no entries when the held revision is current. `CMD_LIST_CHANGED` holds `u32` the new revision; the client then asks again.
+
+## Pack settings
+
+`ext::settings` reads and writes the three bodies of the `pack-settings` page. A zone keeps, per arena and per pack id, a revision (0 until the first write) and an **entries list**: `u8` count (≤ 64), then per entry a `u8`-length key (1–32 bytes of `a-z 0-9 . _ -`, strictly ascending) and a `u16`-length value (1–8192 bytes; in a change, 0 deletes). Keys and values together are at most 16384 bytes, so a list is at most 16577 bytes (`settings::MAX_LIST`).
+
+Every arena entry has an **epoch** (`u32`): the server counts a player's arena entries, and a change carries the epoch of the settings it was made against, so a change sent in one arena is never applied in another.
+
+- `SETTINGS`: `u16 pack_idx` (the receiver's), `u32 epoch`, `u32 revision`, `u8 flags` (bit 0 `can_write`, a hint for the pack's interface), then a chunk.
+- `SETTINGS_SET`: `u16 pack_idx`, `u8 request` (1–255), `u32 epoch`, `u32 base` (the revision the change was made against), then a chunk of a changes list.
+- `SETTINGS_RESULT`: `u16 pack_idx`, `u8 request`, `u8 status` (0 ok, 1 denied, 2 stale, 3 too_large, 4 invalid, 5 unavailable, 6 busy), `u32 revision`.
+- A chunk is `u16 total`, `u16 offset`, `u16 chunk_len` and the bytes. Lists are sent as reliable datagrams within the frame limit, never in a sized transfer, so they stay in order with the arena entry: `split_settings` and `split_set` cut them (455 bytes a chunk at the default 480-byte limit, after 17 fixed bytes), and an `Assembler` joins them. A chunk at offset 0 restarts; one that does not continue the list is `malformed` and drops it.
+- `Store::apply_write` is the server's rule for a completed write: denied, stale (another epoch), invalid, stale (another base), too_large in that order. A change that changes nothing is `ok` with the revision unchanged, and the server need not save or broadcast it; otherwise all changes apply at once and the revision goes up by one.
 
 ## Errors
 
