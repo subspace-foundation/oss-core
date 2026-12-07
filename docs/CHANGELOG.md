@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (pack settings: `pack-settings` 0.1.0)
+
+**New, additive.** The extension frame knows capability `0x0C` `pack_settings` and `msg` `0x18`–`0x1A` (extension-packet 0.9.0). New `ext::settings` reads and writes their bodies, as the `pack-settings` 0.1.0 page and its vectors say.
+
+- New `ext::cap::PACK_SETTINGS`, and `ext::msg::SETTINGS`, `SETTINGS_SET` and `SETTINGS_RESULT`.
+- New `Message::Settings`, `SettingsSet` and `SettingsResult`, holding their bodies as bytes.
+- `ext::settings`: `Settings`, `SettingsSet`, `SettingsResult` and `Status`; `encode_list`/`decode_list` with `Entries` and `ListKind`; `split_settings`, `split_set` and `Assembler` for chunks; `Store::apply_write` for the server's rule.
+- **`Capabilities` gained a public field, `pack_settings`.** Code that builds a `Capabilities` with a struct literal must add it, or use `..Capabilities::default()`.
+
 ### oss-proto (command discovery: `commands` 0.1.0)
 
 **New, additive.** The extension frame knows capability `0x09` `commands` and `msg` `0x14`–`0x16` (extension-packet 0.6.0). New `ext::commands` reads and writes their bodies, as the `commands` 0.1.0 page and its vectors say.

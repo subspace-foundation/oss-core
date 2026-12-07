@@ -53,6 +53,7 @@ pub mod commands;
 pub mod compress;
 pub mod pos;
 pub mod rate;
+pub mod settings;
 pub mod shop;
 pub mod tile;
 pub mod voice;
@@ -107,6 +108,13 @@ pub mod msg {
     pub const CMD_LIST_CHANGED: u8 = 0x16;
     /// The zone's pack list, after a `CAPS_ACK` that grants `pack_list` (S2C).
     pub const PACK_LIST: u8 = 0x17;
+    /// One pack's settings in the player's arena (S2C), see
+    /// [`settings`](super::settings).
+    pub const SETTINGS: u8 = 0x18;
+    /// A change to one pack's settings (C2S).
+    pub const SETTINGS_SET: u8 = 0x19;
+    /// The answer to a `SETTINGS_SET` (S2C).
+    pub const SETTINGS_RESULT: u8 = 0x1A;
 }
 
 /// Capability ids.
@@ -134,6 +142,8 @@ pub mod cap {
     pub const PERSONAL_PACKS: u8 = 0x0A;
     /// The pack list goes in `PACK_LIST` frames after `CAPS_ACK`.
     pub const PACK_LIST: u8 = 0x0B;
+    /// Per-arena pack settings (`pack_settings`).
+    pub const PACK_SETTINGS: u8 = 0x0C;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -291,6 +301,9 @@ pub struct Capabilities {
     /// The pack list follows `CAPS_ACK` in `PACK_LIST` frames, and `CAPS_ACK`
     /// lists no packs.
     pub pack_list: bool,
+    /// Pack settings: `SETTINGS`, `SETTINGS_SET` and `SETTINGS_RESULT` (see
+    /// [`settings`]).
+    pub pack_settings: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -447,6 +460,14 @@ pub enum Message {
     CmdListChanged(Vec<u8>),
     /// `PACK_LIST` (S2C): put the list together with [`PackListBuilder`].
     PackList(PackList),
+    /// `SETTINGS` (S2C): the body, read with [`settings::Settings::decode`].
+    Settings(Vec<u8>),
+    /// `SETTINGS_SET` (C2S): the body, read with
+    /// [`settings::SettingsSet::decode`].
+    SettingsSet(Vec<u8>),
+    /// `SETTINGS_RESULT` (S2C): the body, read with
+    /// [`settings::SettingsResult::decode`].
+    SettingsResult(Vec<u8>),
 }
 
 impl Message {
@@ -467,6 +488,9 @@ impl Message {
             Self::CmdList(_) => msg::CMD_LIST,
             Self::CmdListChanged(_) => msg::CMD_LIST_CHANGED,
             Self::PackList(_) => msg::PACK_LIST,
+            Self::Settings(_) => msg::SETTINGS,
+            Self::SettingsSet(_) => msg::SETTINGS_SET,
+            Self::SettingsResult(_) => msg::SETTINGS_RESULT,
         }
     }
 }
@@ -499,6 +523,9 @@ fn known_msg(m: u8) -> bool {
             | msg::CMD_LIST
             | msg::CMD_LIST_CHANGED
             | msg::PACK_LIST
+            | msg::SETTINGS
+            | msg::SETTINGS_SET
+            | msg::SETTINGS_RESULT
     )
 }
 
@@ -671,6 +698,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.login_token || o.login_token)
         && (!g.commands || o.commands)
         && (!g.pack_list || o.pack_list)
+        && (!g.pack_settings || o.pack_settings)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -863,6 +891,9 @@ impl<'a> Rd<'a> {
     pub(crate) fn new(b: &'a [u8]) -> Self {
         Self { b }
     }
+    pub(crate) fn remaining(&self) -> usize {
+        self.b.len()
+    }
     pub(crate) fn bytes(&mut self, n: usize) -> Result<&'a [u8], ExtError> {
         if self.b.len() < n {
             return Err(ExtError::Truncated);
@@ -968,6 +999,9 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
         msg::CMD_LIST_REQ => Message::CmdListReq(payload.to_vec()),
         msg::CMD_LIST => Message::CmdList(payload.to_vec()),
         msg::CMD_LIST_CHANGED => Message::CmdListChanged(payload.to_vec()),
+        msg::SETTINGS => Message::Settings(payload.to_vec()),
+        msg::SETTINGS_SET => Message::SettingsSet(payload.to_vec()),
+        msg::SETTINGS_RESULT => Message::SettingsResult(payload.to_vec()),
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
             // value further on is judged.
@@ -1089,6 +1123,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::LOGIN_TOKEN => flag(&mut caps.login_token)?,
             cap::COMMANDS => flag(&mut caps.commands)?,
             cap::PACK_LIST => flag(&mut caps.pack_list)?,
+            cap::PACK_SETTINGS => flag(&mut caps.pack_settings)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1189,7 +1224,10 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
         | Message::Compressed(d)
         | Message::CmdListReq(d)
         | Message::CmdList(d)
-        | Message::CmdListChanged(d) => out.extend_from_slice(d),
+        | Message::CmdListChanged(d)
+        | Message::Settings(d)
+        | Message::SettingsSet(d)
+        | Message::SettingsResult(d) => out.extend_from_slice(d),
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
@@ -1261,6 +1299,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     }
     if c.pack_list {
         entries.push((cap::PACK_LIST, Vec::new()));
+    }
+    if c.pack_settings {
+        entries.push((cap::PACK_SETTINGS, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -1381,6 +1422,7 @@ mod tests {
             commands: true,
             personal_packs: vec![personal_scope::ALL],
             pack_list: true,
+            pack_settings: true,
         };
         let sha = [0x11; 32];
         let frames = [
@@ -1435,6 +1477,11 @@ mod tests {
             Frame::control(Message::TileLayer(vec![1, 2])),
             Frame::control(Message::CmdListReq(vec![7, 0, 0, 0])),
             Frame::control(Message::CmdList(vec![7, 0, 0, 0, 1, 0, 0])),
+            Frame::control(Message::Settings(vec![
+                2, 0, 7, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0,
+            ])),
+            Frame::control(Message::SettingsSet(vec![2, 0, 5, 7, 0, 0, 0])),
+            Frame::control(Message::SettingsResult(vec![2, 0, 5, 0, 8, 0, 0, 0])),
             Frame::control(Message::CmdListChanged(vec![8, 0, 0, 0])),
             Frame::control(Message::ShipVisual(ShipVisual {
                 pid: 42,
