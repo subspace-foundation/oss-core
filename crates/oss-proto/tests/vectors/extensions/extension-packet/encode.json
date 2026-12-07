@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -812,6 +812,194 @@
           "bytes_hex": "40010100ffff0a000101020801020a010100"
         }
       }
+    },
+    {
+      "id": "encode-caps-pack-list",
+      "description": "CAPS offering pack_list.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_list": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff06000101010b0000"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-ack-pack-list",
+      "description": "CAPS_ACK granting pack_list.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_list": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010200ffff050001010b0000"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-ack-pack-list-with-packs",
+      "description": "Encoding refuses a CAPS_ACK that grants pack_list and lists packs.",
+      "section": "caps_ack-s2c-0x02",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_list": true
+            },
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-pack-list-two",
+      "description": "PACK_LIST with two packs.",
+      "section": "pack_list-s2c-0x17",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 2,
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011700ffff75000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100"
+        }
+      }
+    },
+    {
+      "id": "encode-pack-list-empty",
+      "description": "PACK_LIST for a zone with no packs.",
+      "section": "pack_list-s2c-0x17",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 0,
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011700ffff0300000000"
+        }
+      }
+    },
+    {
+      "id": "encode-pack-list-count-above-total",
+      "description": "Encoding refuses more entries than the total.",
+      "section": "pack_list-s2c-0x17",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 1,
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
     }
   ]
 }
