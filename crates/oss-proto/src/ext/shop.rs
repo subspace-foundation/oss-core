@@ -973,7 +973,7 @@ fn status_for(
 /// ```
 /// use oss_proto::ext::shop::{handle, status, Catalog, Request, ShopPlayer};
 ///
-/// let p = ShopPlayer { money: 10, ship: 0, items: vec![], cooldowns: vec![] };
+/// let p = ShopPlayer { money: 10, ship: 0, items: vec![], cooldowns: vec![], exp: None };
 /// let out = handle(&Catalog::default(), &p, true, 0, &Request::Buy { req: 1, item_id: 9, count: 1 });
 /// assert_eq!(out.status, status::UNKNOWN_ITEM);
 /// assert_eq!(out.player, p);
