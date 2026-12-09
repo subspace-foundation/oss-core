@@ -610,18 +610,18 @@ impl ShopMessage {
                         count: u16::from_le_bytes([c[2], c[3]]),
                     })
                     .collect();
-                let exp = if r.remaining() == 0 {
-                    None
-                } else {
-                    Some(r.u32()?)
-                };
-                let inv = Inventory {
+                let mut inv = Inventory {
                     money,
                     ship,
                     items,
-                    exp,
+                    exp: None,
                 };
+                // The items come before `exp` on the wire, so they are checked
+                // first: the first failure in wire order is the one reported.
                 check_inventory(&inv)?;
+                if r.remaining() > 0 {
+                    inv.exp = Some(r.u32()?);
+                }
                 Ok(Self::Inventory(inv))
             }
             kind::RESULT => {
@@ -1086,6 +1086,54 @@ mod tests {
         for n in 0..full.len() {
             assert!(ShopMessage::decode(&full[..n]).is_err());
         }
+        // 0.2.0 payloads: a REWARD, and an INVENTORY carrying `exp`. A prefix
+        // of either must never panic; cutting inside `exp` is an error, and
+        // cutting right after the items is a valid 0.1 inventory.
+        let reward = ShopMessage::Reward(Reward {
+            money_delta: -5,
+            exp_delta: 7,
+            reason: reason::KILL,
+            text: "Someone".into(),
+        });
+        let inv = ShopMessage::Inventory(Inventory {
+            money: 9,
+            ship: 0,
+            items: alloc::vec![Stack {
+                item_id: 1,
+                count: 2
+            }],
+            exp: Some(3),
+        });
+        for msg in [reward, inv] {
+            let full = msg.encode().unwrap();
+            assert_eq!(ShopMessage::decode(&full).unwrap(), msg);
+            for n in 0..full.len() {
+                let _ = ShopMessage::decode(&full[..n]);
+            }
+        }
+    }
+
+    #[test]
+    fn inventory_items_are_checked_before_exp() {
+        // Items out of order, then 2 stray bytes where `exp` would be. The
+        // items fail first in wire order, so this is malformed, not truncated.
+        let bytes = [
+            0x12, 0, 0, 0, 0, 0x01, 0x02, 0x00, 0x03, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00,
+            0xaa, 0xbb,
+        ];
+        assert!(matches!(
+            ShopMessage::decode(&bytes),
+            Err(ExtError::Malformed(_))
+        ));
+        // In order, the same 2 stray bytes are a truncated `exp`.
+        let bytes = [
+            0x12, 0, 0, 0, 0, 0x01, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00, 0x03, 0x00, 0x01, 0x00,
+            0xaa, 0xbb,
+        ];
+        assert!(matches!(
+            ShopMessage::decode(&bytes),
+            Err(ExtError::Truncated)
+        ));
     }
 
     #[test]
