@@ -1,0 +1,426 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "shop",
+  "spec_version": "0.2.1",
+  "description": "Since 0.2.0: exp in INVENTORY and the REWARD message.",
+  "cases": [
+    {
+      "id": "decode-inventory-with-exp",
+      "description": "The worked example with exp 300.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12e8030000010100030001002c010000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "inventory",
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ],
+          "exp": 300
+        }
+      }
+    },
+    {
+      "id": "encode-inventory-with-exp",
+      "description": "The worked example with exp 300.",
+      "section": "inventory-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "inventory",
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ],
+          "exp": 300
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "12e8030000010100030001002c010000"
+        }
+      }
+    },
+    {
+      "id": "decode-inventory-without-exp",
+      "description": "A payload that ends after the items has no exp.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12e803000001010003000100"
+      },
+      "expect": {
+        "ok": {
+          "msg": "inventory",
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "decode-inventory-spectator-exp",
+      "description": "A spectator with exp 0: exp is present and 0.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "120000000008000000000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "inventory",
+          "money": 0,
+          "ship": 8,
+          "items": [],
+          "exp": 0
+        }
+      }
+    },
+    {
+      "id": "decode-inventory-exp-then-more",
+      "description": "Bytes after exp are ignored.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12e8030000010100030001002c010000ff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "inventory",
+          "money": 1000,
+          "ship": 1,
+          "items": [
+            {
+              "item_id": 3,
+              "count": 1
+            }
+          ],
+          "exp": 300
+        }
+      }
+    },
+    {
+      "id": "decode-inventory-exp-truncated",
+      "description": "Two bytes after the items.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12e8030000010100030001002c01"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-inventory-exp-one-byte",
+      "description": "One byte after the items.",
+      "section": "inventory-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12e8030000010100030001002c"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-worked-example",
+      "description": "+50 money, +10 exp for a kill, no text.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a0000000100"
+      },
+      "expect": {
+        "ok": {
+          "msg": "reward",
+          "money_delta": 50,
+          "exp_delta": 10,
+          "reason": 1,
+          "text": ""
+        }
+      }
+    },
+    {
+      "id": "encode-reward-worked-example",
+      "description": "+50 money, +10 exp for a kill, no text.",
+      "section": "reward-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "reward",
+          "money_delta": 50,
+          "exp_delta": 10,
+          "reason": 1,
+          "text": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "15320000000a0000000100"
+        }
+      }
+    },
+    {
+      "id": "decode-reward-negative-staff",
+      "description": "Staff take 100 money away, with text.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "159cffffff00000000040446696e65"
+      },
+      "expect": {
+        "ok": {
+          "msg": "reward",
+          "money_delta": -100,
+          "exp_delta": 0,
+          "reason": 4,
+          "text": "Fine"
+        }
+      }
+    },
+    {
+      "id": "encode-reward-negative-staff",
+      "description": "Staff take 100 money away, with text.",
+      "section": "reward-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "reward",
+          "money_delta": -100,
+          "exp_delta": 0,
+          "reason": 4,
+          "text": "Fine"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "159cffffff00000000040446696e65"
+        }
+      }
+    },
+    {
+      "id": "decode-reward-exp-only",
+      "description": "Exp only, for play time.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1500000000050000000200"
+      },
+      "expect": {
+        "ok": {
+          "msg": "reward",
+          "money_delta": 0,
+          "exp_delta": 5,
+          "reason": 2,
+          "text": ""
+        }
+      }
+    },
+    {
+      "id": "decode-reward-unknown-reason",
+      "description": "Reason 200 is reported as is.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150100000000000000c800"
+      },
+      "expect": {
+        "ok": {
+          "msg": "reward",
+          "money_delta": 1,
+          "exp_delta": 0,
+          "reason": 200,
+          "text": ""
+        }
+      }
+    },
+    {
+      "id": "decode-reward-text-64",
+      "description": "Text of 64 bytes, the most allowed.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a000000034061616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161"
+      },
+      "expect": {
+        "ok": {
+          "msg": "reward",
+          "money_delta": 50,
+          "exp_delta": 10,
+          "reason": 3,
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "id": "decode-reward-text-65",
+      "description": "Text of 65 bytes.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a00000003416161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-nothing",
+      "description": "Both deltas 0.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1500000000000000000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-truncated",
+      "description": "REWARD cut short in exp_delta.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-no-text-length",
+      "description": "REWARD ending after reason.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a00000001"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-text-short",
+      "description": "Text length 4 with 2 bytes present.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a00000001044669"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-bad-utf8",
+      "description": "Text that is not UTF-8.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15320000000a0000000101ff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-empty-reward",
+      "description": "Encoding refuses a REWARD of nothing.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "reward",
+          "money_delta": 0,
+          "exp_delta": 0,
+          "reason": 0,
+          "text": ""
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-refuses-long-reward-text",
+      "description": "Encoding refuses text over 64 bytes.",
+      "section": "operations",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "reward",
+          "money_delta": 50,
+          "exp_delta": 10,
+          "reason": 1,
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-reward-type-only",
+      "description": "The REWARD type byte alone.",
+      "section": "reward-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

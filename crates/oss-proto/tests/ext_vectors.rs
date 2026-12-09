@@ -11,7 +11,7 @@ use oss_proto::ext::settings::{
     self, Assembler, Chunk, Entries, ListKind, Settings, SettingsResult, SettingsSet, Status, Store,
 };
 use oss_proto::ext::shop::{
-    self, Action, Catalog, Category, Inventory, Item, Prop, Ready, Request, ShopMessage,
+    self, Action, Catalog, Category, Inventory, Item, Prop, Ready, Request, Reward, ShopMessage,
     ShopPlayer, ShopResult, Stack,
 };
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
@@ -454,8 +454,16 @@ fn shop_json(m: &ShopMessage) -> Value {
         }
         ShopMessage::Catalog(c) => shop_catalog_json(c),
         ShopMessage::Inventory(i) => {
-            json!({ "msg": "inventory", "money": i.money, "ship": i.ship, "items": shop_stacks(&i.items) })
+            let mut v = json!({ "msg": "inventory", "money": i.money, "ship": i.ship, "items": shop_stacks(&i.items) });
+            if let Some(exp) = i.exp {
+                v["exp"] = json!(exp);
+            }
+            v
         }
+        ShopMessage::Reward(r) => json!({
+            "msg": "reward", "money_delta": r.money_delta, "exp_delta": r.exp_delta,
+            "reason": r.reason, "text": r.text,
+        }),
         ShopMessage::Result(r) => json!({
             "msg": "result", "req": r.req, "action": r.action.name(), "status": r.status,
             "item_id": r.item_id, "message": r.message,
@@ -545,6 +553,13 @@ fn shop_from(v: &Value) -> ShopMessage {
             money: num(&v["money"]),
             ship: num(&v["ship"]),
             items: shop_stacks_from(&v["items"]),
+            exp: v.get("exp").map(num),
+        }),
+        "reward" => ShopMessage::Reward(Reward {
+            money_delta: i32::try_from(v["money_delta"].as_i64().unwrap()).unwrap(),
+            exp_delta: i32::try_from(v["exp_delta"].as_i64().unwrap()).unwrap(),
+            reason: num(&v["reason"]),
+            text: v["text"].as_str().unwrap().into(),
         }),
         "result" => ShopMessage::Result(ShopResult {
             req: num(&v["req"]),
@@ -567,12 +582,16 @@ fn shop_from(v: &Value) -> ShopMessage {
 }
 
 fn shop_player_json(p: &ShopPlayer) -> Value {
-    json!({
+    let mut v = json!({
         "money": p.money,
         "ship": p.ship,
         "items": shop_stacks(&p.items),
         "cooldowns": p.cooldowns.iter().map(|c| json!({ "item_id": c.item_id, "ready_at": c.ready_at })).collect::<Vec<_>>(),
-    })
+    });
+    if let Some(exp) = p.exp {
+        v["exp"] = json!(exp);
+    }
+    v
 }
 
 fn shop_handle(input: &Value) -> Value {
@@ -590,6 +609,7 @@ fn shop_handle(input: &Value) -> Value {
                 ready_at: num(&c["ready_at"]),
             })
             .collect(),
+        exp: p.get("exp").map(num),
     };
     let request = Request::from_message(&shop_from(&input["request"])).unwrap();
     let out = shop::handle(
@@ -1264,6 +1284,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9."],
         "voice-menu" => &["0.1.", "0.2."],
+        "shop" => &["0.1.", "0.2."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -1399,6 +1420,21 @@ fn shop_messages() {
 fn shop_handle_rules() {
     let n = run_file(include_str!("vectors/extensions/shop/handle.json"), "shop");
     assert_eq!(n, 32);
+}
+
+#[test]
+fn shop_rewards() {
+    let n = run_file(include_str!("vectors/extensions/shop/rewards.json"), "shop");
+    assert_eq!(n, 23);
+}
+
+#[test]
+fn shop_handle_with_exp() {
+    let n = run_file(
+        include_str!("vectors/extensions/shop/handle-exp.json"),
+        "shop",
+    );
+    assert_eq!(n, 3);
 }
 
 #[test]

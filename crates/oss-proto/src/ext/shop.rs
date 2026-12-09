@@ -1,4 +1,4 @@
-//! Shop `DATA` payloads and request rules (spec page `shop`, 0.1.0 draft).
+//! Shop `DATA` payloads and request rules (spec page `shop`, 0.2.0 draft).
 //!
 //! These bytes travel inside [`Message::Data`](super::Message::Data) on the
 //! shop pack's `pack_idx`. The server owns the catalogue, each player's money
@@ -6,7 +6,8 @@
 //! [`ShopMessage::Buy`], [`ShopMessage::Sell`], [`ShopMessage::Use`]) and
 //! shows what the server sends back ([`ShopMessage::Catalog`],
 //! [`ShopMessage::Inventory`], [`ShopMessage::Result`],
-//! [`ShopMessage::Cooldown`]).
+//! [`ShopMessage::Cooldown`], and since 0.2.0 [`ShopMessage::Reward`] and the
+//! player's exp in [`Inventory::exp`]).
 //!
 //! [`handle`] is the page's request rules as a pure function: the checks a
 //! server makes, in the page's order, and the messages it sends after each
@@ -44,7 +45,27 @@ pub mod kind {
     pub const RESULT: u8 = 0x13;
     /// S2C: an item's cooldown.
     pub const COOLDOWN: u8 = 0x14;
+    /// S2C: why money or exp changed (since 0.2.0).
+    pub const REWARD: u8 = 0x15;
 }
+
+/// `REWARD` reason values (since 0.2.0). Other values are kept as they come
+/// and shown as [`OTHER`](reason::OTHER).
+pub mod reason {
+    /// None of the below, or not given.
+    pub const OTHER: u8 = 0;
+    /// The player killed a ship.
+    pub const KILL: u8 = 1;
+    /// Time spent playing.
+    pub const PLAY_TIME: u8 = 2;
+    /// A game objective: a flag game, a goal, a round won.
+    pub const OBJECTIVE: u8 = 3;
+    /// Staff changed the money or exp by hand.
+    pub const STAFF: u8 = 4;
+}
+
+/// The longest `REWARD` text, in bytes.
+pub const MAX_REWARD_TEXT: usize = 64;
 
 /// `RESULT` status values.
 pub mod status {
@@ -278,6 +299,29 @@ pub struct Inventory {
     pub ship: u8,
     /// Ascending `item_id`; empty for the spectator.
     pub items: Vec<Stack>,
+    /// The player's experience, after the items (since 0.2.0); `None` when
+    /// the payload ends after the items.
+    pub exp: Option<u32>,
+}
+
+/// A `REWARD` (since 0.2.0): why the player's money or exp just changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reward {
+    /// The change made to the money, after any limit; may be negative.
+    pub money_delta: i32,
+    /// The change made to the exp, after any limit; may be negative.
+    pub exp_delta: i32,
+    /// See [`reason`].
+    pub reason: u8,
+    /// 0–[`MAX_REWARD_TEXT`] bytes, optional detail for the player.
+    pub text: String,
+}
+
+fn check_reward(rw: &Reward) -> Result<(), ExtError> {
+    if rw.money_delta == 0 && rw.exp_delta == 0 {
+        return Err(ExtError::Malformed("reward of nothing"));
+    }
+    check_len(&rw.text, 0, MAX_REWARD_TEXT, "text")
 }
 
 /// A `RESULT`.
@@ -338,6 +382,8 @@ pub enum ShopMessage {
         /// 0 means ready.
         remaining: u32,
     },
+    /// S2C: why money or exp changed (since 0.2.0).
+    Reward(Reward),
 }
 
 fn nonzero16(v: u16, field: &'static str) -> Result<u16, ExtError> {
@@ -564,8 +610,18 @@ impl ShopMessage {
                         count: u16::from_le_bytes([c[2], c[3]]),
                     })
                     .collect();
-                let inv = Inventory { money, ship, items };
+                let mut inv = Inventory {
+                    money,
+                    ship,
+                    items,
+                    exp: None,
+                };
+                // The items come before `exp` on the wire, so they are checked
+                // first: the first failure in wire order is the one reported.
                 check_inventory(&inv)?;
+                if r.remaining() > 0 {
+                    inv.exp = Some(r.u32()?);
+                }
                 Ok(Self::Inventory(inv))
             }
             kind::RESULT => {
@@ -588,6 +644,20 @@ impl ShopMessage {
                     item_id,
                     remaining: r.u32()?,
                 })
+            }
+            kind::REWARD => {
+                let money_delta = r.u32()? as i32;
+                let exp_delta = r.u32()? as i32;
+                let reason = r.u8()?;
+                let text = str8(&mut r, 0, MAX_REWARD_TEXT, "text")?;
+                let rw = Reward {
+                    money_delta,
+                    exp_delta,
+                    reason,
+                    text,
+                };
+                check_reward(&rw)?;
+                Ok(Self::Reward(rw))
             }
             other => Err(ExtError::UnknownMsg(other)),
         }
@@ -637,6 +707,18 @@ impl ShopMessage {
                     out.extend_from_slice(&s.item_id.to_le_bytes());
                     out.extend_from_slice(&s.count.to_le_bytes());
                 }
+                if let Some(exp) = inv.exp {
+                    out.extend_from_slice(&exp.to_le_bytes());
+                }
+                out
+            }
+            Self::Reward(rw) => {
+                check_reward(rw)?;
+                let mut out = alloc::vec![kind::REWARD];
+                out.extend_from_slice(&rw.money_delta.to_le_bytes());
+                out.extend_from_slice(&rw.exp_delta.to_le_bytes());
+                out.push(rw.reason);
+                put_str8(&mut out, &rw.text);
                 out
             }
             Self::Result(res) => {
@@ -690,6 +772,9 @@ pub struct ShopPlayer {
     pub items: Vec<Stack>,
     /// Cooldowns per item (they carry over ship changes).
     pub cooldowns: Vec<Ready>,
+    /// The player's exp, if the server keeps it (since 0.2.0). The rules
+    /// never change it; every `INVENTORY` they send carries it.
+    pub exp: Option<u32>,
 }
 
 impl ShopPlayer {
@@ -721,6 +806,7 @@ impl ShopPlayer {
             } else {
                 self.items.clone()
             },
+            exp: self.exp,
         })
     }
 }
@@ -887,7 +973,7 @@ fn status_for(
 /// ```
 /// use oss_proto::ext::shop::{handle, status, Catalog, Request, ShopPlayer};
 ///
-/// let p = ShopPlayer { money: 10, ship: 0, items: vec![], cooldowns: vec![] };
+/// let p = ShopPlayer { money: 10, ship: 0, items: vec![], cooldowns: vec![], exp: None };
 /// let out = handle(&Catalog::default(), &p, true, 0, &Request::Buy { req: 1, item_id: 9, count: 1 });
 /// assert_eq!(out.status, status::UNKNOWN_ITEM);
 /// assert_eq!(out.player, p);
@@ -1000,6 +1086,54 @@ mod tests {
         for n in 0..full.len() {
             assert!(ShopMessage::decode(&full[..n]).is_err());
         }
+        // 0.2.0 payloads: a REWARD, and an INVENTORY carrying `exp`. A prefix
+        // of either must never panic; cutting inside `exp` is an error, and
+        // cutting right after the items is a valid 0.1 inventory.
+        let reward = ShopMessage::Reward(Reward {
+            money_delta: -5,
+            exp_delta: 7,
+            reason: reason::KILL,
+            text: "Someone".into(),
+        });
+        let inv = ShopMessage::Inventory(Inventory {
+            money: 9,
+            ship: 0,
+            items: alloc::vec![Stack {
+                item_id: 1,
+                count: 2
+            }],
+            exp: Some(3),
+        });
+        for msg in [reward, inv] {
+            let full = msg.encode().unwrap();
+            assert_eq!(ShopMessage::decode(&full).unwrap(), msg);
+            for n in 0..full.len() {
+                let _ = ShopMessage::decode(&full[..n]);
+            }
+        }
+    }
+
+    #[test]
+    fn inventory_items_are_checked_before_exp() {
+        // Items out of order, then 2 stray bytes where `exp` would be. The
+        // items fail first in wire order, so this is malformed, not truncated.
+        let bytes = [
+            0x12, 0, 0, 0, 0, 0x01, 0x02, 0x00, 0x03, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00,
+            0xaa, 0xbb,
+        ];
+        assert!(matches!(
+            ShopMessage::decode(&bytes),
+            Err(ExtError::Malformed(_))
+        ));
+        // In order, the same 2 stray bytes are a truncated `exp`.
+        let bytes = [
+            0x12, 0, 0, 0, 0, 0x01, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00, 0x03, 0x00, 0x01, 0x00,
+            0xaa, 0xbb,
+        ];
+        assert!(matches!(
+            ShopMessage::decode(&bytes),
+            Err(ExtError::Truncated)
+        ));
     }
 
     #[test]
@@ -1033,6 +1167,7 @@ mod tests {
                 count: 2
             }],
             cooldowns: Vec::new(),
+            exp: None,
         };
         let buy = Request::Buy {
             req: 0,

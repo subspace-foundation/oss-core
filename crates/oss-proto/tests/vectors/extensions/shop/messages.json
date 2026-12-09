@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "shop",
-  "spec_version": "0.1.1",
+  "spec_version": "0.2.1",
   "description": "Decoding and encoding shop DATA payloads.",
   "cases": [
     {
@@ -859,11 +859,11 @@
     },
     {
       "id": "decode-unknown-type-s2c",
-      "description": "Type 0x15 is not a shop message.",
+      "description": "Type 0x1f is not a shop message.",
       "section": "payload",
       "op": "decode",
       "input": {
-        "payload_hex": "15"
+        "payload_hex": "1f"
       },
       "expect": {
         "error": "unknown_msg"

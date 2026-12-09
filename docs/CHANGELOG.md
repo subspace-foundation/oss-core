@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (shop 0.2.0: experience and rewards)
+
+**Breaking for code that builds these structs with literals or matches `ShopMessage` exhaustively.** `ext::shop` follows shop 0.2.x: an INVENTORY may end with the player's experience, and a new message, REWARD (`0x15`), tells a player what they just earned and why. A 0.1 payload still decodes the same, and a 0.1 reader ignores both additions.
+
+- **`Inventory` and `ShopPlayer` gained a public field, `exp: Option<u32>`.** Struct literals must add it; `None` sends a 0.1 inventory.
+- **`ShopMessage` gained a variant, `Reward(Reward)`.** An exhaustive `match` must handle it.
+- New `Reward { money_delta, exp_delta, reason, text }`, `kind::REWARD`, the `reason` constants and `MAX_REWARD_TEXT` (64 bytes). A reward with both deltas 0 is malformed.
+- The vendored vectors are shop 0.2.1, and `tests/ext_vectors.rs` accepts the 0.1 and 0.2 minors.
+
 ### oss-proto (pack settings: `pack-settings` 0.1.0)
 
 **New, additive.** The extension frame knows capability `0x0C` `pack_settings` and `msg` `0x18`–`0x1A` (extension-packet 0.9.0). New `ext::settings` reads and writes their bodies, as the `pack-settings` 0.1.0 page and its vectors say.
