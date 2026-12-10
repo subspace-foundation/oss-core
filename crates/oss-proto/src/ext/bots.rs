@@ -1,4 +1,4 @@
-//! Bots `DATA` payloads (spec page `bots`, 0.2.0 draft).
+//! Bots `DATA` payloads (spec page `bots`, 0.4.0 draft).
 //!
 //! These bytes travel inside [`Message::Data`](super::Message::Data) on the
 //! Bots pack's `pack_idx`. The pack asks for the arena's bots
@@ -17,8 +17,14 @@
 //! entries carry a priority, and `LIST` ends with the match sizes. The pack
 //! and the server move together.
 //!
+//! 0.3.0 adds a bot's [`Skill`] and 0.4.0 its [`Senses`], each an optional
+//! field at the end of `ADD_REQ`, `SET_REQ` and `LIST` (and in `LIST` two
+//! bits of `flags`, [`ArenaSenses`]), so 0.2.0, 0.3.0 and 0.4.0 read each
+//! other: a field a message doesn't have decodes as `None`, and one a reader
+//! doesn't know is ignored.
+//!
 //! ```
-//! use oss_proto::ext::bots::{Behaviour, BotsMessage};
+//! use oss_proto::ext::bots::{Behaviour, BotsMessage, Skill};
 //!
 //! let add = BotsMessage::AddReq {
 //!     ship: 3,
@@ -28,9 +34,12 @@
 //!     name: "Sparrow".into(),
 //!     route: None,
 //!     region: None,
+//!     skill: Some(Skill::Hard),
+//!     senses: None,
 //! };
 //! let bytes = add.encode().unwrap();
 //! assert_eq!(bytes[..7], [0x02, 0x03, 0x02, 0x01, 0x00, 0x05, 0x07]);
+//! assert_eq!(bytes.last(), Some(&0x03));
 //! assert_eq!(BotsMessage::decode(&bytes).unwrap(), add);
 //! ```
 
@@ -289,6 +298,12 @@ pub struct BotEntry {
     pub priority: u8,
     /// Its name, 1–[`MAX_NAME`] printable ASCII characters.
     pub name: String,
+    /// Its skill (0.3.0), when the `LIST` has the skills. In one `LIST`
+    /// every bot has it or none does.
+    pub skill: Option<Skill>,
+    /// The senses it has now (0.4.0), [`Senses::Human`] or
+    /// [`Senses::Machine`], when the `LIST` has them; only with `skill`.
+    pub senses: Option<Senses>,
 }
 
 /// One team's match size in a `LIST`.
@@ -298,6 +313,120 @@ pub struct MatchSize {
     pub team: u16,
     /// How many players it fields, pilots and bots together, 1–[`MAX_MATCH_SIZE`].
     pub size: u8,
+}
+
+/// How well a bot plays (0.3.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Skill {
+    /// The arena's own level, which the server sets (0).
+    Default,
+    /// 1.
+    Easy,
+    /// 2.
+    Normal,
+    /// 3.
+    Hard,
+    /// 4.
+    Expert,
+}
+
+impl Skill {
+    /// The byte on the wire.
+    pub fn byte(self) -> u8 {
+        self as u8
+    }
+
+    /// From the byte on the wire; more than 4 is none.
+    pub fn from_byte(b: u8) -> Option<Self> {
+        Some(match b {
+            0 => Self::Default,
+            1 => Self::Easy,
+            2 => Self::Normal,
+            3 => Self::Hard,
+            4 => Self::Expert,
+            _ => return None,
+        })
+    }
+
+    /// The spec's name: `"default"`, `"easy"`, `"normal"`, `"hard"` or
+    /// `"expert"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Easy => "easy",
+            Self::Normal => "normal",
+            Self::Hard => "hard",
+            Self::Expert => "expert",
+        }
+    }
+
+    /// From the spec's name.
+    pub fn from_name(s: &str) -> Option<Self> {
+        (0..=4).filter_map(Self::from_byte).find(|k| k.name() == s)
+    }
+}
+
+/// How fast and how far a bot takes in the arena (0.4.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Senses {
+    /// The arena's own, which the server sets (0). Only in requests: a
+    /// `LIST` shows the senses a bot has.
+    Default,
+    /// A player's senses (1).
+    Human,
+    /// The bot at its fastest (2).
+    Machine,
+}
+
+impl Senses {
+    /// The byte on the wire.
+    pub fn byte(self) -> u8 {
+        self as u8
+    }
+
+    /// From the byte on the wire; more than 2 is none.
+    pub fn from_byte(b: u8) -> Option<Self> {
+        Some(match b {
+            0 => Self::Default,
+            1 => Self::Human,
+            2 => Self::Machine,
+            _ => return None,
+        })
+    }
+
+    /// The spec's name: `"default"`, `"human"` or `"machine"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Human => "human",
+            Self::Machine => "machine",
+        }
+    }
+
+    /// From the spec's name.
+    pub fn from_name(s: &str) -> Option<Self> {
+        (0..=2).filter_map(Self::from_byte).find(|k| k.name() == s)
+    }
+}
+
+/// An arena's senses in a `LIST`'s `flags` (0.4.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ArenaSenses {
+    /// The senses of a bot without its own: [`Senses::Human`] or
+    /// [`Senses::Machine`].
+    pub default: Senses,
+    /// The arena allows [`Senses::Machine`].
+    pub machine: bool,
+}
+
+impl Default for ArenaSenses {
+    /// What a `LIST` without the bits says: human, machine allowed.
+    fn default() -> Self {
+        Self {
+            default: Senses::Human,
+            machine: true,
+        }
+    }
 }
 
 /// A waypoint: a tile, each coordinate 0–[`MAX_TILE`].
@@ -327,6 +456,12 @@ pub enum BotsMessage {
         /// For [`Behaviour::Guard`] only, and then required: the map region,
         /// 1–[`MAX_REGION`] printable ASCII characters.
         region: Option<String>,
+        /// Its skill (0.3.0); `None` and [`Skill::Default`] both ask for
+        /// the arena's.
+        skill: Option<Skill>,
+        /// Its senses (0.4.0); `None` and [`Senses::Default`] both ask for
+        /// the arena's. Only with `skill`.
+        senses: Option<Senses>,
     },
     /// `REMOVE_REQ` (C2S, `0x03`).
     RemoveReq {
@@ -343,6 +478,12 @@ pub enum BotsMessage {
         team: u16,
         /// 1–[`MAX_PRIORITY`].
         priority: u8,
+        /// Its new skill (0.3.0); `None` leaves it, [`Skill::Default`] puts
+        /// it back on the arena's.
+        skill: Option<Skill>,
+        /// Its new senses (0.4.0); `None` leaves them, [`Senses::Default`]
+        /// puts them back on the arena's. Only with `skill`.
+        senses: Option<Senses>,
     },
     /// `MATCH_REQ` (C2S, `0x06`): sets or removes one team's match size.
     MatchReq {
@@ -357,6 +498,9 @@ pub enum BotsMessage {
         manage: bool,
         /// The most bots the arena takes now, 0–[`MAX_BOTS`].
         max: u8,
+        /// The arena's default senses and whether it allows machine ones
+        /// (0.4.0, `flags` bits 1 and 2).
+        senses: ArenaSenses,
         /// The bots, in the order they were added; at most [`MAX_BOTS`].
         bots: Vec<BotEntry>,
         /// The arena's match sizes, in increasing order of team, each team
@@ -486,6 +630,40 @@ fn put_text(
     Ok(())
 }
 
+fn skill(v: u8) -> Result<Skill, BotsError> {
+    Skill::from_byte(v).ok_or(BotsError::Malformed("skill"))
+}
+
+fn senses(v: u8) -> Result<Senses, BotsError> {
+    Senses::from_byte(v).ok_or(BotsError::Malformed("senses"))
+}
+
+/// A request's optional skill and senses bytes.
+fn read_play(r: &mut Rd<'_>) -> Result<(Option<Skill>, Option<Senses>), BotsError> {
+    let k = if r.left() > 0 {
+        Some(skill(r.u8()?)?)
+    } else {
+        None
+    };
+    let s = if k.is_some() && r.left() > 0 {
+        Some(senses(r.u8()?)?)
+    } else {
+        None
+    };
+    Ok((k, s))
+}
+
+/// Writes a request's optional skill and senses; senses need a skill.
+fn put_play(out: &mut Vec<u8>, k: Option<Skill>, s: Option<Senses>) -> Result<(), BotsError> {
+    match (k, s) {
+        (None, None) => {}
+        (Some(k), None) => out.push(k.byte()),
+        (Some(k), Some(s)) => out.extend_from_slice(&[k.byte(), s.byte()]),
+        (None, Some(_)) => return Err(BotsError::Malformed("senses")),
+    }
+    Ok(())
+}
+
 fn match_size(v: u8) -> Result<u8, BotsError> {
     if (1..=MAX_MATCH_SIZE).contains(&v) {
         Ok(v)
@@ -525,6 +703,7 @@ impl BotsMessage {
                     Behaviour::Guard => region = Some(r.text(1, MAX_REGION, "region")?),
                     _ => {}
                 }
+                let (skill, senses) = read_play(&mut r)?;
                 Ok(Self::AddReq {
                     ship,
                     behaviour,
@@ -533,6 +712,8 @@ impl BotsMessage {
                     name,
                     route,
                     region,
+                    skill,
+                    senses,
                 })
             }
             kind::REMOVE_REQ => Ok(Self::RemoveReq { name: r.name(1)? }),
@@ -541,10 +722,13 @@ impl BotsMessage {
                 let name = r.name(1)?;
                 let team = team(r.u16()?)?;
                 let priority = priority(r.u8()?)?;
+                let (skill, senses) = read_play(&mut r)?;
                 Ok(Self::SetReq {
                     name,
                     team,
                     priority,
+                    skill,
+                    senses,
                 })
             }
             kind::MATCH_REQ => {
@@ -556,7 +740,16 @@ impl BotsMessage {
                 Ok(Self::MatchReq { team, size })
             }
             kind::LIST => {
-                let manage = r.u8()? & 1 != 0;
+                let flags = r.u8()?;
+                let manage = flags & 1 != 0;
+                let arena_senses = ArenaSenses {
+                    default: if flags & 2 != 0 {
+                        Senses::Machine
+                    } else {
+                        Senses::Human
+                    },
+                    machine: flags & 4 == 0,
+                };
                 let max = r.u8()?;
                 if usize::from(max) > MAX_BOTS {
                     return Err(BotsError::Malformed("max"));
@@ -580,6 +773,8 @@ impl BotsMessage {
                         team,
                         priority,
                         name,
+                        skill: None,
+                        senses: None,
                     });
                 }
                 let n = usize::from(r.u8()?);
@@ -595,9 +790,29 @@ impl BotsMessage {
                     let size = match_size(r.u8()?)?;
                     matches.push(MatchSize { team: t, size });
                 }
+                // 0.3.0: each bot's skill, two to a byte
+                if count > 0 && r.left() > 0 {
+                    let packed = r.bytes(count.div_ceil(2))?;
+                    for (i, b) in bots.iter_mut().enumerate() {
+                        let nibble = packed[i / 2] >> (4 * (i % 2)) & 0x0f;
+                        b.skill = Some(skill(nibble)?);
+                    }
+                    // 0.4.0: a bit for each bot, set for machine senses
+                    if r.left() > 0 {
+                        let bits = r.u16()?;
+                        for (i, b) in bots.iter_mut().enumerate() {
+                            b.senses = Some(if bits >> i & 1 != 0 {
+                                Senses::Machine
+                            } else {
+                                Senses::Human
+                            });
+                        }
+                    }
+                }
                 Ok(Self::List {
                     manage,
                     max,
+                    senses: arena_senses,
                     bots,
                     matches,
                 })
@@ -630,6 +845,8 @@ impl BotsMessage {
                 name,
                 route,
                 region,
+                skill,
+                senses,
             } => {
                 out.extend_from_slice(&[kind::ADD_REQ, ship(*s)?, behaviour.byte()]);
                 out.extend_from_slice(&team(*t)?.to_le_bytes());
@@ -655,6 +872,7 @@ impl BotsMessage {
                     (_, None, None) => {}
                     _ => return Err(BotsError::Malformed("route or region")),
                 }
+                put_play(&mut out, *skill, *senses)?;
             }
             Self::RemoveReq { name } => {
                 out.push(kind::REMOVE_REQ);
@@ -665,11 +883,14 @@ impl BotsMessage {
                 name,
                 team: t,
                 priority: p,
+                skill,
+                senses,
             } => {
                 out.push(kind::SET_REQ);
                 put_name(&mut out, name, 1)?;
                 out.extend_from_slice(&team(*t)?.to_le_bytes());
                 out.push(priority(*p)?);
+                put_play(&mut out, *skill, *senses)?;
             }
             Self::MatchReq { team: t, size } => {
                 if *size > MAX_MATCH_SIZE {
@@ -682,6 +903,7 @@ impl BotsMessage {
             Self::List {
                 manage,
                 max,
+                senses: arena_senses,
                 bots,
                 matches,
             } => {
@@ -691,7 +913,23 @@ impl BotsMessage {
                 if bots.len() > MAX_BOTS || matches.len() > MAX_MATCHES {
                     return Err(BotsError::TooMany);
                 }
-                out.extend_from_slice(&[kind::LIST, u8::from(*manage), *max, bots.len() as u8]);
+                let mut flags = u8::from(*manage);
+                match arena_senses.default {
+                    Senses::Human => {}
+                    Senses::Machine => flags |= 2,
+                    Senses::Default => return Err(BotsError::Malformed("senses")),
+                }
+                if !arena_senses.machine {
+                    flags |= 4;
+                }
+                let skills = bots.iter().filter(|b| b.skill.is_some()).count();
+                let sensed = bots.iter().filter(|b| b.senses.is_some()).count();
+                if (skills != 0 && skills != bots.len())
+                    || (sensed != 0 && (sensed != bots.len() || skills == 0))
+                {
+                    return Err(BotsError::Malformed("skill or senses"));
+                }
+                out.extend_from_slice(&[kind::LIST, flags, *max, bots.len() as u8]);
                 for b in bots {
                     out.extend_from_slice(&[b.state.byte(), ship(b.ship)?, b.behaviour.byte()]);
                     out.extend_from_slice(&team(b.team)?.to_le_bytes());
@@ -707,6 +945,24 @@ impl BotsMessage {
                     last = Some(m.team);
                     out.extend_from_slice(&team(m.team)?.to_le_bytes());
                     out.push(match_size(m.size)?);
+                }
+                if skills > 0 {
+                    for pair in bots.chunks(2) {
+                        let low = pair[0].skill.map_or(0, Skill::byte);
+                        let high = pair.get(1).and_then(|b| b.skill).map_or(0, Skill::byte);
+                        out.push(low | high << 4);
+                    }
+                }
+                if sensed > 0 {
+                    let mut bits = 0u16;
+                    for (i, b) in bots.iter().enumerate() {
+                        match b.senses {
+                            Some(Senses::Machine) => bits |= 1 << i,
+                            Some(Senses::Human) => {}
+                            _ => return Err(BotsError::Malformed("senses")),
+                        }
+                    }
+                    out.extend_from_slice(&bits.to_le_bytes());
                 }
             }
             Self::Result {

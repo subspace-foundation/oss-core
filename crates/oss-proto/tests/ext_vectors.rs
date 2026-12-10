@@ -3,7 +3,8 @@
 //! see `vectors/README.md` for where they come from.
 
 use oss_proto::ext::bots::{
-    self, Behaviour, BotEntry, BotsError, BotsMessage, Limits, MatchSize, Seat, State as BotState,
+    self, ArenaSenses, Behaviour, BotEntry, BotsError, BotsMessage, Limits, MatchSize, Seat,
+    Senses, Skill, State as BotState,
 };
 use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
@@ -1626,14 +1627,44 @@ fn decoded_vectors_re_encode() {
 }
 
 fn bots_entry_json(b: &BotEntry) -> Value {
-    json!({
+    let mut v = json!({
         "state": b.state.name(),
         "ship": b.ship,
         "behaviour": b.behaviour.name(),
         "team": b.team,
         "priority": b.priority,
         "name": b.name,
-    })
+    });
+    bots_play_json(&mut v, b.skill, b.senses);
+    v
+}
+
+/// Adds `skill` and `senses` when they are there.
+fn bots_play_json(v: &mut Value, skill: Option<Skill>, senses: Option<Senses>) {
+    if let Some(k) = skill {
+        v["skill"] = json!(k.name());
+    }
+    if let Some(s) = senses {
+        v["senses"] = json!(s.name());
+    }
+}
+
+/// `skill` and `senses` from a message; a name the spec doesn't have is a
+/// value encoding refuses as `malformed`.
+fn bots_play_from(v: &Value) -> Result<(Option<Skill>, Option<Senses>), BotsError> {
+    let skill = match v.get("skill") {
+        None => None,
+        Some(k) => {
+            Some(Skill::from_name(k.as_str().unwrap()).ok_or(BotsError::Malformed("skill"))?)
+        }
+    };
+    let senses = match v.get("senses") {
+        None => None,
+        Some(s) => {
+            Some(Senses::from_name(s.as_str().unwrap()).ok_or(BotsError::Malformed("senses"))?)
+        }
+    };
+    Ok((skill, senses))
 }
 
 fn bots_request_name(t: u8) -> &'static str {
@@ -1659,6 +1690,8 @@ fn bots_json(m: &BotsMessage) -> Value {
             name,
             route,
             region,
+            skill,
+            senses,
         } => {
             let mut v = json!({
                 "msg": "add_req", "ship": ship, "behaviour": behaviour.name(), "team": team,
@@ -1670,6 +1703,7 @@ fn bots_json(m: &BotsMessage) -> Value {
             if let Some(r) = region {
                 v["region"] = json!(r);
             }
+            bots_play_json(&mut v, *skill, *senses);
             v
         }
         BotsMessage::RemoveReq { name } => json!({ "msg": "remove_req", "name": name }),
@@ -1678,17 +1712,26 @@ fn bots_json(m: &BotsMessage) -> Value {
             name,
             team,
             priority,
-        } => json!({ "msg": "set_req", "name": name, "team": team, "priority": priority }),
+            skill,
+            senses,
+        } => {
+            let mut v =
+                json!({ "msg": "set_req", "name": name, "team": team, "priority": priority });
+            bots_play_json(&mut v, *skill, *senses);
+            v
+        }
         BotsMessage::MatchReq { team, size } => {
             json!({ "msg": "match_req", "team": team, "size": size })
         }
         BotsMessage::List {
             manage,
             max,
+            senses,
             bots,
             matches,
         } => json!({
             "msg": "list", "manage": manage, "max": max,
+            "senses": { "default": senses.default.name(), "machine": senses.machine },
             "bots": bots.iter().map(bots_entry_json).collect::<Vec<_>>(),
             "matches": matches
                 .iter()
@@ -1710,10 +1753,11 @@ fn bots_json(m: &BotsMessage) -> Value {
     }
 }
 
-fn bots_from(v: &Value) -> BotsMessage {
+fn bots_from(v: &Value) -> Result<BotsMessage, BotsError> {
     let s = |k: &str| v[k].as_str().unwrap().to_owned();
     let behaviour = |v: &Value| Behaviour::from_name(v["behaviour"].as_str().unwrap()).unwrap();
-    match v["msg"].as_str().unwrap() {
+    let play = || bots_play_from(v);
+    Ok(match v["msg"].as_str().unwrap() {
         "list_req" => BotsMessage::ListReq,
         "add_req" => BotsMessage::AddReq {
             ship: num(&v["ship"]),
@@ -1729,6 +1773,8 @@ fn bots_from(v: &Value) -> BotsMessage {
                     .collect()
             }),
             region: v.get("region").map(|r| r.as_str().unwrap().to_owned()),
+            skill: play()?.0,
+            senses: play()?.1,
         },
         "remove_req" => BotsMessage::RemoveReq { name: s("name") },
         "remove_all_req" => BotsMessage::RemoveAllReq,
@@ -1736,6 +1782,8 @@ fn bots_from(v: &Value) -> BotsMessage {
             name: s("name"),
             team: num(&v["team"]),
             priority: num(&v["priority"]),
+            skill: play()?.0,
+            senses: play()?.1,
         },
         "match_req" => BotsMessage::MatchReq {
             team: num(&v["team"]),
@@ -1744,19 +1792,32 @@ fn bots_from(v: &Value) -> BotsMessage {
         "list" => BotsMessage::List {
             manage: v["manage"].as_bool().unwrap(),
             max: num(&v["max"]),
+            senses: match v.get("senses") {
+                None => ArenaSenses::default(),
+                Some(a) => ArenaSenses {
+                    default: Senses::from_name(a["default"].as_str().unwrap())
+                        .ok_or(BotsError::Malformed("senses"))?,
+                    machine: a["machine"].as_bool().unwrap(),
+                },
+            },
             bots: v["bots"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|b| BotEntry {
-                    state: BotState::from_name(b["state"].as_str().unwrap()).unwrap(),
-                    ship: num(&b["ship"]),
-                    behaviour: behaviour(b),
-                    team: num(&b["team"]),
-                    priority: num(&b["priority"]),
-                    name: b["name"].as_str().unwrap().to_owned(),
+                .map(|b| {
+                    let (skill, senses) = bots_play_from(b)?;
+                    Ok(BotEntry {
+                        state: BotState::from_name(b["state"].as_str().unwrap()).unwrap(),
+                        ship: num(&b["ship"]),
+                        behaviour: behaviour(b),
+                        team: num(&b["team"]),
+                        priority: num(&b["priority"]),
+                        name: b["name"].as_str().unwrap().to_owned(),
+                        skill,
+                        senses,
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, BotsError>>()?,
             matches: v["matches"]
                 .as_array()
                 .unwrap()
@@ -1781,7 +1842,7 @@ fn bots_from(v: &Value) -> BotsMessage {
             seconds: v.get("seconds").map(num),
         },
         other => panic!("unknown bots msg {other}"),
-    }
+    })
 }
 
 fn bots_op(op: &str, input: &Value) -> Result<Value, BotsError> {
@@ -1789,7 +1850,7 @@ fn bots_op(op: &str, input: &Value) -> Result<Value, BotsError> {
         "decode" => bots_json(&BotsMessage::decode(&hex(input["payload_hex"]
             .as_str()
             .unwrap()))?),
-        "encode" => json!({ "payload_hex": to_hex(&bots_from(&input["message"]).encode()?) }),
+        "encode" => json!({ "payload_hex": to_hex(&bots_from(&input["message"])?.encode()?) }),
         "check_name" => {
             let name = input["name"].as_str().unwrap();
             bots::check_name(name)?;
@@ -1847,7 +1908,13 @@ fn bots_op(op: &str, input: &Value) -> Result<Value, BotsError> {
 fn run_bots_file(text: &str) -> usize {
     let file: Value = serde_json::from_str(text).unwrap();
     assert_eq!(file["spec"], "bots");
-    assert!(file["spec_version"].as_str().unwrap().starts_with("0.2."));
+    let version = file["spec_version"].as_str().unwrap();
+    assert!(
+        ["0.2.", "0.3.", "0.4."]
+            .iter()
+            .any(|v| version.starts_with(v)),
+        "{version}"
+    );
     let cases = file["cases"].as_array().unwrap();
     let mut failures = Vec::new();
     for case in cases {
@@ -1869,7 +1936,7 @@ fn run_bots_file(text: &str) -> usize {
 #[test]
 fn bots_messages() {
     let n = run_bots_file(include_str!("vectors/extensions/bots/messages.json"));
-    assert_eq!(n, 135);
+    assert_eq!(n, 200);
 }
 
 #[test]
