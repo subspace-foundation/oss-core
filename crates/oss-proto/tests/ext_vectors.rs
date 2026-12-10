@@ -18,8 +18,8 @@ use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, PackList,
-    PackListBuilder, ShipSprite, ShipVisual, Via, check_ack, compression, personal_scope,
-    transport, transport_limits,
+    PackListAdd, PackListBuilder, ShipSprite, ShipVisual, Via, check_ack, compression,
+    personal_scope, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -289,6 +289,10 @@ fn frame_json(f: &Frame) -> Value {
             "pack_list",
             json!({ "total": l.total, "packs": ack_packs_json(&l.packs) }),
         ),
+        Message::PackListAdd(l) => (
+            "pack_list_add",
+            json!({ "packs": ack_packs_json(&l.packs) }),
+        ),
         Message::PackWant { sha256 } => ("pack_want", json!({ "sha256_hex": to_hex(sha256) })),
         Message::PackBlob { sha256, zip } => (
             "pack_blob",
@@ -343,6 +347,9 @@ fn frame_from(v: &Value) -> Frame {
         }),
         "pack_list" => Message::PackList(PackList {
             total: num(&b["total"]),
+            packs: ack_packs_from(&b["packs"]),
+        }),
+        "pack_list_add" => Message::PackListAdd(PackListAdd {
             packs: ack_packs_from(&b["packs"]),
         }),
         "pack_want" => Message::PackWant {
@@ -950,6 +957,7 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
             for f in input["frames"].as_array().unwrap() {
                 match Frame::decode(&hex(f.as_str().unwrap()), via)?.message {
                     Message::PackList(l) => list.add(&l)?,
+                    Message::PackListAdd(l) => list.add_more(&l)?,
                     _ => return Err(ExtError::Malformed("not PACK_LIST")),
                 }
             }
@@ -1282,7 +1290,9 @@ fn run_file(text: &str, spec: &str) -> usize {
     // 0.4 (what `max_datagram` changes in the core transport); its 0.3 files
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
-        "extension-packet" => &["0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9."],
+        "extension-packet" => &[
+            "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.",
+        ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2."],
         _ => &["0.1."],
@@ -1350,7 +1360,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 110);
+    assert_eq!(n, 116);
 }
 
 #[test]
@@ -1359,7 +1369,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 39);
+    assert_eq!(n, 40);
 }
 
 #[test]
@@ -1386,7 +1396,7 @@ fn extension_packet_pack_list() {
         include_str!("vectors/extensions/extension-packet/pack-list.json"),
         "extension-packet",
     );
-    assert_eq!(n, 10);
+    assert_eq!(n, 14);
 }
 
 #[test]

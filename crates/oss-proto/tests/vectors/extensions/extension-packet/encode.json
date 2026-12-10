@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.9.0",
+  "spec_version": "0.10.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -1064,6 +1064,43 @@
       "expect": {
         "ok": {
           "bytes_hex": "40011a00ffff08000200050008000000"
+        }
+      }
+    },
+    {
+      "id": "encode-pack-list-add",
+      "description": "Encoding PACK_LIST_ADD with two packs.",
+      "section": "pack_list_add-s2c-0x1b",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_list_add",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "packs": [
+              {
+                "id": "example.pack-03",
+                "version": "1.0.3",
+                "sha256_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+                "required": false,
+                "pack_idx": 2
+              },
+              {
+                "id": "example.pack-04",
+                "version": "2.0.0",
+                "sha256_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+                "required": true,
+                "pack_idx": 3
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011b00ffff7300020f6578616d706c652e7061636b2d303301000000030003030303030303030303030303030303030303030303030303030303030303030202000f6578616d706c652e7061636b2d30340200000000000404040404040404040404040404040404040404040404040404040404040404010300"
         }
       }
     }
