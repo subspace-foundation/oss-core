@@ -1,0 +1,3042 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "matchmaking",
+  "spec_version": "0.2.0",
+  "description": "Decoding and encoding every matchmaking message, worked examples first.",
+  "cases": [
+    {
+      "id": "decode-status-req",
+      "description": "STATUS_REQ has no fields.",
+      "section": "status_req-c2s-0x01",
+      "op": "decode",
+      "input": {
+        "payload_hex": "01"
+      },
+      "expect": {
+        "ok": {
+          "msg": "status_req"
+        }
+      }
+    },
+    {
+      "id": "encode-status-req",
+      "description": "STATUS_REQ has no fields.",
+      "section": "status_req-c2s-0x01",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "status_req"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "01"
+        }
+      }
+    },
+    {
+      "id": "decode-join-worked-example",
+      "description": "JOIN, req 7, queue \"2v2\".",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02070003327632"
+      },
+      "expect": {
+        "ok": {
+          "msg": "join",
+          "req": 7,
+          "queue": "2v2"
+        }
+      }
+    },
+    {
+      "id": "encode-join-worked-example",
+      "description": "JOIN, req 7, queue \"2v2\".",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "join",
+          "req": 7,
+          "queue": "2v2"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "02070003327632"
+        }
+      }
+    },
+    {
+      "id": "decode-leave-worked-example",
+      "description": "LEAVE, req 8, every queue (empty name).",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "03080000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "leave",
+          "req": 8,
+          "queue": ""
+        }
+      }
+    },
+    {
+      "id": "encode-leave-worked-example",
+      "description": "LEAVE, req 8, every queue (empty name).",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "leave",
+          "req": 8,
+          "queue": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "03080000"
+        }
+      }
+    },
+    {
+      "id": "decode-leave-one-queue",
+      "description": "LEAVE one named queue.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "03ffff0a347634206c6561677565"
+      },
+      "expect": {
+        "ok": {
+          "msg": "leave",
+          "req": 65535,
+          "queue": "4v4 league"
+        }
+      }
+    },
+    {
+      "id": "encode-leave-one-queue",
+      "description": "LEAVE one named queue.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "leave",
+          "req": 65535,
+          "queue": "4v4 league"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "03ffff0a347634206c6561677565"
+        }
+      }
+    },
+    {
+      "id": "decode-sub-accept",
+      "description": "SUB_ACCEPT for match 42.",
+      "section": "sub_accept-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0409002a000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "sub_accept",
+          "req": 9,
+          "match_id": 42
+        }
+      }
+    },
+    {
+      "id": "encode-sub-accept",
+      "description": "SUB_ACCEPT for match 42.",
+      "section": "sub_accept-c2s-0x04",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "sub_accept",
+          "req": 9,
+          "match_id": 42
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "0409002a000000"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-worked-example",
+      "description": "The page's worked example: one queue, the player searching, no hold.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110103327632000304003c00010c000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 60,
+              "state": "searching",
+              "wait": 12
+            }
+          ],
+          "hold": 0
+        }
+      }
+    },
+    {
+      "id": "encode-queues-worked-example",
+      "description": "The page's worked example: one queue, the player searching, no hold.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 60,
+              "state": "searching",
+              "wait": 12
+            }
+          ],
+          "hold": 0
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "110103327632000304003c00010c000000"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-empty",
+      "description": "A zone with no queues.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1100"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [],
+          "hold": null
+        }
+      }
+    },
+    {
+      "id": "encode-queues-empty",
+      "description": "A zone with no queues.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": []
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "1100"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-mixed",
+      "description": "Solo-only and group-only queues, an unknown estimate, a match in progress.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110303317631134475656c2c2062657374206f6620666976652e010100ffff000000033476340e5465616d73206f6620666f75722e0207002c0102000003327632000300000000000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "1v1",
+              "description": "Duel, best of five.",
+              "solo": true,
+              "groups": false,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "4v4",
+              "description": "Teams of four.",
+              "solo": false,
+              "groups": true,
+              "queued": 7,
+              "est_wait": 300,
+              "state": "playing",
+              "wait": 0
+            },
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": 0,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": null
+        }
+      }
+    },
+    {
+      "id": "encode-queues-mixed",
+      "description": "Solo-only and group-only queues, an unknown estimate, a match in progress.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "1v1",
+              "description": "Duel, best of five.",
+              "solo": true,
+              "groups": false,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "4v4",
+              "description": "Teams of four.",
+              "solo": false,
+              "groups": true,
+              "queued": 7,
+              "est_wait": 300,
+              "state": "playing",
+              "wait": 0
+            },
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": 0,
+              "state": "none",
+              "wait": 0
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "110303317631134475656c2c2062657374206f6620666976652e010100ffff000000033476340e5465616d73206f6620666f75722e0207002c0102000003327632000300000000000000"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-eight-at-the-limit",
+      "description": "8 queues with 16-byte names and 32-byte descriptions: 466 bytes, inside one frame.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11081071756575652d30302d6162636465666720646464646464646464646464646464646464646464646464646464646464646403000000000000001071756575652d30312d616263646566672064646464646464646464646464646464646464646464646464646464646464640301000a000000001071756575652d30322d6162636465666720646464646464646464646464646464646464646464646464646464646464646403020014000000001071756575652d30332d616263646566672064646464646464646464646464646464646464646464646464646464646464640303001e000000001071756575652d30342d6162636465666720646464646464646464646464646464646464646464646464646464646464646403040028000000001071756575652d30352d6162636465666720646464646464646464646464646464646464646464646464646464646464646403050032000000001071756575652d30362d616263646566672064646464646464646464646464646464646464646464646464646464646464640306003c000000001071756575652d30372d616263646566672064646464646464646464646464646464646464646464646464646464646464640307004600000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "queue-00-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": 0,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-01-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": 10,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-02-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 2,
+              "est_wait": 20,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-03-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 3,
+              "est_wait": 30,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-04-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 40,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-05-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 5,
+              "est_wait": 50,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-06-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 6,
+              "est_wait": 60,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-07-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 7,
+              "est_wait": 70,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": null
+        }
+      }
+    },
+    {
+      "id": "encode-queues-eight-at-the-limit",
+      "description": "8 queues with 16-byte names and 32-byte descriptions: 466 bytes, inside one frame.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "queue-00-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": 0,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-01-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": 10,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-02-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 2,
+              "est_wait": 20,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-03-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 3,
+              "est_wait": 30,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-04-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 40,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-05-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 5,
+              "est_wait": 50,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-06-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 6,
+              "est_wait": 60,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "queue-07-abcdefg",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 7,
+              "est_wait": 70,
+              "state": "none",
+              "wait": 0
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "11081071756575652d30302d6162636465666720646464646464646464646464646464646464646464646464646464646464646403000000000000001071756575652d30312d616263646566672064646464646464646464646464646464646464646464646464646464646464640301000a000000001071756575652d30322d6162636465666720646464646464646464646464646464646464646464646464646464646464646403020014000000001071756575652d30332d616263646566672064646464646464646464646464646464646464646464646464646464646464640303001e000000001071756575652d30342d6162636465666720646464646464646464646464646464646464646464646464646464646464646403040028000000001071756575652d30352d6162636465666720646464646464646464646464646464646464646464646464646464646464646403050032000000001071756575652d30362d616263646566672064646464646464646464646464646464646464646464646464646464646464640306003c000000001071756575652d30372d616263646566672064646464646464646464646464646464646464646464646464646464646464640307004600000000"
+        }
+      }
+    },
+    {
+      "id": "decode-match-state-worked-example",
+      "description": "A 2v2 with one player and one empty slot per team shown.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000020a000300ffffff01046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 10,
+              "score": 3,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 1,
+                  "lives": 2,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1200
+                }
+              ]
+            },
+            {
+              "freq": 20,
+              "score": 1,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-state-worked-example",
+      "description": "A 2v2 with one player and one empty slot per team shown.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 10,
+              "score": 3,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 1,
+                  "lives": 2,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1200
+                }
+              ]
+            },
+            {
+              "freq": 20,
+              "score": 1,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "122a000000033276320470170000020a000300ffffff01046c756d6101020000b00414000100ffffff010000ff0000ffff"
+        }
+      }
+    },
+    {
+      "id": "decode-match-state-found",
+      "description": "Match found: team ratings and predicted win %, players arriving.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "12070000000332763201b80b00000264000000e2043a02046c756d61000300001e05056f7272696e02030000a604c8000000b5042a02047665736b01030000b0040574616c696104030000ba04"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_state",
+          "match_id": 7,
+          "match_type": "2v2",
+          "phase": "arriving",
+          "ticks_left": 3000,
+          "teams": [
+            {
+              "freq": 100,
+              "score": 0,
+              "rating": 1250,
+              "win_pct": 58,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 0,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1310
+                },
+                {
+                  "name": "orrin",
+                  "ship": 2,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1190
+                }
+              ]
+            },
+            {
+              "freq": 200,
+              "score": 0,
+              "rating": 1205,
+              "win_pct": 42,
+              "slots": [
+                {
+                  "name": "vesk",
+                  "ship": 1,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1200
+                },
+                {
+                  "name": "talia",
+                  "ship": 4,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1210
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-state-found",
+      "description": "Match found: team ratings and predicted win %, players arriving.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 7,
+          "match_type": "2v2",
+          "phase": "arriving",
+          "ticks_left": 3000,
+          "teams": [
+            {
+              "freq": 100,
+              "score": 0,
+              "rating": 1250,
+              "win_pct": 58,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 0,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1310
+                },
+                {
+                  "name": "orrin",
+                  "ship": 2,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1190
+                }
+              ]
+            },
+            {
+              "freq": 200,
+              "score": 0,
+              "rating": 1205,
+              "win_pct": 42,
+              "slots": [
+                {
+                  "name": "vesk",
+                  "ship": 1,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1200
+                },
+                {
+                  "name": "talia",
+                  "ship": 4,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1210
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "12070000000332763201b80b00000264000000e2043a02046c756d61000300001e05056f7272696e02030000a604c8000000b5042a02047665736b01030000b0040574616c696104030000ba04"
+        }
+      }
+    },
+    {
+      "id": "decode-match-state-ready-check",
+      "description": "A ready check: one player ready, one lagged out with a sub wanted.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a0000000332763202dc0500000200000000ffffff02046c756d6100030100ffff056f7272696e00030602ffff01000000ffffff02047665736b01030000ffff0008030400ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "ready_check",
+          "ticks_left": 1500,
+          "teams": [
+            {
+              "freq": 0,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 0,
+                  "lives": 3,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "orrin",
+                  "ship": 0,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": true,
+                  "sub_wanted": true,
+                  "lagouts": 2,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 1,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "vesk",
+                  "ship": 1,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "",
+                  "ship": 8,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": true,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-state-ready-check",
+      "description": "A ready check: one player ready, one lagged out with a sub wanted.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "ready_check",
+          "ticks_left": 1500,
+          "teams": [
+            {
+              "freq": 0,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 0,
+                  "lives": 3,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "orrin",
+                  "ship": 0,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": true,
+                  "sub_wanted": true,
+                  "lagouts": 2,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 1,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "vesk",
+                  "ship": 1,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "",
+                  "ship": 8,
+                  "lives": 3,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": true,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "122a0000000332763202dc0500000200000000ffffff02046c756d6100030100ffff056f7272696e00030602ffff01000000ffffff02047665736b01030000ffff0008030400ffff"
+        }
+      }
+    },
+    {
+      "id": "decode-match-state-no-time-limit",
+      "description": "A match with no time limit and unlimited lives.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a0000000332763204ffffffff0201000000ffffff01046c756d6107ff0000ffff02000000ffffff01056f7272696e07ff0000ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "playing",
+          "ticks_left": null,
+          "teams": [
+            {
+              "freq": 1,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 7,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 2,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "orrin",
+                  "ship": 7,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-state-no-time-limit",
+      "description": "A match with no time limit and unlimited lives.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "playing",
+          "ticks_left": null,
+          "teams": [
+            {
+              "freq": 1,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 7,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 2,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "orrin",
+                  "ship": 7,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "122a0000000332763204ffffffff0201000000ffffff01046c756d6107ff0000ffff02000000ffffff01056f7272696e07ff0000ffff"
+        }
+      }
+    },
+    {
+      "id": "decode-match-state-four-teams",
+      "description": "Four teams of one.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000046666613403f40100000400000000ffffff01046c756d6100ff0000ffff01000100ffffff01056f7272696e01ff0000ffff02000200ffffff01047665736b02ff0000ffff03000300ffffff010574616c696103ff0000ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "ffa4",
+          "phase": "countdown",
+          "ticks_left": 500,
+          "teams": [
+            {
+              "freq": 0,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 1,
+              "score": 1,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "orrin",
+                  "ship": 1,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 2,
+              "score": 2,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "vesk",
+                  "ship": 2,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 3,
+              "score": 3,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "talia",
+                  "ship": 3,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-state-four-teams",
+      "description": "Four teams of one.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "ffa4",
+          "phase": "countdown",
+          "ticks_left": 500,
+          "teams": [
+            {
+              "freq": 0,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "luma",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 1,
+              "score": 1,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "orrin",
+                  "ship": 1,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 2,
+              "score": 2,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "vesk",
+                  "ship": 2,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 3,
+              "score": 3,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "talia",
+                  "ship": 3,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "122a000000046666613403f40100000400000000ffffff01046c756d6100ff0000ffff01000100ffffff01056f7272696e01ff0000ffff02000200ffffff01047665736b02ff0000ffff03000300ffffff010574616c696103ff0000ffff"
+        }
+      }
+    },
+    {
+      "id": "decode-match-state-4v4-at-the-limit",
+      "description": "A 4v4 with 20-byte names and a 16-byte match type: 260 bytes, inside one frame.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000103476347a7a7a7a7a7a7a7a7a7a7a7a7a0470170000020a000000dd056404146c756d617878787878787878787878787878787800fe0100dc05146f7272696e78787878787878787878787878787801fe0100dd05147665736b7878787878787878787878787878787802fe0100de051474616c696178787878787878787878787878787803fe0100df051400000079050004146272696e646c657878787878787878787878787800fe010078051471756f6c6c78787878787878787878787878787801fe01007905146e7978787878787878787878787878787878787802fe01007a0514686172726f77787878787878787878787878787803fe01007b05"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "4v4zzzzzzzzzzzzz",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 10,
+              "score": 0,
+              "rating": 1501,
+              "win_pct": 100,
+              "slots": [
+                {
+                  "name": "lumaxxxxxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1500
+                },
+                {
+                  "name": "orrinxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1501
+                },
+                {
+                  "name": "veskxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1502
+                },
+                {
+                  "name": "taliaxxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1503
+                }
+              ]
+            },
+            {
+              "freq": 20,
+              "score": 0,
+              "rating": 1401,
+              "win_pct": 0,
+              "slots": [
+                {
+                  "name": "brindlexxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1400
+                },
+                {
+                  "name": "quollxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1401
+                },
+                {
+                  "name": "nyxxxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1402
+                },
+                {
+                  "name": "harrowxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1403
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-state-4v4-at-the-limit",
+      "description": "A 4v4 with 20-byte names and a 16-byte match type: 260 bytes, inside one frame.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "4v4zzzzzzzzzzzzz",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 10,
+              "score": 0,
+              "rating": 1501,
+              "win_pct": 100,
+              "slots": [
+                {
+                  "name": "lumaxxxxxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1500
+                },
+                {
+                  "name": "orrinxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1501
+                },
+                {
+                  "name": "veskxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1502
+                },
+                {
+                  "name": "taliaxxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1503
+                }
+              ]
+            },
+            {
+              "freq": 20,
+              "score": 0,
+              "rating": 1401,
+              "win_pct": 0,
+              "slots": [
+                {
+                  "name": "brindlexxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1400
+                },
+                {
+                  "name": "quollxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1401
+                },
+                {
+                  "name": "nyxxxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1402
+                },
+                {
+                  "name": "harrowxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1403
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "122a000000103476347a7a7a7a7a7a7a7a7a7a7a7a7a0470170000020a000000dd056404146c756d617878787878787878787878787878787800fe0100dc05146f7272696e78787878787878787878787878787801fe0100dd05147665736b7878787878787878787878787878787802fe0100de051474616c696178787878787878787878787878787803fe0100df051400000079050004146272696e646c657878787878787878787878787800fe010078051471756f6c6c78787878787878787878787878787801fe01007905146e7978787878787878787878787878787878787802fe01007a0514686172726f77787878787878787878787878787803fe01007b05"
+        }
+      }
+    },
+    {
+      "id": "decode-match-end-worked-example",
+      "description": "Freq 10 won on score, not recorded; luma +12.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "132a0000000a0001000000000000000001046c756d610a000c00"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_end",
+          "match_id": 42,
+          "winner": 10,
+          "reason": 1,
+          "game_id": null,
+          "changes": [
+            {
+              "name": "luma",
+              "freq": 10,
+              "change": 12
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-end-worked-example",
+      "description": "Freq 10 won on score, not recorded; luma +12.",
+      "section": "match_end-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_end",
+          "match_id": 42,
+          "winner": 10,
+          "reason": 1,
+          "game_id": null,
+          "changes": [
+            {
+              "name": "luma",
+              "freq": 10,
+              "change": 12
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "132a0000000a0001000000000000000001046c756d610a000c00"
+        }
+      }
+    },
+    {
+      "id": "decode-match-end-draw",
+      "description": "A draw on time, recorded as game 4711, with gains and losses.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "132b000000ffff02671200000000000002046c756d610000fdff047665736b01000300"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_end",
+          "match_id": 43,
+          "winner": null,
+          "reason": 2,
+          "game_id": 4711,
+          "changes": [
+            {
+              "name": "luma",
+              "freq": 0,
+              "change": -3
+            },
+            {
+              "name": "vesk",
+              "freq": 1,
+              "change": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-end-draw",
+      "description": "A draw on time, recorded as game 4711, with gains and losses.",
+      "section": "match_end-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_end",
+          "match_id": 43,
+          "winner": null,
+          "reason": 2,
+          "game_id": 4711,
+          "changes": [
+            {
+              "name": "luma",
+              "freq": 0,
+              "change": -3
+            },
+            {
+              "name": "vesk",
+              "freq": 1,
+              "change": 3
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "132b000000ffff02671200000000000002046c756d610000fdff047665736b01000300"
+        }
+      }
+    },
+    {
+      "id": "decode-match-end-unknown-reason",
+      "description": "A reason this version does not name is reported as it is.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "132c000000010009000000000000000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_end",
+          "match_id": 44,
+          "winner": 1,
+          "reason": 9,
+          "game_id": null,
+          "changes": []
+        }
+      }
+    },
+    {
+      "id": "encode-match-end-unknown-reason",
+      "description": "A reason this version does not name is reported as it is.",
+      "section": "match_end-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_end",
+          "match_id": 44,
+          "winner": 1,
+          "reason": 9,
+          "game_id": null,
+          "changes": []
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "132c000000010009000000000000000000"
+        }
+      }
+    },
+    {
+      "id": "decode-match-end-sixteen",
+      "description": "16 rating changes with 20-byte names: 417 bytes.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "132d000000010003000000000001000010146c756d617878787878787878787878787878786100000080146f7272696e7878787878787878787878787878620100ff7f147665736b78787878787878787878787878787863000002001474616c696178787878787878787878787878786401000300146272696e646c6578787878787878787878787865000004001471756f6c6c78787878787878787878787878786601000500146e797878787878787878787878787878787878670000060014686172726f77787878787878787878787878786801000700146c756d617878787878787878787878787878786900000800146f7272696e78787878787878787878787878786a01000900147665736b7878787878787878787878787878786b00000a001474616c696178787878787878787878787878786c01000b00146272696e646c657878787878787878787878786d00000c001471756f6c6c78787878787878787878787878786e01000d00146e7978787878787878787878787878787878786f00000e0014686172726f77787878787878787878787878787001000f00"
+      },
+      "expect": {
+        "ok": {
+          "msg": "match_end",
+          "match_id": 45,
+          "winner": 1,
+          "reason": 3,
+          "game_id": 1099511627776,
+          "changes": [
+            {
+              "name": "lumaxxxxxxxxxxxxxxxa",
+              "freq": 0,
+              "change": -32768
+            },
+            {
+              "name": "orrinxxxxxxxxxxxxxxb",
+              "freq": 1,
+              "change": 32767
+            },
+            {
+              "name": "veskxxxxxxxxxxxxxxxc",
+              "freq": 0,
+              "change": 2
+            },
+            {
+              "name": "taliaxxxxxxxxxxxxxxd",
+              "freq": 1,
+              "change": 3
+            },
+            {
+              "name": "brindlexxxxxxxxxxxxe",
+              "freq": 0,
+              "change": 4
+            },
+            {
+              "name": "quollxxxxxxxxxxxxxxf",
+              "freq": 1,
+              "change": 5
+            },
+            {
+              "name": "nyxxxxxxxxxxxxxxxxxg",
+              "freq": 0,
+              "change": 6
+            },
+            {
+              "name": "harrowxxxxxxxxxxxxxh",
+              "freq": 1,
+              "change": 7
+            },
+            {
+              "name": "lumaxxxxxxxxxxxxxxxi",
+              "freq": 0,
+              "change": 8
+            },
+            {
+              "name": "orrinxxxxxxxxxxxxxxj",
+              "freq": 1,
+              "change": 9
+            },
+            {
+              "name": "veskxxxxxxxxxxxxxxxk",
+              "freq": 0,
+              "change": 10
+            },
+            {
+              "name": "taliaxxxxxxxxxxxxxxl",
+              "freq": 1,
+              "change": 11
+            },
+            {
+              "name": "brindlexxxxxxxxxxxxm",
+              "freq": 0,
+              "change": 12
+            },
+            {
+              "name": "quollxxxxxxxxxxxxxxn",
+              "freq": 1,
+              "change": 13
+            },
+            {
+              "name": "nyxxxxxxxxxxxxxxxxxo",
+              "freq": 0,
+              "change": 14
+            },
+            {
+              "name": "harrowxxxxxxxxxxxxxp",
+              "freq": 1,
+              "change": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "encode-match-end-sixteen",
+      "description": "16 rating changes with 20-byte names: 417 bytes.",
+      "section": "match_end-s2c-0x13",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_end",
+          "match_id": 45,
+          "winner": 1,
+          "reason": 3,
+          "game_id": 1099511627776,
+          "changes": [
+            {
+              "name": "lumaxxxxxxxxxxxxxxxa",
+              "freq": 0,
+              "change": -32768
+            },
+            {
+              "name": "orrinxxxxxxxxxxxxxxb",
+              "freq": 1,
+              "change": 32767
+            },
+            {
+              "name": "veskxxxxxxxxxxxxxxxc",
+              "freq": 0,
+              "change": 2
+            },
+            {
+              "name": "taliaxxxxxxxxxxxxxxd",
+              "freq": 1,
+              "change": 3
+            },
+            {
+              "name": "brindlexxxxxxxxxxxxe",
+              "freq": 0,
+              "change": 4
+            },
+            {
+              "name": "quollxxxxxxxxxxxxxxf",
+              "freq": 1,
+              "change": 5
+            },
+            {
+              "name": "nyxxxxxxxxxxxxxxxxxg",
+              "freq": 0,
+              "change": 6
+            },
+            {
+              "name": "harrowxxxxxxxxxxxxxh",
+              "freq": 1,
+              "change": 7
+            },
+            {
+              "name": "lumaxxxxxxxxxxxxxxxi",
+              "freq": 0,
+              "change": 8
+            },
+            {
+              "name": "orrinxxxxxxxxxxxxxxj",
+              "freq": 1,
+              "change": 9
+            },
+            {
+              "name": "veskxxxxxxxxxxxxxxxk",
+              "freq": 0,
+              "change": 10
+            },
+            {
+              "name": "taliaxxxxxxxxxxxxxxl",
+              "freq": 1,
+              "change": 11
+            },
+            {
+              "name": "brindlexxxxxxxxxxxxm",
+              "freq": 0,
+              "change": 12
+            },
+            {
+              "name": "quollxxxxxxxxxxxxxxn",
+              "freq": 1,
+              "change": 13
+            },
+            {
+              "name": "nyxxxxxxxxxxxxxxxxxo",
+              "freq": 0,
+              "change": 14
+            },
+            {
+              "name": "harrowxxxxxxxxxxxxxp",
+              "freq": 1,
+              "change": 15
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "132d000000010003000000000001000010146c756d617878787878787878787878787878786100000080146f7272696e7878787878787878787878787878620100ff7f147665736b78787878787878787878787878787863000002001474616c696178787878787878787878787878786401000300146272696e646c6578787878787878787878787865000004001471756f6c6c78787878787878787878787878786601000500146e797878787878787878787878787878787878670000060014686172726f77787878787878787878787878786801000700146c756d617878787878787878787878787878786900000800146f7272696e78787878787878787878787878786a01000900147665736b7878787878787878787878787878786b00000a001474616c696178787878787878787878787878786c01000b00146272696e646c657878787878787878787878786d00000c001471756f6c6c78787878787878787878787878786e01000d00146e7978787878787878787878787878787878786f00000e0014686172726f77787878787878787878787878787001000f00"
+        }
+      }
+    },
+    {
+      "id": "decode-sub-offer",
+      "description": "A slot on freq 20 in a 2v2, any ship, open for 30 s.",
+      "section": "sub_offer-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "142a00000003327632140008b80b0000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "sub_offer",
+          "match_id": 42,
+          "match_type": "2v2",
+          "freq": 20,
+          "ship": null,
+          "expires": 3000
+        }
+      }
+    },
+    {
+      "id": "encode-sub-offer",
+      "description": "A slot on freq 20 in a 2v2, any ship, open for 30 s.",
+      "section": "sub_offer-s2c-0x14",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "sub_offer",
+          "match_id": 42,
+          "match_type": "2v2",
+          "freq": 20,
+          "ship": null,
+          "expires": 3000
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "142a00000003327632140008b80b0000"
+        }
+      }
+    },
+    {
+      "id": "decode-sub-offer-ship",
+      "description": "A slot that must fly ship 3; no expiry given.",
+      "section": "sub_offer-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "142a00000003327632140003ffffffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "sub_offer",
+          "match_id": 42,
+          "match_type": "2v2",
+          "freq": 20,
+          "ship": 3,
+          "expires": null
+        }
+      }
+    },
+    {
+      "id": "encode-sub-offer-ship",
+      "description": "A slot that must fly ship 3; no expiry given.",
+      "section": "sub_offer-s2c-0x14",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "sub_offer",
+          "match_id": 42,
+          "match_type": "2v2",
+          "freq": 20,
+          "ship": 3,
+          "expires": null
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "142a00000003327632140003ffffffff"
+        }
+      }
+    },
+    {
+      "id": "decode-result-worked-example",
+      "description": "RESULT req 7, join, ok, no message.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150700010000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 7,
+          "action": "join",
+          "status": 0,
+          "message": ""
+        }
+      }
+    },
+    {
+      "id": "encode-result-worked-example",
+      "description": "RESULT req 7, join, ok, no message.",
+      "section": "result-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 7,
+          "action": "join",
+          "status": 0,
+          "message": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "150700010000"
+        }
+      }
+    },
+    {
+      "id": "decode-result-hold",
+      "description": "A refused join with the reason to show.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150b00010522596f752063616e2073656172636820616761696e20696e2032206d696e757465732e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 11,
+          "action": "join",
+          "status": 5,
+          "message": "You can search again in 2 minutes."
+        }
+      }
+    },
+    {
+      "id": "encode-result-hold",
+      "description": "A refused join with the reason to show.",
+      "section": "result-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 11,
+          "action": "join",
+          "status": 5,
+          "message": "You can search again in 2 minutes."
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "150b00010522596f752063616e2073656172636820616761696e20696e2032206d696e757465732e"
+        }
+      }
+    },
+    {
+      "id": "decode-result-unknown-status",
+      "description": "A status this version does not name is reported as it is.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150c0003c8034e6f2e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 12,
+          "action": "sub",
+          "status": 200,
+          "message": "No."
+        }
+      }
+    },
+    {
+      "id": "encode-result-unknown-status",
+      "description": "A status this version does not name is reported as it is.",
+      "section": "result-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 12,
+          "action": "sub",
+          "status": 200,
+          "message": "No."
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "150c0003c8034e6f2e"
+        }
+      }
+    },
+    {
+      "id": "decode-result-utf8",
+      "description": "The message is UTF-8.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150d0002041b5061732064616e73206c612066696c6520c2ab2032763220c2bb2e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 13,
+          "action": "leave",
+          "status": 4,
+          "message": "Pas dans la file « 2v2 »."
+        }
+      }
+    },
+    {
+      "id": "encode-result-utf8",
+      "description": "The message is UTF-8.",
+      "section": "result-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 13,
+          "action": "leave",
+          "status": 4,
+          "message": "Pas dans la file « 2v2 »."
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "150d0002041b5061732064616e73206c612066696c6520c2ab2032763220c2bb2e"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-reserved-bits",
+      "description": "Reserved queue flag bits are ignored.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11010332763200ff0000ffff000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": null
+        }
+      }
+    },
+    {
+      "id": "decode-trailing-bytes",
+      "description": "Bytes after the last field are ignored.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0401000200000000ff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "sub_accept",
+          "req": 1,
+          "match_id": 2
+        }
+      }
+    },
+    {
+      "id": "decode-queues-from-a-0-1-0-server",
+      "description": "A 0.1.0 server sends no hold: decoded as null, and encoded without the field.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110103327632000304003c00010c00"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 60,
+              "state": "searching",
+              "wait": 12
+            }
+          ],
+          "hold": null
+        }
+      }
+    },
+    {
+      "id": "encode-queues-from-a-0-1-0-server",
+      "description": "A 0.1.0 server sends no hold: decoded as null, and encoded without the field.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 60,
+              "state": "searching",
+              "wait": 12
+            }
+          ],
+          "hold": null
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "110103327632000304003c00010c00"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-hold",
+      "description": "The player is held for 180 s after leaving a match.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110103327632000304003c00000000b400"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 60,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": 180
+        }
+      }
+    },
+    {
+      "id": "encode-queues-hold",
+      "description": "The player is held for 180 s after leaving a match.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "2v2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 4,
+              "est_wait": 60,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": 180
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "110103327632000304003c00000000b400"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-hold-long",
+      "description": "A hold of 65535 s or more.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1100ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [],
+          "hold": 65535
+        }
+      }
+    },
+    {
+      "id": "encode-queues-hold-long",
+      "description": "A hold of 65535 s or more.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [],
+          "hold": 65535
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "1100ffff"
+        }
+      }
+    },
+    {
+      "id": "decode-queues-eight-with-hold-at-the-limit",
+      "description": "Eight queues with the longest names and descriptions and a hold: 468 bytes.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11081071307878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071317878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071327878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071337878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071347878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071357878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071367878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071377878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001e00"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "q0xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q1xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q2xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q3xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q4xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q5xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q6xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q7xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": 30
+        }
+      }
+    },
+    {
+      "id": "encode-queues-eight-with-hold-at-the-limit",
+      "description": "Eight queues with the longest names and descriptions and a hold: 468 bytes.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "q0xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q1xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q2xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q3xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q4xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q5xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q6xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q7xxxxxxxxxxxxxx",
+              "description": "dddddddddddddddddddddddddddddddd",
+              "solo": true,
+              "groups": true,
+              "queued": 1,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            }
+          ],
+          "hold": 30
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "11081071307878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071317878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071327878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071337878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071347878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071357878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071367878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001071377878787878787878787878787878206464646464646464646464646464646464646464646464646464646464646464030100ffff0000001e00"
+        }
+      }
+    },
+    {
+      "id": "decode-ready-worked-example",
+      "description": "The page's worked example: ready.",
+      "section": "ready-c2s-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05090001"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ready",
+          "req": 9,
+          "ready": true
+        }
+      }
+    },
+    {
+      "id": "encode-ready-worked-example",
+      "description": "The page's worked example: ready.",
+      "section": "ready-c2s-0x05",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "ready",
+          "req": 9,
+          "ready": true
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "05090001"
+        }
+      }
+    },
+    {
+      "id": "decode-ready-not-ready",
+      "description": "Not ready any more.",
+      "section": "ready-c2s-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05ffff00"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ready",
+          "req": 65535,
+          "ready": false
+        }
+      }
+    },
+    {
+      "id": "encode-ready-not-ready",
+      "description": "Not ready any more.",
+      "section": "ready-c2s-0x05",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "ready",
+          "req": 65535,
+          "ready": false
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "05ffff00"
+        }
+      }
+    },
+    {
+      "id": "decode-group-invite-worked-example",
+      "description": "The page's worked example: invite \"luma\".",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a0001046c756d61"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group",
+          "req": 10,
+          "op": "invite",
+          "name": "luma"
+        }
+      }
+    },
+    {
+      "id": "encode-group-invite-worked-example",
+      "description": "The page's worked example: invite \"luma\".",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 10,
+          "op": "invite",
+          "name": "luma"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "060a0001046c756d61"
+        }
+      }
+    },
+    {
+      "id": "decode-group-leave-worked-example",
+      "description": "The page's worked example: leave, with no name.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060b000400"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group",
+          "req": 11,
+          "op": "leave",
+          "name": ""
+        }
+      }
+    },
+    {
+      "id": "encode-group-leave-worked-example",
+      "description": "The page's worked example: leave, with no name.",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 11,
+          "op": "leave",
+          "name": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "060b000400"
+        }
+      }
+    },
+    {
+      "id": "decode-group-accept",
+      "description": "Accept the invite from \"rook\".",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060c000204726f6f6b"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group",
+          "req": 12,
+          "op": "accept",
+          "name": "rook"
+        }
+      }
+    },
+    {
+      "id": "encode-group-accept",
+      "description": "Accept the invite from \"rook\".",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 12,
+          "op": "accept",
+          "name": "rook"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "060c000204726f6f6b"
+        }
+      }
+    },
+    {
+      "id": "decode-group-decline",
+      "description": "Decline the invite from a 20-byte name.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060d0003146e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group",
+          "req": 13,
+          "op": "decline",
+          "name": "nnnnnnnnnnnnnnnnnnnn"
+        }
+      }
+    },
+    {
+      "id": "encode-group-decline",
+      "description": "Decline the invite from a 20-byte name.",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 13,
+          "op": "decline",
+          "name": "nnnnnnnnnnnnnnnnnnnn"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "060d0003146e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"
+        }
+      }
+    },
+    {
+      "id": "decode-group-disband",
+      "description": "Disband the group.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060e000500"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group",
+          "req": 14,
+          "op": "disband",
+          "name": ""
+        }
+      }
+    },
+    {
+      "id": "encode-group-disband",
+      "description": "Disband the group.",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 14,
+          "op": "disband",
+          "name": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "060e000500"
+        }
+      }
+    },
+    {
+      "id": "decode-group-utf8",
+      "description": "A name in UTF-8.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060f0001045a6fc3ab"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group",
+          "req": 15,
+          "op": "invite",
+          "name": "Zoë"
+        }
+      }
+    },
+    {
+      "id": "encode-group-utf8",
+      "description": "A name in UTF-8.",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 15,
+          "op": "invite",
+          "name": "Zoë"
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "060f0001045a6fc3ab"
+        }
+      }
+    },
+    {
+      "id": "decode-result-ready-no-match",
+      "description": "Ready outside a ready check: no_match.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "15090004091d596f7520617265206e6f7420696e206120726561647920636865636b2e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 9,
+          "action": "ready",
+          "status": 9,
+          "message": "You are not in a ready check."
+        }
+      }
+    },
+    {
+      "id": "encode-result-ready-no-match",
+      "description": "Ready outside a ready check: no_match.",
+      "section": "result-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 9,
+          "action": "ready",
+          "status": 9,
+          "message": "You are not in a ready check."
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "15090004091d596f7520617265206e6f7420696e206120726561647920636865636b2e"
+        }
+      }
+    },
+    {
+      "id": "decode-result-group-not-found",
+      "description": "Group: no invite from that player.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150c00050a144e6f20696e766974652066726f6d20726f6f6b2e"
+      },
+      "expect": {
+        "ok": {
+          "msg": "result",
+          "req": 12,
+          "action": "group",
+          "status": 10,
+          "message": "No invite from rook."
+        }
+      }
+    },
+    {
+      "id": "encode-result-group-not-found",
+      "description": "Group: no invite from that player.",
+      "section": "result-s2c-0x15",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "result",
+          "req": 12,
+          "action": "group",
+          "status": 10,
+          "message": "No invite from rook."
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "150c00050a144e6f20696e766974652066726f6d20726f6f6b2e"
+        }
+      }
+    },
+    {
+      "id": "decode-group-state-worked-example",
+      "description": "The page's worked example: a group of two, no invite.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1602046c756d6104726f6f6b00ffffffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group_state",
+          "members": [
+            "luma",
+            "rook"
+          ],
+          "invite_from": null,
+          "invite_ticks": null
+        }
+      }
+    },
+    {
+      "id": "encode-group-state-worked-example",
+      "description": "The page's worked example: a group of two, no invite.",
+      "section": "group_state-s2c-0x16",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group_state",
+          "members": [
+            "luma",
+            "rook"
+          ],
+          "invite_from": null,
+          "invite_ticks": null
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "1602046c756d6104726f6f6b00ffffffff"
+        }
+      }
+    },
+    {
+      "id": "decode-group-state-none",
+      "description": "In no group, with nothing waiting.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "160000ffffffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group_state",
+          "members": [],
+          "invite_from": null,
+          "invite_ticks": null
+        }
+      }
+    },
+    {
+      "id": "encode-group-state-none",
+      "description": "In no group, with nothing waiting.",
+      "section": "group_state-s2c-0x16",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group_state",
+          "members": [],
+          "invite_from": null,
+          "invite_ticks": null
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "160000ffffffff"
+        }
+      }
+    },
+    {
+      "id": "decode-group-state-invite",
+      "description": "In no group, with an invite from \"kestrel\" lapsing in 60 s.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1600076b65737472656c70170000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group_state",
+          "members": [],
+          "invite_from": "kestrel",
+          "invite_ticks": 6000
+        }
+      }
+    },
+    {
+      "id": "encode-group-state-invite",
+      "description": "In no group, with an invite from \"kestrel\" lapsing in 60 s.",
+      "section": "group_state-s2c-0x16",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group_state",
+          "members": [],
+          "invite_from": "kestrel",
+          "invite_ticks": 6000
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "1600076b65737472656c70170000"
+        }
+      }
+    },
+    {
+      "id": "decode-group-state-eight",
+      "description": "Eight 20-byte members and a 20-byte invite: 195 bytes.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "160814306d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14316d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14326d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14336d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14346d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14356d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14366d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14376d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14696969696969696969696969696969696969696900000000"
+      },
+      "expect": {
+        "ok": {
+          "msg": "group_state",
+          "members": [
+            "0mmmmmmmmmmmmmmmmmmm",
+            "1mmmmmmmmmmmmmmmmmmm",
+            "2mmmmmmmmmmmmmmmmmmm",
+            "3mmmmmmmmmmmmmmmmmmm",
+            "4mmmmmmmmmmmmmmmmmmm",
+            "5mmmmmmmmmmmmmmmmmmm",
+            "6mmmmmmmmmmmmmmmmmmm",
+            "7mmmmmmmmmmmmmmmmmmm"
+          ],
+          "invite_from": "iiiiiiiiiiiiiiiiiiii",
+          "invite_ticks": 0
+        }
+      }
+    },
+    {
+      "id": "encode-group-state-eight",
+      "description": "Eight 20-byte members and a 20-byte invite: 195 bytes.",
+      "section": "group_state-s2c-0x16",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group_state",
+          "members": [
+            "0mmmmmmmmmmmmmmmmmmm",
+            "1mmmmmmmmmmmmmmmmmmm",
+            "2mmmmmmmmmmmmmmmmmmm",
+            "3mmmmmmmmmmmmmmmmmmm",
+            "4mmmmmmmmmmmmmmmmmmm",
+            "5mmmmmmmmmmmmmmmmmmm",
+            "6mmmmmmmmmmmmmmmmmmm",
+            "7mmmmmmmmmmmmmmmmmmm"
+          ],
+          "invite_from": "iiiiiiiiiiiiiiiiiiii",
+          "invite_ticks": 0
+        }
+      },
+      "expect": {
+        "ok": {
+          "payload_hex": "160814306d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14316d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14326d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14336d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14346d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14356d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14366d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14376d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d14696969696969696969696969696969696969696900000000"
+        }
+      }
+    },
+    {
+      "id": "decode-ready-trailing-bytes",
+      "description": "Bytes after READY's fields are ignored.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05010001ffff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "ready",
+          "req": 1,
+          "ready": true
+        }
+      }
+    },
+    {
+      "id": "decode-queues-bytes-after-hold",
+      "description": "Bytes after the hold are ignored.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11001e00ff"
+      },
+      "expect": {
+        "ok": {
+          "msg": "queues",
+          "queues": [],
+          "hold": 30
+        }
+      }
+    }
+  ]
+}
