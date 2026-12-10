@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.8.0",
+  "spec_version": "0.10.0",
   "description": "Assembling the pack list from PACK_LIST frames, after a CAPS_ACK that grants pack_list.",
   "cases": [
     {
@@ -554,6 +554,140 @@
       },
       "tags": [
         "negative"
+      ]
+    },
+    {
+      "id": "assemble-then-add",
+      "description": "A complete list, then a catalogue update adding two packs.",
+      "section": "pack_list_add-s2c-0x1b",
+      "op": "assemble_pack_list",
+      "input": {
+        "frames": [
+          "40011700ffff75000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+          "40011b00ffff7300020f6578616d706c652e7061636b2d303301000000030003030303030303030303030303030303030303030303030303030303030303030202000f6578616d706c652e7061636b2d30340200000000000404040404040404040404040404040404040404040404040404040404040404010300"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "complete": true,
+          "total": 2,
+          "packs": [
+            {
+              "id": "example.pack-01",
+              "version": "1.0.1",
+              "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "required": true,
+              "pack_idx": 0
+            },
+            {
+              "id": "example.pack-02",
+              "version": "1.0.2",
+              "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "required": false,
+              "pack_idx": 1
+            },
+            {
+              "id": "example.pack-03",
+              "version": "1.0.3",
+              "sha256_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+              "required": false,
+              "pack_idx": 2
+            },
+            {
+              "id": "example.pack-04",
+              "version": "2.0.0",
+              "sha256_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "required": true,
+              "pack_idx": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "assemble-two-adds",
+      "description": "Two catalogue updates in a row.",
+      "section": "pack_list_add-s2c-0x1b",
+      "op": "assemble_pack_list",
+      "input": {
+        "frames": [
+          "40011700ffff75000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+          "40011b00ffff3a00010f6578616d706c652e7061636b2d30330100000003000303030303030303030303030303030303030303030303030303030303030303020200",
+          "40011b00ffff3a00010f6578616d706c652e7061636b2d30340200000000000404040404040404040404040404040404040404040404040404040404040404010300"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "complete": true,
+          "total": 2,
+          "packs": [
+            {
+              "id": "example.pack-01",
+              "version": "1.0.1",
+              "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "required": true,
+              "pack_idx": 0
+            },
+            {
+              "id": "example.pack-02",
+              "version": "1.0.2",
+              "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "required": false,
+              "pack_idx": 1
+            },
+            {
+              "id": "example.pack-03",
+              "version": "1.0.3",
+              "sha256_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+              "required": false,
+              "pack_idx": 2
+            },
+            {
+              "id": "example.pack-04",
+              "version": "2.0.0",
+              "sha256_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "required": true,
+              "pack_idx": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "assemble-add-before-complete",
+      "description": "A catalogue update before the list is complete.",
+      "section": "pack_list_add-s2c-0x1b",
+      "op": "assemble_pack_list",
+      "input": {
+        "frames": [
+          "40011700ffff3c000200010f6578616d706c652e7061636b2d30310100000001000101010101010101010101010101010101010101010101010101010101010101010000",
+          "40011b00ffff3a00010f6578616d706c652e7061636b2d30330100000003000303030303030303030303030303030303030303030303030303030303030303020200"
+        ]
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "assemble-add-reuses-idx",
+      "description": "A catalogue update reusing a pack_idx from the list.",
+      "section": "pack_list_add-s2c-0x1b",
+      "op": "assemble_pack_list",
+      "input": {
+        "frames": [
+          "40011700ffff75000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010100000f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+          "40011b00ffff3a00010f6578616d706c652e7061636b2d30330100000003000303030303030303030303030303030303030303030303030303030303030303020100"
+        ]
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
       ]
     }
   ]

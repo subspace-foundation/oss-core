@@ -50,6 +50,10 @@ from a newer commit and change the commit above and the counts in the test.
   subspace-extensions branch `t/67-pack-settings` (`extension-packet` 0.9.0,
   draft: capability `pack_settings` and `msg` `0x18`–`0x1A`,
   subspace-extensions#67). Replace it with the merge commit once that merges.
+  `decode.json`, `encode.json` and `pack-list.json` were then updated from
+  `5c65d94ff0fd638aa6b64706171aefc3251d3bfe` on subspace-extensions main
+  (`extension-packet` 0.10.0, draft: `msg` `0x1B` `PACK_LIST_ADD`, the
+  catalogue update, subspace-extensions#101).
 - `pack-settings/messages.json`, `entries.json`, `chunks.json`, `writes.json`:
   the `pack-settings` 0.1.0 (draft) bodies, entries lists, chunking and the
   server's write rule, from the same commit `026c506`.

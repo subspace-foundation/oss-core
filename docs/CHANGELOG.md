@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (catalogue update: extension-packet 0.10.0)
+
+**New, additive.** The extension frame knows `msg` `0x1B` `PACK_LIST_ADD` (extension-packet 0.10.0): packs a zone adds to its list during a session, for a client granted `pack_list`, after its `PACK_LIST`.
+
+- New `ext::msg::PACK_LIST_ADD`, `PackListAdd { packs }` and `Message::PackListAdd`. A frame needs 1–255 entries, each with a `pack_idx` unique in the frame.
+- New `split_pack_list_add(packs, max_frame)` splits an update into frames, as `split_pack_list` does for the list. An empty update gives no frames.
+- New `PackListBuilder::add_more` adds an update after the list, refusing one before the list is complete or one that reuses a `pack_idx`. `is_complete` and `total` still describe the `PACK_LIST` frames, while `packs` includes the added entries.
+- `Message` is `#[non_exhaustive]`, so the new variant breaks no match outside the crate.
+- The vendored extension-packet vectors are 0.10.0, and `tests/ext_vectors.rs` accepts the 0.10 minor.
+
 ### oss-proto (shop 0.2.0: experience and rewards)
 
 **Breaking for code that builds these structs with literals or matches `ShopMessage` exhaustively.** `ext::shop` follows shop 0.2.x: an INVENTORY may end with the player's experience, and a new message, REWARD (`0x15`), tells a player what they just earned and why. A 0.1 payload still decodes the same, and a 0.1 reader ignores both additions.

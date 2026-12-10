@@ -8,10 +8,12 @@
 //! that offers `pack_list` gets the pack list in [`PackList`] frames right
 //! after the `CAPS_ACK` instead, so a zone can offer more packs than fit in
 //! one frame: [`split_pack_list`] builds them and [`PackListBuilder`] puts
-//! them back together.
+//! them back together. Packs the zone adds later in the session follow in
+//! [`PackListAdd`] frames ([`split_pack_list_add`],
+//! [`PackListBuilder::add_more`]).
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.8.0, draft), together with
+//! Open SubSpace extension spec (version 0.10.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
@@ -115,6 +117,9 @@ pub mod msg {
     pub const SETTINGS_SET: u8 = 0x19;
     /// The answer to a `SETTINGS_SET` (S2C).
     pub const SETTINGS_RESULT: u8 = 0x1A;
+    /// Packs added to the zone's list during the session, after its
+    /// `PACK_LIST` (S2C).
+    pub const PACK_LIST_ADD: u8 = 0x1B;
 }
 
 /// Capability ids.
@@ -364,6 +369,16 @@ pub struct PackList {
     pub packs: Vec<AckPack>,
 }
 
+/// `PACK_LIST_ADD` (S2C): a catalogue update, packs the zone added to its
+/// list during the session, for a client granted `pack_list`. Sent only
+/// after the session's `PACK_LIST` is complete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackListAdd {
+    /// The new entries (1–255), each `pack_idx` unique and not yet assigned
+    /// in the session.
+    pub packs: Vec<AckPack>,
+}
+
 /// Largest `SHIP_VISUAL` `radius_px`; above it the message is malformed.
 pub const MAX_SHIP_RADIUS_PX: u16 = 1024;
 
@@ -468,6 +483,9 @@ pub enum Message {
     /// `SETTINGS_RESULT` (S2C): the body, read with
     /// [`settings::SettingsResult::decode`].
     SettingsResult(Vec<u8>),
+    /// `PACK_LIST_ADD` (S2C): add it to the list with
+    /// [`PackListBuilder::add_more`].
+    PackListAdd(PackListAdd),
 }
 
 impl Message {
@@ -491,6 +509,7 @@ impl Message {
             Self::Settings(_) => msg::SETTINGS,
             Self::SettingsSet(_) => msg::SETTINGS_SET,
             Self::SettingsResult(_) => msg::SETTINGS_RESULT,
+            Self::PackListAdd(_) => msg::PACK_LIST_ADD,
         }
     }
 }
@@ -526,6 +545,7 @@ fn known_msg(m: u8) -> bool {
             | msg::SETTINGS
             | msg::SETTINGS_SET
             | msg::SETTINGS_RESULT
+            | msg::PACK_LIST_ADD
     )
 }
 
@@ -822,6 +842,51 @@ pub fn split_pack_list(packs: &[AckPack], max_frame: usize) -> Result<Vec<Frame>
     Ok(frames)
 }
 
+/// Splits a catalogue update into `PACK_LIST_ADD` frames of at most
+/// `max_frame` bytes each, as many entries per frame as fit, in the order
+/// given. An empty update gives no frames.
+///
+/// Fails with [`ExtError::Oversize`] if one entry does not fit in a frame on
+/// its own, and with [`ExtError::Malformed`] for an entry the encoder
+/// refuses (a bad pack id, a `pack_idx` of [`CONTROL`] or used twice).
+pub fn split_pack_list_add(packs: &[AckPack], max_frame: usize) -> Result<Vec<Frame>, ExtError> {
+    let mut seen = alloc::collections::BTreeSet::new();
+    if packs
+        .iter()
+        .any(|p| p.pack_idx == CONTROL || !seen.insert(p.pack_idx))
+    {
+        return Err(ExtError::Malformed("pack_idx"));
+    }
+    // header, count
+    let empty = HEADER_LEN + 1;
+    let mut frames = Vec::new();
+    let mut cur: Vec<AckPack> = Vec::new();
+    let mut size = empty;
+    for p in packs {
+        let n = ack_entry_len(p);
+        if empty + n > max_frame {
+            return Err(ExtError::Oversize);
+        }
+        if size + n > max_frame || cur.len() == usize::from(u8::MAX) {
+            frames.push(core::mem::take(&mut cur));
+            size = empty;
+        }
+        cur.push(p.clone());
+        size += n;
+    }
+    if !cur.is_empty() {
+        frames.push(cur);
+    }
+    let frames: Vec<Frame> = frames
+        .into_iter()
+        .map(|packs| Frame::control(Message::PackListAdd(PackListAdd { packs })))
+        .collect();
+    for f in &frames {
+        f.encode(Via::Datagram { max_frame })?;
+    }
+    Ok(frames)
+}
+
 /// Puts a pack list back together from its `PACK_LIST` frames (spec page
 /// `extension-packet`, "Assembling the list"). Feed it each frame's
 /// [`PackList`] in arrival order; a frame it refuses is dropped whole and the
@@ -829,6 +894,8 @@ pub fn split_pack_list(packs: &[AckPack], max_frame: usize) -> Result<Vec<Frame>
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PackListBuilder {
     total: Option<u16>,
+    /// Entries from `PACK_LIST` frames; `PACK_LIST_ADD` entries come after.
+    listed: usize,
     packs: Vec<AckPack>,
     idx: alloc::collections::BTreeSet<u16>,
 }
@@ -846,7 +913,7 @@ impl PackListBuilder {
         if self.total.is_some_and(|t| t != frame.total) {
             return Err(ExtError::Malformed("PACK_LIST total changed"));
         }
-        if self.packs.len() + frame.packs.len() > usize::from(frame.total) {
+        if self.listed + frame.packs.len() > usize::from(frame.total) {
             return Err(ExtError::Malformed("PACK_LIST entries beyond total"));
         }
         let mut fresh = alloc::collections::BTreeSet::new();
@@ -857,6 +924,28 @@ impl PackListBuilder {
         }
         self.total = Some(frame.total);
         self.idx.extend(fresh);
+        self.listed += frame.packs.len();
+        self.packs.extend(frame.packs.iter().cloned());
+        Ok(())
+    }
+
+    /// Adds a catalogue update's entries after the list. [`ExtError::Malformed`]
+    /// when the list is not complete yet, the frame has no entries, or an
+    /// entry's `pack_idx` is already in the list.
+    pub fn add_more(&mut self, frame: &PackListAdd) -> Result<(), ExtError> {
+        if !self.is_complete() {
+            return Err(ExtError::Malformed("PACK_LIST_ADD before the list"));
+        }
+        if frame.packs.is_empty() {
+            return Err(ExtError::Malformed("pack_count"));
+        }
+        let mut fresh = alloc::collections::BTreeSet::new();
+        if frame.packs.iter().any(|p| {
+            p.pack_idx == CONTROL || self.idx.contains(&p.pack_idx) || !fresh.insert(p.pack_idx)
+        }) {
+            return Err(ExtError::Malformed("pack_idx"));
+        }
+        self.idx.extend(fresh);
         self.packs.extend(frame.packs.iter().cloned());
         Ok(())
     }
@@ -866,13 +955,12 @@ impl PackListBuilder {
         self.total
     }
 
-    /// Whether the list holds `total` entries.
+    /// Whether the `PACK_LIST` frames brought the list to `total` entries.
     pub fn is_complete(&self) -> bool {
-        self.total
-            .is_some_and(|t| self.packs.len() == usize::from(t))
+        self.total.is_some_and(|t| self.listed == usize::from(t))
     }
 
-    /// The entries so far, in arrival order.
+    /// The entries so far, in arrival order, `PACK_LIST_ADD` ones included.
     pub fn packs(&self) -> &[AckPack] {
         &self.packs
     }
@@ -977,6 +1065,15 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
             }
             Message::PackList(PackList {
                 total,
+                packs: decode_ack_packs(&mut r, count)?,
+            })
+        }
+        msg::PACK_LIST_ADD => {
+            let count = r.u8()?;
+            if count == 0 {
+                return Err(ExtError::Malformed("pack_count"));
+            }
+            Message::PackListAdd(PackListAdd {
                 packs: decode_ack_packs(&mut r, count)?,
             })
         }
@@ -1206,6 +1303,12 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
                 return Err(ExtError::Malformed("PACK_LIST count above total"));
             }
             out.extend_from_slice(&l.total.to_le_bytes());
+            encode_ack_packs(&l.packs, out)?;
+        }
+        Message::PackListAdd(l) => {
+            if l.packs.is_empty() {
+                return Err(ExtError::Malformed("pack_count"));
+            }
             encode_ack_packs(&l.packs, out)?;
         }
         Message::PackWant { sha256 } => out.extend_from_slice(sha256),
@@ -1739,6 +1842,91 @@ mod tests {
         list.add(&part(4, 2..4)).unwrap();
         assert!(list.is_complete());
         assert_eq!(list.packs(), &packs[..]);
+    }
+
+    #[test]
+    fn pack_list_add_splits_and_follows_the_list() {
+        let packs = ack_packs(30, 20);
+        let (list_part, added) = packs.split_at(4);
+        let via = Via::Datagram {
+            max_frame: DEFAULT_FRAME_LIMIT,
+        };
+        let mut list = PackListBuilder::new();
+        for f in split_pack_list(list_part, DEFAULT_FRAME_LIMIT).unwrap() {
+            let Message::PackList(l) = f.message else {
+                panic!("not PACK_LIST");
+            };
+            list.add(&l).unwrap();
+        }
+        // 26 entries of 62 bytes: 7 per 480-byte frame
+        let frames = split_pack_list_add(added, DEFAULT_FRAME_LIMIT).unwrap();
+        assert_eq!(frames.len(), 4);
+        for f in &frames {
+            let bytes = f.encode(via).unwrap();
+            assert!(bytes.len() <= DEFAULT_FRAME_LIMIT);
+            let Message::PackListAdd(l) = Frame::decode(&bytes, via).unwrap().message else {
+                panic!("not PACK_LIST_ADD");
+            };
+            list.add_more(&l).unwrap();
+        }
+        assert!(list.is_complete());
+        assert_eq!(list.total(), Some(4));
+        assert_eq!(list.packs(), &packs[..]);
+        assert_eq!(split_pack_list_add(&[], DEFAULT_FRAME_LIMIT), Ok(vec![]));
+    }
+
+    #[test]
+    fn pack_list_add_refusals() {
+        let packs = ack_packs(4, 10);
+        let add = |r: core::ops::Range<usize>| PackListAdd {
+            packs: packs[r].to_vec(),
+        };
+        // before the list is complete
+        let mut list = PackListBuilder::new();
+        assert!(list.add_more(&add(0..1)).is_err());
+        list.add(&PackList {
+            total: 2,
+            packs: packs[0..1].to_vec(),
+        })
+        .unwrap();
+        assert!(list.add_more(&add(2..3)).is_err());
+        list.add(&PackList {
+            total: 2,
+            packs: packs[1..2].to_vec(),
+        })
+        .unwrap();
+        let before = list.clone();
+        // a pack_idx already listed, next to a fresh one; and no entries
+        assert!(list.add_more(&add(1..3)).is_err());
+        assert!(list.add_more(&add(2..2)).is_err());
+        assert_eq!(list, before);
+        // an empty frame neither encodes nor decodes
+        let empty = Frame::control(Message::PackListAdd(PackListAdd { packs: vec![] }));
+        let via = Via::Datagram {
+            max_frame: DEFAULT_FRAME_LIMIT,
+        };
+        assert!(empty.encode(via).is_err());
+        // the list's PACK_LIST frames are over once it is complete
+        assert!(
+            list.add(&PackList {
+                total: 2,
+                packs: packs[2..3].to_vec(),
+            })
+            .is_err()
+        );
+        list.add_more(&add(2..4)).unwrap();
+        assert_eq!(list.packs(), &packs[..]);
+        // an entry that can never fit, and a repeated pack_idx
+        assert_eq!(
+            split_pack_list_add(&ack_packs(1, 64), 100),
+            Err(ExtError::Oversize)
+        );
+        let mut dup = ack_packs(3, 10);
+        dup[2].pack_idx = 0;
+        assert!(matches!(
+            split_pack_list_add(&dup, DEFAULT_FRAME_LIMIT),
+            Err(ExtError::Malformed(_))
+        ));
     }
 
     #[test]
