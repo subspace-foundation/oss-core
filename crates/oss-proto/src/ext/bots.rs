@@ -1,19 +1,36 @@
-//! Bots `DATA` payloads (spec page `bots`, 0.1.0 draft).
+//! Bots `DATA` payloads (spec page `bots`, 0.2.0 draft).
 //!
 //! These bytes travel inside [`Message::Data`](super::Message::Data) on the
 //! Bots pack's `pack_idx`. The pack asks for the arena's bots
 //! ([`BotsMessage::ListReq`]) and, for a player the server lets manage them,
-//! adds and removes bots ([`BotsMessage::AddReq`], [`BotsMessage::RemoveReq`],
+//! adds bots ([`BotsMessage::AddReq`]), changes their team and priority
+//! ([`BotsMessage::SetReq`]), sets how many players a team fields
+//! ([`BotsMessage::MatchReq`]), and removes bots ([`BotsMessage::RemoveReq`],
 //! [`BotsMessage::RemoveAllReq`]). The server, which alone decides who may,
 //! answers with [`BotsMessage::List`] and [`BotsMessage::Result`]. A server
 //! never acts on a `LIST` or `RESULT` received from a client.
 //!
+//! [`who_plays`] places an arena's bots so they make room for pilots, and
+//! [`room`] applies the limits to one `ADD_REQ`.
+//!
+//! 0.2.0 is not compatible with 0.1.0 on the wire: `ADD_REQ` and `LIST`
+//! entries carry a priority, and `LIST` ends with the match sizes. The pack
+//! and the server move together.
+//!
 //! ```
 //! use oss_proto::ext::bots::{Behaviour, BotsMessage};
 //!
-//! let add = BotsMessage::AddReq { ship: 3, behaviour: Behaviour::Roam, team: 1, name: "Sparrow".into() };
+//! let add = BotsMessage::AddReq {
+//!     ship: 3,
+//!     behaviour: Behaviour::Roam,
+//!     team: 1,
+//!     priority: 5,
+//!     name: "Sparrow".into(),
+//!     route: None,
+//!     region: None,
+//! };
 //! let bytes = add.encode().unwrap();
-//! assert_eq!(bytes[..6], [0x02, 0x03, 0x02, 0x01, 0x00, 0x07]);
+//! assert_eq!(bytes[..7], [0x02, 0x03, 0x02, 0x01, 0x00, 0x05, 0x07]);
 //! assert_eq!(BotsMessage::decode(&bytes).unwrap(), add);
 //! ```
 
@@ -31,6 +48,10 @@ pub mod kind {
     pub const REMOVE_REQ: u8 = 0x03;
     /// Client asks for every bot in the arena to go.
     pub const REMOVE_ALL_REQ: u8 = 0x04;
+    /// Client sets a bot's team and priority.
+    pub const SET_REQ: u8 = 0x05;
+    /// Client sets or removes a team's match size.
+    pub const MATCH_REQ: u8 = 0x06;
     /// Server sends the arena's bots.
     pub const LIST: u8 = 0x10;
     /// Server answers a request.
@@ -55,6 +76,15 @@ pub mod code {
     pub const NO_SUCH_BOT: u8 = 6;
     /// The server cannot start bots now.
     pub const UNAVAILABLE: u8 = 7;
+    /// The arena's map has no region of that name.
+    pub const NO_SUCH_REGION: u8 = 8;
+    /// The arena already has [`MAX_MATCHES`](super::MAX_MATCHES) teams with a
+    /// match size.
+    pub const TOO_MANY_MATCHES: u8 = 9;
+    /// The team is the server's spectator frequency.
+    pub const BAD_TEAM: u8 = 10;
+    /// The player has added as many bots as one player may.
+    pub const YOUR_LIMIT: u8 = 11;
 }
 
 /// The most bots one arena takes, and so the most entries in a `LIST`.
@@ -63,6 +93,18 @@ pub const MAX_BOTS: usize = 16;
 pub const MAX_NAME: usize = 20;
 /// The highest team (frequency) a bot may be put on.
 pub const MAX_TEAM: u16 = 9999;
+/// The highest priority; the lowest is 1.
+pub const MAX_PRIORITY: u8 = 9;
+/// The most players a match size lets a team field.
+pub const MAX_MATCH_SIZE: u8 = 16;
+/// The most teams with a match size in one arena, and so in a `LIST`.
+pub const MAX_MATCHES: usize = 8;
+/// The most waypoints in a patrol route.
+pub const MAX_WAYPOINTS: usize = 16;
+/// The highest waypoint tile coordinate.
+pub const MAX_TILE: u16 = 1023;
+/// The longest region name.
+pub const MAX_REGION: usize = 32;
 
 /// Why a payload or a name was refused, by the spec's error names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +115,8 @@ pub enum BotsError {
     UnknownMsg(u8),
     /// A field outside its allowed values.
     Malformed(&'static str),
-    /// A `LIST` with more than [`MAX_BOTS`] entries.
+    /// A `LIST` with more than [`MAX_BOTS`] entries or more than
+    /// [`MAX_MATCHES`] match sizes.
     TooMany,
     /// A name that breaks the name rules ([`check_name`]).
     BadName,
@@ -98,7 +141,10 @@ impl fmt::Display for BotsError {
             Self::Truncated => f.write_str("payload ends early"),
             Self::UnknownMsg(t) => write!(f, "unknown bots message 0x{t:02x}"),
             Self::Malformed(field) => write!(f, "{field} out of range"),
-            Self::TooMany => write!(f, "more than {MAX_BOTS} bots in a list"),
+            Self::TooMany => write!(
+                f,
+                "more than {MAX_BOTS} bots or {MAX_MATCHES} match sizes in a list"
+            ),
             Self::BadName => f.write_str("not a bot name"),
         }
     }
@@ -109,8 +155,17 @@ impl fmt::Display for BotsError {
 pub enum Behaviour {
     /// Stays in its ship where it entered, and does not fire (1).
     Idle,
-    /// Flies about the arena and fires (2).
+    /// Flies about the arena and fires at enemies it meets (2).
     Roam,
+    /// Flies at the nearest enemy and fires at it; roams when there is none
+    /// (3).
+    Chase,
+    /// Flies its route of waypoints round and round, firing at enemies on the
+    /// way (4). An `ADD_REQ` for it carries the route.
+    Patrol,
+    /// Stays in its map region and fights enemies inside it (5). An
+    /// `ADD_REQ` for it carries the region.
+    Guard,
 }
 
 impl Behaviour {
@@ -119,6 +174,9 @@ impl Behaviour {
         match self {
             Self::Idle => 1,
             Self::Roam => 2,
+            Self::Chase => 3,
+            Self::Patrol => 4,
+            Self::Guard => 5,
         }
     }
 
@@ -127,15 +185,22 @@ impl Behaviour {
         match b {
             1 => Some(Self::Idle),
             2 => Some(Self::Roam),
+            3 => Some(Self::Chase),
+            4 => Some(Self::Patrol),
+            5 => Some(Self::Guard),
             _ => None,
         }
     }
 
-    /// The spec's name: `"idle"` or `"roam"`.
+    /// The spec's name: `"idle"`, `"roam"`, `"chase"`, `"patrol"` or
+    /// `"guard"`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Idle => "idle",
             Self::Roam => "roam",
+            Self::Chase => "chase",
+            Self::Patrol => "patrol",
+            Self::Guard => "guard",
         }
     }
 
@@ -144,6 +209,9 @@ impl Behaviour {
         match s {
             "idle" => Some(Self::Idle),
             "roam" => Some(Self::Roam),
+            "chase" => Some(Self::Chase),
+            "patrol" => Some(Self::Patrol),
+            "guard" => Some(Self::Guard),
             _ => None,
         }
     }
@@ -156,8 +224,10 @@ pub enum State {
     Joining,
     /// In the arena (2).
     Playing,
-    /// On its way out (3).
+    /// Stepping aside: spectating, still in the arena (3).
     Leaving,
+    /// Kept, out of the arena until its team has room (4).
+    Waiting,
 }
 
 impl State {
@@ -167,6 +237,7 @@ impl State {
             Self::Joining => 1,
             Self::Playing => 2,
             Self::Leaving => 3,
+            Self::Waiting => 4,
         }
     }
 
@@ -176,6 +247,7 @@ impl State {
             1 => Some(Self::Joining),
             2 => Some(Self::Playing),
             3 => Some(Self::Leaving),
+            4 => Some(Self::Waiting),
             _ => None,
         }
     }
@@ -186,6 +258,7 @@ impl State {
             Self::Joining => "joining",
             Self::Playing => "playing",
             Self::Leaving => "leaving",
+            Self::Waiting => "waiting",
         }
     }
 
@@ -195,6 +268,7 @@ impl State {
             "joining" => Some(Self::Joining),
             "playing" => Some(Self::Playing),
             "leaving" => Some(Self::Leaving),
+            "waiting" => Some(Self::Waiting),
             _ => None,
         }
     }
@@ -211,9 +285,23 @@ pub struct BotEntry {
     pub behaviour: Behaviour,
     /// Its team, 0–[`MAX_TEAM`].
     pub team: u16,
+    /// 1–[`MAX_PRIORITY`]; higher plays first.
+    pub priority: u8,
     /// Its name, 1–[`MAX_NAME`] printable ASCII characters.
     pub name: String,
 }
+
+/// One team's match size in a `LIST`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MatchSize {
+    /// The team, 0–[`MAX_TEAM`].
+    pub team: u16,
+    /// How many players it fields, pilots and bots together, 1–[`MAX_MATCH_SIZE`].
+    pub size: u8,
+}
+
+/// A waypoint: a tile, each coordinate 0–[`MAX_TILE`].
+pub type Waypoint = (u16, u16);
 
 /// A Bots payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,9 +316,17 @@ pub enum BotsMessage {
         behaviour: Behaviour,
         /// 0–[`MAX_TEAM`].
         team: u16,
+        /// 1–[`MAX_PRIORITY`].
+        priority: u8,
         /// 0–[`MAX_NAME`] printable ASCII characters; empty asks the server
         /// to choose.
         name: String,
+        /// For [`Behaviour::Patrol`] only, and then required: 1–[`MAX_WAYPOINTS`]
+        /// waypoints, in the order flown.
+        route: Option<Vec<Waypoint>>,
+        /// For [`Behaviour::Guard`] only, and then required: the map region,
+        /// 1–[`MAX_REGION`] printable ASCII characters.
+        region: Option<String>,
     },
     /// `REMOVE_REQ` (C2S, `0x03`).
     RemoveReq {
@@ -239,6 +335,22 @@ pub enum BotsMessage {
     },
     /// `REMOVE_ALL_REQ` (C2S, `0x04`).
     RemoveAllReq,
+    /// `SET_REQ` (C2S, `0x05`): a bot's new team and priority.
+    SetReq {
+        /// The bot, 1–[`MAX_NAME`] printable ASCII characters.
+        name: String,
+        /// 0–[`MAX_TEAM`].
+        team: u16,
+        /// 1–[`MAX_PRIORITY`].
+        priority: u8,
+    },
+    /// `MATCH_REQ` (C2S, `0x06`): sets or removes one team's match size.
+    MatchReq {
+        /// 0–[`MAX_TEAM`].
+        team: u16,
+        /// 1–[`MAX_MATCH_SIZE`], or 0 to remove the team's match size.
+        size: u8,
+    },
     /// `LIST` (S2C, `0x10`).
     List {
         /// The receiver may add and remove bots here.
@@ -247,16 +359,19 @@ pub enum BotsMessage {
         max: u8,
         /// The bots, in the order they were added; at most [`MAX_BOTS`].
         bots: Vec<BotEntry>,
+        /// The arena's match sizes, in increasing order of team, each team
+        /// once; at most [`MAX_MATCHES`].
+        matches: Vec<MatchSize>,
     },
     /// `RESULT` (S2C, `0x11`).
     Result {
         /// The type byte of the request answered, [`kind::LIST_REQ`] to
-        /// [`kind::REMOVE_ALL_REQ`].
+        /// [`kind::MATCH_REQ`].
         request: u8,
         /// A [`code`] value, or another value reported as is.
         code: u8,
-        /// For [`code::TOO_FAST`], the seconds until the player may ask
-        /// again.
+        /// The seconds until the player may ask again. A server writes it only
+        /// with [`code::TOO_FAST`]; decoding reads it whatever the code.
         seconds: Option<u16>,
     },
 }
@@ -290,13 +405,18 @@ impl<'a> Rd<'a> {
 
     /// A length byte and a name of `min`–[`MAX_NAME`] printable ASCII bytes.
     fn name(&mut self, min: usize) -> Result<String, BotsError> {
+        self.text(min, MAX_NAME, "name")
+    }
+
+    /// A length byte and `min`–`max` printable ASCII bytes.
+    fn text(&mut self, min: usize, max: usize, what: &'static str) -> Result<String, BotsError> {
         let n = usize::from(self.u8()?);
-        if n < min || n > MAX_NAME {
-            return Err(BotsError::Malformed("name length"));
+        if n < min || n > max {
+            return Err(BotsError::Malformed(what));
         }
         let raw = self.bytes(n)?;
         if !raw.iter().all(|&c| (0x20..=0x7e).contains(&c)) {
-            return Err(BotsError::Malformed("name"));
+            return Err(BotsError::Malformed(what));
         }
         Ok(raw.iter().map(|&c| char::from(c)).collect())
     }
@@ -318,12 +438,28 @@ fn team(v: u16) -> Result<u16, BotsError> {
     }
 }
 
+fn priority(v: u8) -> Result<u8, BotsError> {
+    if (1..=MAX_PRIORITY).contains(&v) {
+        Ok(v)
+    } else {
+        Err(BotsError::Malformed("priority"))
+    }
+}
+
+fn tile(v: u16) -> Result<u16, BotsError> {
+    if v <= MAX_TILE {
+        Ok(v)
+    } else {
+        Err(BotsError::Malformed("waypoint"))
+    }
+}
+
 fn behaviour(v: u8) -> Result<Behaviour, BotsError> {
     Behaviour::from_byte(v).ok_or(BotsError::Malformed("behaviour"))
 }
 
 fn request(v: u8) -> Result<u8, BotsError> {
-    if (kind::LIST_REQ..=kind::REMOVE_ALL_REQ).contains(&v) {
+    if (kind::LIST_REQ..=kind::MATCH_REQ).contains(&v) {
         Ok(v)
     } else {
         Err(BotsError::Malformed("request"))
@@ -331,16 +467,31 @@ fn request(v: u8) -> Result<u8, BotsError> {
 }
 
 fn put_name(out: &mut Vec<u8>, name: &str, min: usize) -> Result<(), BotsError> {
-    let b = name.as_bytes();
-    if b.len() < min || b.len() > MAX_NAME {
-        return Err(BotsError::Malformed("name length"));
-    }
-    if !b.iter().all(|&c| (0x20..=0x7e).contains(&c)) {
-        return Err(BotsError::Malformed("name"));
+    put_text(out, name, min, MAX_NAME, "name")
+}
+
+fn put_text(
+    out: &mut Vec<u8>,
+    text: &str,
+    min: usize,
+    max: usize,
+    what: &'static str,
+) -> Result<(), BotsError> {
+    let b = text.as_bytes();
+    if b.len() < min || b.len() > max || !b.iter().all(|&c| (0x20..=0x7e).contains(&c)) {
+        return Err(BotsError::Malformed(what));
     }
     out.push(b.len() as u8);
     out.extend_from_slice(b);
     Ok(())
+}
+
+fn match_size(v: u8) -> Result<u8, BotsError> {
+    if (1..=MAX_MATCH_SIZE).contains(&v) {
+        Ok(v)
+    } else {
+        Err(BotsError::Malformed("size"))
+    }
 }
 
 impl BotsMessage {
@@ -354,16 +505,56 @@ impl BotsMessage {
                 let ship = ship(r.u8()?)?;
                 let behaviour = behaviour(r.u8()?)?;
                 let team = team(r.u16()?)?;
+                let priority = priority(r.u8()?)?;
                 let name = r.name(0)?;
+                let (mut route, mut region) = (None, None);
+                match behaviour {
+                    Behaviour::Patrol => {
+                        let n = usize::from(r.u8()?);
+                        if n == 0 || n > MAX_WAYPOINTS {
+                            return Err(BotsError::Malformed("waypoint count"));
+                        }
+                        let mut points = Vec::with_capacity(n);
+                        for _ in 0..n {
+                            let x = tile(r.u16()?)?;
+                            let y = tile(r.u16()?)?;
+                            points.push((x, y));
+                        }
+                        route = Some(points);
+                    }
+                    Behaviour::Guard => region = Some(r.text(1, MAX_REGION, "region")?),
+                    _ => {}
+                }
                 Ok(Self::AddReq {
                     ship,
                     behaviour,
                     team,
+                    priority,
                     name,
+                    route,
+                    region,
                 })
             }
             kind::REMOVE_REQ => Ok(Self::RemoveReq { name: r.name(1)? }),
             kind::REMOVE_ALL_REQ => Ok(Self::RemoveAllReq),
+            kind::SET_REQ => {
+                let name = r.name(1)?;
+                let team = team(r.u16()?)?;
+                let priority = priority(r.u8()?)?;
+                Ok(Self::SetReq {
+                    name,
+                    team,
+                    priority,
+                })
+            }
+            kind::MATCH_REQ => {
+                let team = team(r.u16()?)?;
+                let size = r.u8()?;
+                if size > MAX_MATCH_SIZE {
+                    return Err(BotsError::Malformed("size"));
+                }
+                Ok(Self::MatchReq { team, size })
+            }
             kind::LIST => {
                 let manage = r.u8()? & 1 != 0;
                 let max = r.u8()?;
@@ -380,16 +571,36 @@ impl BotsMessage {
                     let ship = ship(r.u8()?)?;
                     let behaviour = behaviour(r.u8()?)?;
                     let team = team(r.u16()?)?;
+                    let priority = priority(r.u8()?)?;
                     let name = r.name(1)?;
                     bots.push(BotEntry {
                         state,
                         ship,
                         behaviour,
                         team,
+                        priority,
                         name,
                     });
                 }
-                Ok(Self::List { manage, max, bots })
+                let n = usize::from(r.u8()?);
+                if n > MAX_MATCHES {
+                    return Err(BotsError::TooMany);
+                }
+                let mut matches: Vec<MatchSize> = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let t = team(r.u16()?)?;
+                    if matches.last().is_some_and(|m| m.team >= t) {
+                        return Err(BotsError::Malformed("match sizes order"));
+                    }
+                    let size = match_size(r.u8()?)?;
+                    matches.push(MatchSize { team: t, size });
+                }
+                Ok(Self::List {
+                    manage,
+                    max,
+                    bots,
+                    matches,
+                })
             }
             kind::RESULT => {
                 let request = request(r.u8()?)?;
@@ -415,29 +626,87 @@ impl BotsMessage {
                 ship: s,
                 behaviour,
                 team: t,
+                priority: p,
                 name,
+                route,
+                region,
             } => {
                 out.extend_from_slice(&[kind::ADD_REQ, ship(*s)?, behaviour.byte()]);
                 out.extend_from_slice(&team(*t)?.to_le_bytes());
+                out.push(priority(*p)?);
                 put_name(&mut out, name, 0)?;
+                match (behaviour, route, region) {
+                    (Behaviour::Patrol, Some(points), None) => {
+                        if points.is_empty() || points.len() > MAX_WAYPOINTS {
+                            return Err(BotsError::Malformed("waypoint count"));
+                        }
+                        out.push(points.len() as u8);
+                        for &(x, y) in points {
+                            out.extend_from_slice(&tile(x)?.to_le_bytes());
+                            out.extend_from_slice(&tile(y)?.to_le_bytes());
+                        }
+                    }
+                    (Behaviour::Guard, None, Some(region)) => {
+                        put_text(&mut out, region, 1, MAX_REGION, "region")?;
+                    }
+                    (Behaviour::Patrol | Behaviour::Guard, _, _) => {
+                        return Err(BotsError::Malformed("route or region"));
+                    }
+                    (_, None, None) => {}
+                    _ => return Err(BotsError::Malformed("route or region")),
+                }
             }
             Self::RemoveReq { name } => {
                 out.push(kind::REMOVE_REQ);
                 put_name(&mut out, name, 1)?;
             }
             Self::RemoveAllReq => out.push(kind::REMOVE_ALL_REQ),
-            Self::List { manage, max, bots } => {
+            Self::SetReq {
+                name,
+                team: t,
+                priority: p,
+            } => {
+                out.push(kind::SET_REQ);
+                put_name(&mut out, name, 1)?;
+                out.extend_from_slice(&team(*t)?.to_le_bytes());
+                out.push(priority(*p)?);
+            }
+            Self::MatchReq { team: t, size } => {
+                if *size > MAX_MATCH_SIZE {
+                    return Err(BotsError::Malformed("size"));
+                }
+                out.push(kind::MATCH_REQ);
+                out.extend_from_slice(&team(*t)?.to_le_bytes());
+                out.push(*size);
+            }
+            Self::List {
+                manage,
+                max,
+                bots,
+                matches,
+            } => {
                 if usize::from(*max) > MAX_BOTS {
                     return Err(BotsError::Malformed("max"));
                 }
-                if bots.len() > MAX_BOTS {
+                if bots.len() > MAX_BOTS || matches.len() > MAX_MATCHES {
                     return Err(BotsError::TooMany);
                 }
                 out.extend_from_slice(&[kind::LIST, u8::from(*manage), *max, bots.len() as u8]);
                 for b in bots {
                     out.extend_from_slice(&[b.state.byte(), ship(b.ship)?, b.behaviour.byte()]);
                     out.extend_from_slice(&team(b.team)?.to_le_bytes());
+                    out.push(priority(b.priority)?);
                     put_name(&mut out, &b.name, 1)?;
+                }
+                out.push(matches.len() as u8);
+                let mut last: Option<u16> = None;
+                for m in matches {
+                    if last.is_some_and(|l| l >= m.team) {
+                        return Err(BotsError::Malformed("match sizes order"));
+                    }
+                    last = Some(m.team);
+                    out.extend_from_slice(&team(m.team)?.to_le_bytes());
+                    out.push(match_size(m.size)?);
                 }
             }
             Self::Result {
@@ -473,4 +742,92 @@ pub fn check_name(name: &str) -> Result<(), BotsError> {
 /// Whether two bot names are the same name (ASCII case is ignored).
 pub fn same_name(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
+}
+
+/// One bot as [`who_plays`] places it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seat {
+    /// Its team.
+    pub team: u16,
+    /// 1–[`MAX_PRIORITY`].
+    pub priority: u8,
+}
+
+/// Places an arena's bots so they make room for pilots (the spec's
+/// `who_plays`). `bots` are in the order they were added; `match_size` gives
+/// a team's match size, if it has one, and `pilots` how many pilots (players
+/// who are not bots, in a ship) it has. For each team with a match size, its
+/// bots by priority (highest first) and then by when they were added
+/// (earliest first) fill the room the pilots leave, and the rest wait; a team
+/// without one plays all its bots. The result says, for each bot in order,
+/// whether it plays.
+pub fn who_plays(
+    bots: &[Seat],
+    match_size: impl Fn(u16) -> Option<u8>,
+    pilots: impl Fn(u16) -> u32,
+) -> Vec<bool> {
+    let mut play = alloc::vec![true; bots.len()];
+    let mut teams: Vec<u16> = bots.iter().map(|b| b.team).collect();
+    teams.sort_unstable();
+    teams.dedup();
+    for t in teams {
+        let Some(size) = match_size(t) else { continue };
+        let mut room = u32::from(size).saturating_sub(pilots(t));
+        let mut order: Vec<usize> = (0..bots.len()).filter(|&i| bots[i].team == t).collect();
+        // stable: equal priorities stay in the order they were added
+        order.sort_by(|&a, &b| bots[b].priority.cmp(&bots[a].priority));
+        for i in order {
+            if room > 0 {
+                room -= 1;
+            } else {
+                play[i] = false;
+            }
+        }
+    }
+    play
+}
+
+/// The numbers [`room`] judges an `ADD_REQ` by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The most bots the arena has, 0–[`MAX_BOTS`].
+    pub arena_limit: u8,
+    /// The most bots all arenas have together; 0 turns bots off.
+    pub zone_limit: u16,
+    /// The most bots one player has added that still exist, if the server
+    /// states one.
+    pub player_limit: Option<u16>,
+    /// The arena's bots now, waiting ones included.
+    pub arena_bots: u16,
+    /// The zone's bots now.
+    pub zone_bots: u16,
+    /// The bots the asking player has added that still exist.
+    pub player_bots: u16,
+}
+
+/// What the limits say (the spec's `room`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Room {
+    /// `LIST`'s `max` for the arena.
+    pub max: u8,
+    /// The `RESULT` code an `ADD_REQ` gets from the limits: [`code::DONE`]
+    /// when they allow it, else [`code::UNAVAILABLE`], [`code::FULL`] or
+    /// [`code::YOUR_LIMIT`], checked in that order.
+    pub add: u8,
+}
+
+/// Applies the [`Limits`] to one `ADD_REQ`.
+pub fn room(l: Limits) -> Room {
+    let left = l.zone_limit.saturating_sub(l.zone_bots);
+    let max = u16::from(l.arena_limit).min(l.arena_bots.saturating_add(left)) as u8;
+    let add = if l.zone_limit == 0 {
+        code::UNAVAILABLE
+    } else if l.arena_bots >= u16::from(l.arena_limit) || l.zone_bots >= l.zone_limit {
+        code::FULL
+    } else if l.player_limit.is_some_and(|p| l.player_bots >= p) {
+        code::YOUR_LIMIT
+    } else {
+        code::DONE
+    };
+    Room { max, add }
 }
