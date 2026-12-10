@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (bots 0.4.0: skill and senses)
+
+**Breaking for code that builds these structs or variants with literals.** `ext::bots` follows bots 0.4.0: a bot's skill (0.3.0) and senses (0.4.0), each optional at the end of `ADD_REQ`, `SET_REQ` and `LIST`. 0.2.0 and 0.3.0 payloads still decode, with the missing fields `None`, and an older reader ignores the new bytes.
+
+- New `Skill` (`Default`, `Easy`, `Normal`, `Hard`, `Expert`), `Senses` (`Default`, `Human`, `Machine`) and `ArenaSenses { default, machine }`.
+- **`BotsMessage::AddReq` and `SetReq` gained `skill: Option<Skill>` and `senses: Option<Senses>`.** In `SET_REQ`, `None` leaves the bot's as it is. Encoding refuses senses without a skill.
+- **`BotsMessage::List` gained `senses: ArenaSenses`** (`flags` bits 1 and 2), and **`BotEntry` gained `skill` and `senses`**, which are `Some` when the `LIST` carries them. In one `LIST`, either every bot has them or none does; a bot's senses are `Human` or `Machine`, and need its skill.
+- The vendored `bots/messages.json` is 0.4.0 (200 cases), and `tests/ext_vectors.rs` accepts the 0.2 to 0.4 minors.
+
 ### oss-proto (catalogue update: extension-packet 0.10.0)
 
 **New, additive.** The extension frame knows `msg` `0x1B` `PACK_LIST_ADD` (extension-packet 0.10.0): packs a zone adds to its list during a session, for a client granted `pack_list`, after its `PACK_LIST`.
