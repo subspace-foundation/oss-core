@@ -53,6 +53,7 @@ use core::fmt;
 pub mod bots;
 pub mod commands;
 pub mod compress;
+pub mod matchmaking;
 pub mod pos;
 pub mod rate;
 pub mod settings;

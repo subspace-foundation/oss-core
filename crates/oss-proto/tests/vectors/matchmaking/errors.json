@@ -1,0 +1,1404 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "matchmaking",
+  "spec_version": "0.2.0",
+  "description": "Payloads and messages that must be refused, and why.",
+  "cases": [
+    {
+      "id": "decode-empty",
+      "description": "No bytes at all.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": ""
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-type-c2s",
+      "description": "Type 0x07 is not a matchmaking message.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "07"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-type-s2c",
+      "description": "Type 0x17 is not a matchmaking message.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "17"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-unknown-type-zero",
+      "description": "Type 0x00 is not a matchmaking message.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "00"
+      },
+      "expect": {
+        "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-over-frame",
+      "description": "473 bytes: one more than a DATA frame carries.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-join-truncated-req",
+      "description": "JOIN ends inside req.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0207"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-join-truncated-name",
+      "description": "JOIN's queue name says 3 bytes, 2 present.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "020700033276"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-join-empty-queue",
+      "description": "JOIN needs a queue name.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "02070000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-join-long-queue",
+      "description": "A 17-byte queue name.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "020700116161616161616161616161616161616161"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-leave-bad-utf8",
+      "description": "Invalid UTF-8 in the queue name.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "payload_hex": "03080002c328"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-sub-accept-truncated",
+      "description": "SUB_ACCEPT ends inside match_id.",
+      "section": "sub_accept-c2s-0x04",
+      "op": "decode",
+      "input": {
+        "payload_hex": "0409002a0000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-truncated-count",
+      "description": "QUEUES without its count.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-missing-queue",
+      "description": "QUEUES says 1 queue and has none.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1101"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-nine",
+      "description": "9 queues: more than 8.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110902713000030000ffff00000002713100030000ffff00000002713200030000ffff00000002713300030000ffff00000002713400030000ffff00000002713500030000ffff00000002713600030000ffff00000002713700030000ffff00000002713800030000ffff000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-queues-duplicate",
+      "description": "The same queue name twice.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11020332763200030000ffff0000000332763200030000ffff000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-bad-state",
+      "description": "Player state 3 is not defined.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11010332763200030000ffff030000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-empty-name",
+      "description": "A queue with an empty name.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11010000030000ffff000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-long-description",
+      "description": "A 33-byte description.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1101016121646464646464646464646464646464646464646464646464646464646464646464030000ffff000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-truncated-wait",
+      "description": "QUEUES ends inside wait.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "11010332763200030000ffff0000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-phase-zero",
+      "description": "Phase 0 is not defined.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320070170000020a000300ffffff01046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-phase-five",
+      "description": "Phase 5 is not defined.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320570170000020a000300ffffff01046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-one-team",
+      "description": "A match needs at least 2 teams.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000010a000300ffffff01046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-five-teams",
+      "description": "More than 4 teams.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000050a000300ffffff01046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-win-pct",
+      "description": "A win % of 101.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000020a000300ffff6501046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-no-slots",
+      "description": "A team with 0 slots.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000020a000300ffffff00046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-nine-slots",
+      "description": "A team with 9 slots.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000020a000300ffffff09046c756d6101020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-ship",
+      "description": "Ship 9 is not a ship.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000020a000300ffffff01046c756d6109020000b00414000100ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-long-name",
+      "description": "A 21-byte player name.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a0000000332763204701700000201000000ffffff011561616161616161616161616161616161616161616100ff0000ffff02000000ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-same-freq",
+      "description": "Two teams on frequency 10.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000033276320470170000020a000000ffffff010000ff0000ffff0a000000ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-seventeen-slots",
+      "description": "17 slots in all: more than 16.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a0000000332763204701700000301000000ffffff080000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff02000000ffffff080000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff0000ff0000ffff03000000ffffff010000ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-match-state-missing-team",
+      "description": "Says 2 teams, carries 1.",
+      "section": "match_state-s2c-0x12",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a0000000332763204701700000201000000ffffff010000ff0000ffff0200"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-state-over-frame",
+      "description": "Four teams of four with 20-byte names: 492 bytes, over one frame.",
+      "section": "payload",
+      "op": "decode",
+      "input": {
+        "payload_hex": "122a000000103476347a7a7a7a7a7a7a7a7a7a7a7a7a04701700000400000000ffffff04146c756d617878787878787878787878787878787800ff0000ffff146f7272696e78787878787878787878787878787801ff0000ffff147665736b7878787878787878787878787878787802ff0000ffff1474616c696178787878787878787878787878787803ff0000ffff01000000ffffff04146272696e646c657878787878787878787878787800ff0000ffff1471756f6c6c78787878787878787878787878787801ff0000ffff146e7978787878787878787878787878787878787802ff0000ffff14686172726f77787878787878787878787878787803ff0000ffff02000000ffffff04146c756d617878787878787878787878787878787800ff0000ffff146f7272696e78787878787878787878787878787801ff0000ffff147665736b7878787878787878787878787878787802ff0000ffff1474616c696178787878787878787878787878787803ff0000ffff03000000ffffff04146272696e646c657878787878787878787878787800ff0000ffff1471756f6c6c78787878787878787878787878787801ff0000ffff146e7978787878787878787878787878787878787802ff0000ffff14686172726f77787878787878787878787878787803ff0000ffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-match-end-seventeen",
+      "description": "17 rating changes: more than 16.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1301000000010001000000000000000011027030000000000270310000000002703200000000027033000000000270340000000002703500000000027036000000000270370000000002703800000000027039000000000370313000000000037031310000000003703132000000000370313300000000037031340000000003703135000000000370313600000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-end-empty-name",
+      "description": "A rating change with no name.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "13010000000100010000000000000000010000000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-match-end-truncated",
+      "description": "MATCH_END ends inside game_id.",
+      "section": "match_end-s2c-0x13",
+      "op": "decode",
+      "input": {
+        "payload_hex": "130100000001000100000000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-sub-offer-ship",
+      "description": "Ship 9 in a sub offer.",
+      "section": "sub_offer-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "142a00000003327632140009ffffffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-sub-offer-empty-type",
+      "description": "A sub offer with no match type.",
+      "section": "sub_offer-s2c-0x14",
+      "op": "decode",
+      "input": {
+        "payload_hex": "142a00000000140008ffffffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-result-action",
+      "description": "Action 6 is not defined.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "150700060000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-result-truncated-message",
+      "description": "The message says 5 bytes, 2 present.",
+      "section": "result-s2c-0x15",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1507000108056f6b"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-match-state-over-frame",
+      "description": "Four teams of four with 20-byte names do not fit one frame.",
+      "section": "payload",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "4v4zzzzzzzzzzzzz",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 0,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "lumaxxxxxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "orrinxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "veskxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "taliaxxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 1,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "brindlexxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "quollxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "nyxxxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "harrowxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 2,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "lumaxxxxxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "orrinxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "veskxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "taliaxxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            },
+            {
+              "freq": 3,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "brindlexxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "quollxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "nyxxxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                },
+                {
+                  "name": "harrowxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "encode-join-empty-queue",
+      "description": "JOIN needs a queue name.",
+      "section": "join-c2s-0x02-and-leave-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "join",
+          "req": 1,
+          "queue": ""
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-queues-nine",
+      "description": "9 queues.",
+      "section": "queues-s2c-0x11",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "queues",
+          "queues": [
+            {
+              "name": "q0",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q1",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q2",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q3",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q4",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q5",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q6",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q7",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            },
+            {
+              "name": "q8",
+              "description": "",
+              "solo": true,
+              "groups": true,
+              "queued": 0,
+              "est_wait": null,
+              "state": "none",
+              "wait": 0
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-match-state-win-pct",
+      "description": "A win % of 101.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "4v4zzzzzzzzzzzzz",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 10,
+              "score": 0,
+              "rating": 1501,
+              "win_pct": 101,
+              "slots": [
+                {
+                  "name": "lumaxxxxxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1500
+                },
+                {
+                  "name": "orrinxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1501
+                },
+                {
+                  "name": "veskxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1502
+                },
+                {
+                  "name": "taliaxxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1503
+                }
+              ]
+            },
+            {
+              "freq": 20,
+              "score": 0,
+              "rating": 1401,
+              "win_pct": 0,
+              "slots": [
+                {
+                  "name": "brindlexxxxxxxxxxxxx",
+                  "ship": 0,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1400
+                },
+                {
+                  "name": "quollxxxxxxxxxxxxxxx",
+                  "ship": 1,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1401
+                },
+                {
+                  "name": "nyxxxxxxxxxxxxxxxxxx",
+                  "ship": 2,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1402
+                },
+                {
+                  "name": "harrowxxxxxxxxxxxxxx",
+                  "ship": 3,
+                  "lives": 254,
+                  "ready": true,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": 1403
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-match-state-one-team",
+      "description": "One team.",
+      "section": "match_state-s2c-0x12",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "match_state",
+          "match_id": 42,
+          "match_type": "2v2",
+          "phase": "playing",
+          "ticks_left": 6000,
+          "teams": [
+            {
+              "freq": 1,
+              "score": 0,
+              "rating": null,
+              "win_pct": null,
+              "slots": [
+                {
+                  "name": "",
+                  "ship": 0,
+                  "lives": null,
+                  "ready": false,
+                  "lagged_out": false,
+                  "sub_wanted": false,
+                  "lagouts": 0,
+                  "rating": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ready-value",
+      "description": "A ready value of 2.",
+      "section": "ready-c2s-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "05090002"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-ready-truncated",
+      "description": "READY without its ready byte.",
+      "section": "ready-c2s-0x05",
+      "op": "decode",
+      "input": {
+        "payload_hex": "050900"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-op-zero",
+      "description": "Op 0 is not a group op.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a000000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-op-six",
+      "description": "Op 6 is not a group op.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a000600"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-invite-no-name",
+      "description": "Invite with an empty name.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-leave-with-name",
+      "description": "Leave with a name.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a0004046c756d61"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-long-name",
+      "description": "A 21-byte name.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a000115616161616161616161616161616161616161616161"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-truncated-name",
+      "description": "The name ends early.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a0001046c75"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-bad-utf8",
+      "description": "Invalid UTF-8 in the name.",
+      "section": "group-c2s-0x06",
+      "op": "decode",
+      "input": {
+        "payload_hex": "060a000102c328"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-queues-one-byte-after",
+      "description": "One byte after the queues: the hold is cut short.",
+      "section": "queues-s2c-0x11",
+      "op": "decode",
+      "input": {
+        "payload_hex": "110000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-state-nine",
+      "description": "Nine members.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "160901610161016101610161016101610161016100ffffffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-state-duplicate",
+      "description": "The same member twice.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1602046c756d61046c756d6100ffffffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-state-empty-member",
+      "description": "A member with an empty name.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "16010000ffffffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-state-long-invite",
+      "description": "A 21-byte invite_from.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "160015616161616161616161616161616161616161616161ffffffff"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-state-truncated",
+      "description": "invite_ticks ends early.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "160000ffff"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-group-state-missing-member",
+      "description": "Fewer members than member_count.",
+      "section": "group_state-s2c-0x16",
+      "op": "decode",
+      "input": {
+        "payload_hex": "1602046c756d61"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-group-unknown-op",
+      "description": "An unknown group op.",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 1,
+          "op": "kick",
+          "name": "luma"
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-group-invite-no-name",
+      "description": "Invite with no name.",
+      "section": "group-c2s-0x06",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group",
+          "req": 1,
+          "op": "invite",
+          "name": ""
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-group-state-duplicate",
+      "description": "The same member twice.",
+      "section": "group_state-s2c-0x16",
+      "op": "encode",
+      "input": {
+        "message": {
+          "msg": "group_state",
+          "members": [
+            "luma",
+            "luma"
+          ],
+          "invite_from": null,
+          "invite_ticks": null
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}
