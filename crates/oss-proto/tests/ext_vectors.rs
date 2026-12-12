@@ -439,7 +439,7 @@ fn shop_catalog_json(c: &Catalog) -> Value {
         "msg": "catalog",
         "catalog_id": c.catalog_id,
         "categories": c.categories.iter().map(|k| json!({ "category_id": k.category_id, "name": k.name })).collect::<Vec<_>>(),
-        "items": c.items.iter().map(|i| json!({
+        "items": c.items.iter().map(|i| { let mut v = json!({
             "item_id": i.item_id,
             "category_id": i.category_id,
             "name": i.name,
@@ -452,7 +452,9 @@ fn shop_catalog_json(c: &Catalog) -> Value {
             "consumed": i.consumed,
             "cooldown": i.cooldown,
             "props": i.props.iter().map(|p| json!({ "key": p.key, "delta": p.delta })).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
+        });
+        if let Some(k) = &i.key { v["key"] = json!(k); }
+        v }).collect::<Vec<_>>(),
     })
 }
 
@@ -550,6 +552,7 @@ fn shop_catalog_from(v: &Value) -> Catalog {
                         delta: i32::try_from(p["delta"].as_i64().unwrap()).unwrap(),
                     })
                     .collect(),
+                key: i.get("key").map(|k| k.as_str().unwrap().into()),
             })
             .collect(),
     }
@@ -1311,7 +1314,7 @@ fn run_file(text: &str, spec: &str) -> usize {
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
-        "shop" => &["0.1.", "0.2."],
+        "shop" => &["0.1.", "0.2.", "0.3."],
         _ => &["0.1."],
     };
     let version = file["spec_version"].as_str().unwrap();
@@ -1440,7 +1443,8 @@ fn shop_messages() {
         include_str!("vectors/extensions/shop/messages.json"),
         "shop",
     );
-    assert_eq!(n, 67);
+    // 0.3.0 added 16: item keys in CATALOG.
+    assert_eq!(n, 83);
 }
 
 #[test]

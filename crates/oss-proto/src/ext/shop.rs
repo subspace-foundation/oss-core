@@ -1,4 +1,4 @@
-//! Shop `DATA` payloads and request rules (spec page `shop`, 0.2.0 draft).
+//! Shop `DATA` payloads and request rules (spec page `shop`, 0.3.0 draft).
 //!
 //! These bytes travel inside [`Message::Data`](super::Message::Data) on the
 //! shop pack's `pack_idx`. The server owns the catalogue, each player's money
@@ -7,7 +7,9 @@
 //! shows what the server sends back ([`ShopMessage::Catalog`],
 //! [`ShopMessage::Inventory`], [`ShopMessage::Result`],
 //! [`ShopMessage::Cooldown`], and since 0.2.0 [`ShopMessage::Reward`] and the
-//! player's exp in [`Inventory::exp`]).
+//! player's exp in [`Inventory::exp`]). Since 0.3.0 a catalogue item may carry
+//! the zone's stable key for it ([`Item::key`]), so a pack picks its picture
+//! by key.
 //!
 //! [`handle`] is the page's request rules as a pure function: the checks a
 //! server makes, in the page's order, and the messages it sends after each
@@ -209,6 +211,10 @@ pub struct Item {
     pub cooldown: u32,
     /// At most [`MAX_PROPS`].
     pub props: Vec<Prop>,
+    /// Since 0.3.0: the zone's stable name for the item, 1–32 of `a`–`z`,
+    /// `0`–`9`, `_` and `-`, no two items alike; `None` for none. Sent in
+    /// the keys block after the items, which a 0.2 pack ignores.
+    pub key: Option<String>,
 }
 
 impl Item {
@@ -275,6 +281,12 @@ impl Catalog {
             }
             for p in &i.props {
                 check_key(p.key.as_bytes())?;
+            }
+            if let Some(k) = &i.key {
+                check_item_key(k.as_bytes())?;
+                if self.items[..n].iter().any(|o| o.key.as_ref() == Some(k)) {
+                    return Err(ExtError::Malformed("key"));
+                }
             }
         }
         Ok(())
@@ -409,6 +421,15 @@ fn check_key(k: &[u8]) -> Result<(), ExtError> {
     Ok(())
 }
 
+/// An item key (shop 0.3.0): 1–32 of `a`–`z`, `0`–`9`, `_` and `-`.
+fn check_item_key(k: &[u8]) -> Result<(), ExtError> {
+    let ok = |b: &u8| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'-';
+    if k.is_empty() || k.len() > 32 || !k.iter().all(ok) {
+        return Err(ExtError::Malformed("key"));
+    }
+    Ok(())
+}
+
 fn str8(r: &mut Rd<'_>, min: usize, max: usize, field: &'static str) -> Result<String, ExtError> {
     let n = usize::from(r.u8()?);
     let b = r.bytes(n)?;
@@ -516,7 +537,26 @@ fn decode_catalog(r: &mut Rd<'_>) -> Result<Catalog, ExtError> {
             consumed,
             cooldown,
             props,
+            key: None,
         });
+    }
+    // Since 0.3.0: when bytes follow the items, one key per item, in item
+    // order; empty for none. Bytes after the keys are ignored.
+    if r.remaining() > 0 && !items.is_empty() {
+        for n in 0..items.len() {
+            let len = usize::from(r.u8()?);
+            let k = r.bytes(len)?;
+            if k.is_empty() {
+                continue;
+            }
+            check_item_key(k)?;
+            // Checked above: ASCII.
+            let k = String::from_utf8_lossy(k).into_owned();
+            if items[..n].iter().any(|o| o.key.as_ref() == Some(&k)) {
+                return Err(ExtError::Malformed("key"));
+            }
+            items[n].key = Some(k);
+        }
     }
     Ok(Catalog {
         catalog_id,
@@ -550,6 +590,12 @@ fn encode_catalog(c: &Catalog) -> Result<Vec<u8>, ExtError> {
         for p in &i.props {
             put_str8(&mut out, &p.key);
             out.extend_from_slice(&p.delta.to_le_bytes());
+        }
+    }
+    // Since 0.3.0: the keys block, only when some item has a key.
+    if c.items.iter().any(|i| i.key.is_some()) {
+        for i in &c.items {
+            put_str8(&mut out, i.key.as_deref().unwrap_or(""));
         }
     }
     if out.len() > MAX_CATALOG_BYTES {
@@ -1076,6 +1122,7 @@ mod tests {
                     key: "energy".into(),
                     delta: -3
                 }],
+                key: None,
             }],
         };
         let full = ShopMessage::Catalog(cat.clone()).encode().unwrap();
@@ -1157,6 +1204,7 @@ mod tests {
                 consumed: false,
                 cooldown: 0,
                 props: Vec::new(),
+                key: None,
             }],
         };
         let p = ShopPlayer {
