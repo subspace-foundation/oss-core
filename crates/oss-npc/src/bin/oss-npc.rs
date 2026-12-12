@@ -49,7 +49,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     if let Some(map) = map {
         cx.regions = Some(map_regions(&map)?);
     }
-    let report = check_report(&parse_pack(files), &cx);
+    let pack = parse_pack(files);
+    pack.within_limits().map_err(|p| p.message)?;
+    let report = check_report(&pack, &cx);
     if json {
         println!(
             "{}",
@@ -93,12 +95,15 @@ fn read_dir(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<
             read_dir(root, &path, out)?;
         } else {
             let rel = path.strip_prefix(root).map_err(|e| e.to_string())?;
-            let name: Vec<String> = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect();
+            let mut name = Vec::new();
+            for c in rel.components() {
+                let c = c.as_os_str().to_str();
+                name.push(c.ok_or_else(|| format!("{}: the name is not UTF-8", path.display()))?);
+            }
             let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            out.push((name.join("/"), String::from_utf8_lossy(&bytes).into_owned()));
+            let text = String::from_utf8(bytes)
+                .map_err(|_| format!("{}: the file is not UTF-8 text", path.display()))?;
+            out.push((name.join("/"), text));
         }
     }
     Ok(())

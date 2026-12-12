@@ -12,6 +12,8 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 - It checks NPC files, `places.toml`, `rewards.toml`, loot tables, `spawners.toml`, and quest and world event files, in the spec's order, resolving setting references against the declared settings, place names against `places.toml` and the map's regions, and banners against the zone's banner packs.
 - A command, `oss-npc check <pack dir> [--map x.lvl] [--json]`.
 - Ids, parameters and similar names must match their whole text: a trailing newline is refused, where the reference model's regular expressions let one through.
+- A condition may nest `not` and `(` at most 64 deep (`bad_condition` beyond that), so a hostile file cannot overflow the parser's stack. The reference model sets no limit.
+- The crate takes extracted files, so the pack format's archive limits are the caller's job; `NpcPack::within_limits` checks the file count (256) and unpacked size (16 MiB) on extracted files, and `oss-npc check` applies it. The command refuses files and names that are not UTF-8.
 
 ### oss-conformance (npc check vectors)
 

@@ -72,7 +72,56 @@ pub struct NpcPack {
     pub files: BTreeMap<String, String>,
 }
 
-/// Reads a pack from its files. Nothing is checked until [`check()`].
+/// The most a pack archive may hold, compressed: 4 MiB (the pack format's `too_large`).
+pub const PACK_MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// The most files a pack may hold, counting `manifest.toml` (`too_many_files`).
+pub const PACK_MAX_FILES: usize = 256;
+/// The most a pack may unpack to: 16 MiB (`too_large_unpacked`).
+pub const PACK_MAX_UNPACKED: u64 = 16 * 1024 * 1024;
+
+impl NpcPack {
+    /// Checks the pack format's limits on extracted files: at most
+    /// [`PACK_MAX_FILES`] files (the files given, plus the archive's
+    /// `manifest.toml`) and at most [`PACK_MAX_UNPACKED`] bytes in all.
+    ///
+    /// The checker reads files that are already extracted, so it cannot see the
+    /// archive: refusing an archive over [`PACK_MAX_BYTES`], and stopping an
+    /// unpack before it passes these limits, is the caller's job (the pack
+    /// format's reader does it). This helper is for callers that are handed
+    /// files some other way, and should run before [`check()`].
+    pub fn within_limits(&self) -> Result<(), Problem> {
+        let n = self.files.len() + 1;
+        if n > PACK_MAX_FILES {
+            return Err(limit_problem(
+                "too_many_files",
+                format!("The pack has {n} files; packs may have at most {PACK_MAX_FILES}."),
+            ));
+        }
+        let bytes: u64 = self.files.values().map(|t| t.len() as u64).sum();
+        if bytes > PACK_MAX_UNPACKED {
+            return Err(limit_problem(
+                "too_large_unpacked",
+                format!(
+                    "The pack unpacks to {bytes} bytes; packs may unpack to at most 16 MiB ({PACK_MAX_UNPACKED} bytes)."
+                ),
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn limit_problem(code: &'static str, message: String) -> Problem {
+    Problem {
+        code,
+        severity: Severity::Error,
+        file: None,
+        field: None,
+        message,
+    }
+}
+
+/// Reads a pack from its files. Nothing is checked until [`check()`], and the
+/// pack format's size limits are checked only by [`NpcPack::within_limits`].
 pub fn parse_pack(files: impl IntoIterator<Item = (String, String)>) -> NpcPack {
     NpcPack {
         files: files.into_iter().collect(),

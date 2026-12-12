@@ -807,7 +807,13 @@ struct CondParser<'a> {
     pos: usize,
     refs: Vec<(&'static str, String)>,
     ctx: Ctx,
+    depth: usize,
 }
+
+/// The most `not`s and `(`s a condition may nest. The reference model sets no
+/// limit, but a parse this deep would overflow the stack; no real condition
+/// comes near it.
+pub(crate) const MAX_CONDITION_DEPTH: usize = 64;
 
 fn show(t: Option<&str>) -> String {
     t.unwrap_or("None").to_string()
@@ -874,18 +880,26 @@ impl<'a> CondParser<'a> {
     fn factor(&mut self) -> Result<(), String> {
         match self.peek() {
             None => Err("it ends where a name should be".into()),
-            Some("not") => {
-                self.take()?;
-                self.factor()
-            }
-            Some("(") => {
-                self.take()?;
-                self.expr()?;
-                if self.peek() != Some(")") {
-                    return Err("a \"(\" is not closed".into());
+            Some(t @ ("not" | "(")) => {
+                if self.depth >= MAX_CONDITION_DEPTH {
+                    return Err(format!(
+                        "it nests not and ( more than {MAX_CONDITION_DEPTH} deep"
+                    ));
                 }
+                self.depth += 1;
                 self.take()?;
-                Ok(())
+                let r = if t == "not" {
+                    self.factor()
+                } else {
+                    self.expr().and_then(|()| {
+                        if self.peek() != Some(")") {
+                            return Err("a \"(\" is not closed".into());
+                        }
+                        self.take().map(|_| ())
+                    })
+                };
+                self.depth -= 1;
+                r
             }
             Some(_) => self.atom(),
         }
@@ -1064,6 +1078,7 @@ pub(crate) fn condition_problem(
         pos: 0,
         refs: Vec::new(),
         ctx,
+        depth: 0,
     }
     .parse()
 }
@@ -1385,6 +1400,26 @@ mod tests {
         );
         assert!(condition_problem("chance:50 and quest:intro = done", Ctx::Quest).is_ok());
         assert!(condition_problem("chance:050", Ctx::Quest).is_err());
+    }
+
+    #[test]
+    fn deep_conditions_are_refused_not_overflowed() {
+        let parens = |n: usize| format!("{}hp < 0.5{}", "(".repeat(n), ")".repeat(n));
+        let nots = |n: usize| format!("{}hp < 0.5", "not ".repeat(n));
+        assert!(condition_problem(&parens(MAX_CONDITION_DEPTH), Ctx::Npc).is_ok());
+        assert!(condition_problem(&nots(MAX_CONDITION_DEPTH), Ctx::Npc).is_ok());
+        for text in [
+            parens(MAX_CONDITION_DEPTH + 1),
+            nots(MAX_CONDITION_DEPTH + 1),
+            parens(8000),
+            nots(16000),
+        ] {
+            let e = condition_problem(&text, Ctx::Npc).unwrap_err();
+            assert!(e.contains("more than 64 deep"), "{e}");
+        }
+        // depth counts nesting, not how many groups follow one another
+        let wide = vec!["(hp < 0.5)"; 200].join(" or ");
+        assert!(condition_problem(&wide, Ctx::Npc).is_ok());
     }
 
     #[test]
