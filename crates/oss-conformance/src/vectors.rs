@@ -59,6 +59,24 @@ pub const MAPS: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// The npc conformance vectors (JSON), copied unchanged from
+/// subspace-extensions `conformance/vectors/npc/` at [`NPC_VECTORS_COMMIT`].
+pub const NPC_FILES: &[(&str, &str)] = &[
+    ("errors.json", include_str!("../vectors/npc/errors.json")),
+    (
+        "examples.json",
+        include_str!("../vectors/npc/examples.json"),
+    ),
+    ("values.json", include_str!("../vectors/npc/values.json")),
+    (
+        "warnings.json",
+        include_str!("../vectors/npc/warnings.json"),
+    ),
+];
+
+/// The subspace-extensions commit the npc vectors come from.
+pub const NPC_VECTORS_COMMIT: &str = "2f85243282cb58abb22015a2f96dd67482234ec4";
+
 /// What a correct adapter answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expect {
@@ -68,6 +86,8 @@ pub enum Expect {
     Contains(String),
     /// The word `error`: the input must be rejected.
     Error,
+    /// A JSON value, compared as JSON (numbers by value, so `1` matches `1.0`).
+    Json(String),
 }
 
 /// One offline check.
@@ -143,7 +163,29 @@ pub fn cases() -> Vec<Case> {
     packets(&mut v);
     directory_and_billing(&mut v);
     relay(&mut v);
+    npc(&mut v);
     v
+}
+
+/// `npc.check_npc_pack <input>`: each case's input and expected result, as compact JSON.
+fn npc(v: &mut Vec<Case>) {
+    for (name, text) in NPC_FILES {
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(text) else {
+            continue;
+        };
+        let stem = name.trim_end_matches(".json");
+        for c in doc["cases"].as_array().into_iter().flatten() {
+            if c["op"] != "check_npc_pack" {
+                continue;
+            }
+            v.push(Case {
+                group: "npc.check_npc_pack",
+                id: format!("{stem}/{}", c["id"].as_str().unwrap_or("")),
+                request: format!("npc.check_npc_pack {}", c["input"]),
+                expect: Expect::Json(c["expect"]["ok"].to_string()),
+            });
+        }
+    }
 }
 
 fn directory_and_billing(v: &mut Vec<Case>) {

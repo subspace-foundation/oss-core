@@ -1,0 +1,2489 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "check_npc_pack: every value form, condition, event, step, pattern, move and behaviour, checked clean.",
+  "cases": [
+    {
+      "id": "conditions-player",
+      "description": "A dialogue condition with parentheses, not, items, standing, flags and titles.",
+      "section": "conditions",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\nattitude = \"friendly\"\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[dialogue]\nstart = \"a\"\n[[dialogue.node]]\nid = \"a\"\ntext = \"Hello, $name.\"\noptions = [ { text = \"Bye.\", do = \"end\", if = \"(level >= 10 or items:scrap >= 3) and not flag:met and standing:dock > -5 and title:pilot or world:storm\" } ]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "conditions-npc",
+      "description": "A skill condition on health, phase, players and a part.",
+      "section": "conditions",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[[part]]\nid = \"core\"\nradius = 10\n\n[[skill]]\nid = \"zap\"\nwhen = \"hp <= 0.5 and phase = 2 and players > 3 and part:core and not shielded\"\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 400, ms = 400 },\n  { at_ms = 400, do = \"emit\", pattern = \"aimed\", target = \"nearest\" },\n]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "events-all",
+      "description": "Every event form.",
+      "section": "events",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\non = [{ from = \"*\", when = \"aggro\", to = \"idle\" }, { from = \"*\", when = \"attacked\", to = \"idle\" }, { from = \"*\", when = \"no_target\", to = \"idle\" }, { from = \"*\", when = \"leash\", to = \"idle\" }, { from = \"*\", when = \"home_reached\", to = \"idle\" }, { from = \"*\", when = \"ally_attacked\", to = \"idle\" }, { from = \"*\", when = \"hp < 0.5\", to = \"idle\" }, { from = \"*\", when = \"hp >= 0.5\", to = \"idle\" }, { from = \"*\", when = \"player_near 300\", to = \"idle\" }, { from = \"*\", when = \"player_far 900\", to = \"idle\" }, { from = \"*\", when = \"timer 5000\", to = \"idle\" }, { from = \"*\", when = \"phase 2\", to = \"idle\" }, { from = \"*\", when = \"signal wake_up\", to = \"idle\" }]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "setting-reference-int",
+      "description": "A whole number refers to an int setting; the summary lists it.",
+      "section": "setting-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = { setting = \"DroneHp\", default = 500 }\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n"
+        },
+        "settings": [
+          {
+            "key": "DroneHp",
+            "type": "int",
+            "default": 800,
+            "min": 100,
+            "max": 5000
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": [
+                "DroneHp"
+              ]
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "setting-reference-case",
+      "description": "A reference matches the setting's key without regard to case.",
+      "section": "setting-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = { setting = \"dronehp\", default = 500 }\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n"
+        },
+        "settings": [
+          {
+            "key": "DroneHp",
+            "type": "int",
+            "default": 800
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": [
+                "dronehp"
+              ]
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "setting-reference-places",
+      "description": "Areas, points and paths refer to region, point and path settings.",
+      "section": "setting-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"wander\", region = { setting = \"Field\" } },\n  { id = \"post\", kind = \"guard\", at = { setting = \"Post\" } },\n  { id = \"walk\", kind = \"patrol\", path = { setting = \"Route\" } } ]\n"
+        },
+        "settings": [
+          {
+            "key": "Field",
+            "type": "region"
+          },
+          {
+            "key": "Post",
+            "type": "point"
+          },
+          {
+            "key": "Route",
+            "type": "path"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": [
+                "Field",
+                "Post",
+                "Route"
+              ]
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spawn-parameters",
+      "description": "Parameters in several fields are listed once each, in order.",
+      "section": "spawn-parameters",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"escort\", who = \"$charge\", path = \"$route\" },\n  { id = \"go\", kind = \"patrol\", path = \"$route\" } ]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [
+                "charge",
+                "route"
+              ],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "places-all-kinds",
+      "description": "Every kind of place, used by fields that accept it.",
+      "section": "places",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"wander\", region = \"reef\" },\n  { id = \"a\", kind = \"guard\", at = \"wp1\" },\n  { id = \"b\", kind = \"guard\", at = \"south_docks\" },\n  { id = \"c\", kind = \"patrol\", path = \"lantern_route_2\" },\n  { id = \"d\", kind = \"orbit\", center = [4000, 4000], radius = 100 } ]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "inline-path",
+      "description": "A path written as points.",
+      "section": "place-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"patrol\", path = [[100, 100], [400, 100], [400, 400]], loop = \"pingpong\", wait_ms = 500 } ]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "loot-file",
+      "description": "A loot table with every kind of drop and a generous variant.",
+      "section": "loot-tables",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/loot/drone.toml": "drops = [\n  { points = 500, split = \"share\" },\n  { credits = 150, min_share = 0.05 },\n  { item = \"rift-shard\",   chance = 0.35, min_share = 0.05 },\n  { item = \"wardens-lens\", chance = 0.05, min_share = 0.10 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n\n",
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[rewards]\nxp = 40\nloot = \"drone\"\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pack-rewards",
+      "description": "Titles, looks, items and banner packs.",
+      "section": "pack-rewards",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "steps-all",
+      "description": "Every step kind.",
+      "section": "steps",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\nhooks = \"scripts/drone.lua\"\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[[part]]\nid = \"shell\"\nradius = 20\nhp = 300\n\n[[skill]]\nid = \"all\"\nsteps = [\n  { at_ms = 0,    do = \"telegraph\", shape = \"ring\", size = 300, size2 = 100, ms = 500, hold_ms = 200 },\n  { at_ms = 500,  do = \"emit\", pattern = \"ring\", count = 12 },\n  { at_ms = 600,  do = \"move\", kind = \"warp\", to = \"home\" },\n  { at_ms = 700,  do = \"close\", part = \"shell\" },\n  { at_ms = 800,  do = \"open\", part = \"shell\" },\n  { at_ms = 900,  do = \"shield\", ms = 1000 },\n  { at_ms = 1900, do = \"unshield\" },\n  { at_ms = 2000, do = \"bricks\", at = [[100, 100], [300, 100]], ms = 5000 },\n  { at_ms = 2100, do = \"summon\", npc = \"drone\", count = 2, at = [500, 500] },\n  { at_ms = 2200, do = \"say\", text = \"Again!\", to = \"arena\" },\n  { at_ms = 2300, do = \"signal\", name = \"wave_two\" },\n  { at_ms = 2400, do = \"heal\", fraction = 0.1 },\n  { at_ms = 2500, do = \"restore\", parts = [\"shell\"] },\n  { at_ms = 2600, do = \"script\", fn = \"on_tick\" },\n  { at_ms = 2700, do = \"emit\", pattern = \"script:fan_out\" },\n]\n",
+          "server/scripts/drone.lua": "-- hooks\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "patterns-all",
+      "description": "Every built-in pattern with its fields.",
+      "section": "emit-patterns",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[[skill]]\nid = \"all\"\nunfair_ok = true\nsteps = [\n  { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", lead = true, bounce = 2 },\n  { do = \"emit\", pattern = \"spread\", angle_deg = 90, count = 5, arc_deg = 45, weapon = \"bomb\", level = 2 },\n  { do = \"emit\", pattern = \"ring\", count = 16, inherit_velocity = true },\n  { do = \"emit\", pattern = \"spiral\", arms = 3, start_deg = 10, step_deg = -12, shots = 5, every_ms = 50 },\n  { do = \"emit\", pattern = \"sweep\", from_deg = 90, to_deg = -90, step_deg = 30, every_ms = 40 },\n  { do = \"emit\", pattern = \"rain\", at = \"yard\", columns = 6, gaps = 1 },\n  { do = \"emit\", pattern = \"mines\", count = 4, layout = \"at\", spacing = 64 },\n  { do = \"emit\", pattern = \"bomb\", target = \"farthest\", shrapnel = 8 },\n  { do = \"emit\", pattern = \"thor\", angle_deg = 270 },\n  { do = \"emit\", pattern = \"repel\" },\n]\n"
+        },
+        "regions": [
+          "yard"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "moves-all",
+      "description": "Every move kind, in skill steps and phase moves.",
+      "section": "moves",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[[skill]]\nid = \"m\"\nsteps = [\n  { do = \"move\", kind = \"to\", to = [300, 300], speed = 400 },\n  { do = \"move\", kind = \"dash\", to = \"target\", speed = 900, overshoot = 40 },\n  { do = \"move\", kind = \"warp\", to = [900, 900] },\n  { do = \"move\", kind = \"orbit\", center = [600, 600], radius = 200, dir = \"ccw\" },\n  { do = \"move\", kind = \"hold\", face = \"spin\", spin_dps = 90 },\n  { do = \"move\", kind = \"path\", path = [[0, 0], [100, 100]] },\n]\n\n[[phase]]\nid = \"p1\"\nuntil_ms = 30000\nmove = { kind = \"orbit\", center = [500, 500], radius = 150 }\nskills = [\"m\"]\n\n[[phase]]\nid = \"p2\"\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "behaviours-all",
+      "description": "Every behaviour kind.",
+      "section": "behaviours",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\nhooks = \"scripts/drone.lua\"\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [\n  { id = \"idle\", kind = \"idle\", face = \"target\" },\n  { id = \"s1\", kind = \"patrol\", path = [[0, 0], [50, 50]] },\n  { id = \"s2\", kind = \"wander\", region = \"yard\" },\n  { id = \"s3\", kind = \"guard\", at = [10, 10] },\n  { id = \"s4\", kind = \"chase\", target = \"nearest\" },\n  { id = \"s5\", kind = \"flee\", from = \"nearest\", to = [20, 20] },\n  { id = \"s6\", kind = \"follow\", who = \"leader\", offset = [-40, 0] },\n  { id = \"s7\", kind = \"escort\", who = \"drone\", defend_radius = 200 },\n  { id = \"s8\", kind = \"hold\", at = \"yard\" },\n  { id = \"s9\", kind = \"orbit\", center = \"yard\", radius = 80 },\n  { id = \"s10\", kind = \"dash\", to = \"target\", overshoot = 30 },\n  { id = \"s11\", kind = \"warp\", to = [5, 5] },\n  { id = \"s12\", kind = \"return\", heal = true },\n  { id = \"s13\", kind = \"script\", fn = \"think\" },\n]\n",
+          "server/scripts/drone.lua": "-- hooks\n"
+        },
+        "regions": [
+          "yard"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "banner-full-ambiguous-key",
+      "description": "The full form names one pack, even for a key two packs share.",
+      "section": "banner-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\nuses_banners = [\"example.banners-dock\", \"example.banners-sea\"]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/q.quest.toml": "format = 1\nid = \"q\"\nname = \"A Test\"\nstart = { on = \"enter\", region = \"needle_start\" }\n[[stage]]\nid = \"one\"\ngoals = [ { id = \"g\", on = \"enter\", region = \"fence\" } ]\n[rewards]\non_complete = [ { do = \"grant_banner\", banner = \"example.banners-sea/anchor\" } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "harbourmaster",
+              "file": "server/npcs/harbourmaster.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-sentinel",
+              "file": "server/npcs/rift-sentinel.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-spawn",
+              "file": "server/npcs/rift-spawn.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-turret",
+              "file": "server/npcs/rift-turret.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "smuggler",
+              "file": "server/npcs/smuggler.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "vesper",
+              "file": "server/npcs/vesper.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [
+            {
+              "id": "q",
+              "file": "server/quests/q.quest.toml",
+              "kind": "quest"
+            }
+          ],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.harbourmaster",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-sentinel",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-spawn",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-turret",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.smuggler",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.vesper",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.harbourmaster",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-sentinel",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-spawn",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-turret",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.smuggler",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.vesper",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "banner-bare-one-used",
+      "description": "A key two zone packs share is not ambiguous when the pack uses only one.",
+      "section": "banner-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\nuses_banners = [\"example.banners-sea\"]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/q.quest.toml": "format = 1\nid = \"q\"\nname = \"A Test\"\nstart = { on = \"enter\", region = \"needle_start\" }\n[[stage]]\nid = \"one\"\ngoals = [ { id = \"g\", on = \"enter\", region = \"fence\" } ]\n[rewards]\non_complete = [ { do = \"grant_banner\", banner = \"anchor\" } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "harbourmaster",
+              "file": "server/npcs/harbourmaster.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-sentinel",
+              "file": "server/npcs/rift-sentinel.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-spawn",
+              "file": "server/npcs/rift-spawn.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-turret",
+              "file": "server/npcs/rift-turret.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "smuggler",
+              "file": "server/npcs/smuggler.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "vesper",
+              "file": "server/npcs/vesper.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [
+            {
+              "id": "q",
+              "file": "server/quests/q.quest.toml",
+              "kind": "quest"
+            }
+          ],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.harbourmaster",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-sentinel",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-spawn",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-turret",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.smuggler",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.vesper",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.harbourmaster",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-sentinel",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-spawn",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-turret",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.smuggler",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.vesper",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "banner-no-zone-list",
+      "description": "Without banner_packs, bare keys are not resolved and full ids are checked only against uses_banners.",
+      "section": "banner-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/q.quest.toml": "format = 1\nid = \"q\"\nname = \"A Test\"\nstart = { on = \"enter\", region = \"needle_start\" }\n[[stage]]\nid = \"one\"\ngoals = [ { id = \"g\", on = \"enter\", region = \"fence\" } ]\n[rewards]\non_complete = [ { do = \"grant_banner\", banner = \"kraken\" } ]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "harbourmaster",
+              "file": "server/npcs/harbourmaster.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-sentinel",
+              "file": "server/npcs/rift-sentinel.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-spawn",
+              "file": "server/npcs/rift-spawn.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-turret",
+              "file": "server/npcs/rift-turret.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "smuggler",
+              "file": "server/npcs/smuggler.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "vesper",
+              "file": "server/npcs/vesper.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [
+            {
+              "id": "q",
+              "file": "server/quests/q.quest.toml",
+              "kind": "quest"
+            }
+          ],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.harbourmaster",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-sentinel",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-spawn",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-turret",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.smuggler",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.vesper",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.harbourmaster",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-sentinel",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-spawn",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-turret",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.smuggler",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.vesper",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "quest-every-trigger-action",
+      "description": "Every trigger and action form checks clean.",
+      "section": "quest-files",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/q.quest.toml": "format = 1\nid = \"q\"\nname = \"Every Form\"\nkind = \"quest\"\nhooks = \"scripts/quests.lua\"\nwho = \"party\"\nstart = { on = \"npc_death\", npc = \"vesper\" }\nrequires = \"level >= 1 and not flag:x or quest:contraband = done or items:gem > 0 and standing:dock >= -5\"\n\n[[stage]]\nid = \"one\"\ntext = \"Everything at once, $player.\"\non_enter = [\n  { do = \"spawn\", npc = \"vesper\", at = \"vault\", ref = \"boss\" },\n  { do = \"spawn_ball\", at = \"wreck_hold\", ref = \"ball\" },\n  { do = \"spawn_flag\", at = \"fence\", ref = \"flag\" },\n  { do = \"spawn_group\", npc = \"rift-spawn\", at = [10000, 2000], size = \"party * 2\" },\n  { do = \"set_flag\", flag = \"a\" }, { do = \"clear_flag\", flag = \"a\" }, { do = \"give_xp\", amount = 1 },\n  { do = \"give_credits\", amount = 1 }, { do = \"give_item\", item = \"gem\", count = 2 },\n  { do = \"take_item\", item = \"gem\" }, { do = \"signal\", name = \"s\" }, { do = \"despawn\", npc = \"@boss\" },\n  { do = \"npc_path\", npc = \"@boss\", path = \"loop\" }, { do = \"npc_state\", npc = \"@boss\", state = \"w\" },\n  { do = \"npc_attitude\", npc = \"@boss\", attitude = \"friendly\", to = \"team\", for = 60 },\n  { do = \"bark\", npc = \"@boss\", text = \"Hello.\" },\n]\nrules = [\n  { on = \"enter\", region = \"fence\", do = [{ do = \"bricks\", id = \"door\" }, { do = \"clear_bricks\", id = \"door\" }] },\n  { on = \"leave\", region = \"fence\", do = [{ do = \"lvz\", show = \"x\", at = \"vault\" }, { do = \"lvz\", hide = \"x\" }] },\n  { on = \"near\", at = \"vault\", radius = 100, do = [{ do = \"world_flag\", flag = \"w\", for = 5 }] },\n  { on = \"near\", npc = \"@boss\", do = [{ do = \"world_flag\", flag = \"w\", set = false }] },\n  { on = \"hold\", region = \"vault\", seconds = 5, total = true, do = [{ do = \"world_flag\", flag = \"v\", until = \"next_event\" }] },\n  { on = \"ball_carry\", ball = \"@ball\", to = \"fence\", do = [{ do = \"prize\", kind = \"thor\" }] },\n  { on = \"ball_goal\", ball = \"@ball\", do = [{ do = \"warp\", to = \"vault\" }] },\n  { on = \"flag_pickup\", flag = \"@flag\", at = \"fence\", do = [{ do = \"timer\", name = \"t\", s = 5, repeat = true }] },\n  { on = \"flag_drop\", do = [{ do = \"timer\", name = \"t\", stop = true }] },\n  { on = \"prize\", kind = \"burst\", do = [{ do = \"start\", quest = \"q\" }] },\n  { on = \"attach\", do = [{ do = \"banner\", text = \"Hi\", style = \"info\", to = \"arena\" }] },\n  { on = \"npc_arrive\", npc = \"@boss\", at = \"vault\", do = [{ do = \"message\", text = \"Arrived.\" }] },\n]\ngoals = [\n  { id = \"a\", on = \"npc_death\", npc = \"vesper\", count = 2, within = 60 },\n  { id = \"b\", on = \"npc_phase\", npc = \"@boss\", phase = \"two\", together = true },\n  { id = \"c\", on = \"npc_state\", npc = \"vesper\", state = \"w\", hidden = true },\n  { id = \"d\", on = \"talk\", npc = \"harbourmaster\", node = \"root\", optional = true },\n  { id = \"e\", on = \"choice\", npc = \"harbourmaster\", node = \"crate_offer\", option = 1 },\n  { id = \"f\", on = \"hit_taken\", if = \"hits_taken > 2 and deaths < 1 and elapsed < 30.5 and carried >= 0\" },\n  { id = \"g\", on = \"death\", if = \"party >= 1 and alive and in:vault and team_count:vault >= 1 and hour < 24\" },\n  { id = \"h\", on = \"kill\", npc = \"rift-spawn\", if = \"chance:50 and world:w and title:threader and ship = 1\" },\n]\nnext = \"two\"\n\n[[stage]]\nid = \"two\"\nrules = [\n  { on = \"ship_change\", ship = 2, do = [{ do = \"music\", id = \"m\" }] },\n  { on = \"npc_hp\", npc = \"@boss\", above = 0.9, if = \"npc_hp:@boss > 0.9\", do = [{ do = \"sound\", id = \"s1\" }] },\n  { on = \"timer\", name = \"t\", do = [{ do = \"standing\", faction = \"dock\", amount = 5 }] },\n  { on = \"elapsed\", seconds = 10, do = [{ do = \"title\", id = \"threader\" }, { do = \"look\", id = \"needle\" },\n                                         { do = \"grant_banner\", banner = \"example.banners-dock/anchor\" }] },\n  { on = \"world\", flag = \"w\", set = false, do = [{ do = \"unlock\", flag = \"u\" }, { do = \"loot\", table = \"surge\" }] },\n  { on = \"signal\", name = \"s\", do = [{ do = \"record\", board = \"b\" }, { do = \"script\", fn = \"on_signal\" }] },\n  { on = \"kill\", do = [{ do = \"fail\", text = \"No.\" }] },\n]\nbranch = { z = \"one\" }\ngoals = [ { id = \"z\", on = \"elapsed\", seconds = 20 } ]\n\n[rewards]\non_complete = [ { do = \"complete\" } ]\non_goal.z = [ { do = \"give_xp\", amount = 2 } ]\n",
+          "server/scripts/quests.lua": "-- hooks\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "harbourmaster",
+              "file": "server/npcs/harbourmaster.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-sentinel",
+              "file": "server/npcs/rift-sentinel.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-spawn",
+              "file": "server/npcs/rift-spawn.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "rift-turret",
+              "file": "server/npcs/rift-turret.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "smuggler",
+              "file": "server/npcs/smuggler.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            },
+            {
+              "id": "vesper",
+              "file": "server/npcs/vesper.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [
+            {
+              "id": "q",
+              "file": "server/quests/q.quest.toml",
+              "kind": "quest"
+            }
+          ],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.harbourmaster",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-sentinel",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-spawn",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.rift-turret",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.smuggler",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Prominence.vesper",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.harbourmaster",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-sentinel",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-spawn",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.rift-turret",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.smuggler",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "Enabled.vesper",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

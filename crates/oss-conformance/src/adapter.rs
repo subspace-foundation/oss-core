@@ -2,7 +2,8 @@
 //!
 //! An adapter is any program that reads one request per line on standard input
 //! and writes one response per line on standard output. Values are hex (bytes
-//! in wire order; integers as 8 or 4 hex digits, most significant first).
+//! in wire order; integers as 8 or 4 hex digits, most significant first), except
+//! for the `npc.*` commands, which take and answer one line of JSON.
 //! Answer `error` when the input must be rejected and `unsupported` for commands
 //! the implementation does not provide; those checks are skipped. The commands
 //! are listed in `docs/conformance.md` and implemented by [`reference()`].
@@ -100,12 +101,14 @@ pub fn run(adapter: &mut dyn Adapter, cases: &[Case], only: Option<&str>) -> io:
             Expect::Exact(want) => got.eq_ignore_ascii_case(want),
             Expect::Contains(item) => got.split_whitespace().any(|g| g.eq_ignore_ascii_case(item)),
             Expect::Error => got == "error",
+            Expect::Json(want) => json_matches(&got, want),
         };
         let detail = || {
             let want = match &c.expect {
                 Expect::Exact(w) => w.clone(),
                 Expect::Contains(i) => format!("a list containing {i}"),
                 Expect::Error => "error".into(),
+                Expect::Json(w) => w.clone(),
             };
             format!(
                 "request `{}` expected `{}` got `{}`",
@@ -123,11 +126,34 @@ pub fn run(adapter: &mut dyn Adapter, cases: &[Case], only: Option<&str>) -> io:
     Ok(report)
 }
 
+/// Whether `got` is the JSON `want` is: numbers compare by value.
+fn json_matches(got: &str, want: &str) -> bool {
+    fn same(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+        use serde_json::Value::*;
+        match (a, b) {
+            (Number(x), Number(y)) => x.as_f64() == y.as_f64(),
+            (Array(x), Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+            (Object(x), Object(y)) => {
+                x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w)))
+            }
+            _ => a == b,
+        }
+    }
+    match (serde_json::from_str(got), serde_json::from_str(want)) {
+        (Ok(g), Ok(w)) => same(&g, &w),
+        _ => false,
+    }
+}
+
 fn shorten(s: &str) -> String {
     if s.len() <= 120 {
         s.to_owned()
     } else {
-        format!("{}...({} chars)", &s[..100], s.len())
+        let mut end = 100;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        format!("{}...({} chars)", &s[..end], s.len())
     }
 }
 
@@ -168,6 +194,13 @@ pub fn settings_layout() -> Vec<(String, u32, u32)> {
 
 /// The reference answer to one request line.
 pub fn reference(request: &str) -> String {
+    // JSON arguments may hold spaces, so these take the rest of the line.
+    if let Some(input) = request.strip_prefix("npc.check_npc_pack ") {
+        return match serde_json::from_str::<serde_json::Value>(input) {
+            Ok(inp) if inp.is_object() => oss_npc::check_npc_pack_json(&inp).to_string(),
+            _ => "error".into(),
+        };
+    }
     let a: Vec<&str> = request.split_whitespace().collect();
     answer(&a).unwrap_or_else(|| "error".into())
 }
