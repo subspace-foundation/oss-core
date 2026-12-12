@@ -54,6 +54,13 @@ from a newer commit and change the commit above and the counts in the test.
   `5c65d94ff0fd638aa6b64706171aefc3251d3bfe` on subspace-extensions main
   (`extension-packet` 0.10.0, draft: `msg` `0x1B` `PACK_LIST_ADD`, the
   catalogue update, subspace-extensions#101).
+  `decode.json` and `encode.json` were then updated from
+  `b1b4d67d799226f28d135946551f8bc7251d6f56` on subspace-extensions main
+  (`extension-packet` 0.12.0, draft: capabilities `own_graphics` and
+  `animated_banners`, `msg` `0x1C` `BANNER_SEQ` and `0x1D` `BANNER_SEQ_SET`).
+- `banners/messages.json`, `assemble.json`, `frame-at.json`: the `banners`
+  0.1.0 (draft) bodies, assembling a sequence from its parts, and the frame
+  shown at a time, from the same commit `b1b4d67`.
 - `pack-settings/messages.json`, `entries.json`, `chunks.json`, `writes.json`:
   the `pack-settings` 0.1.0 (draft) bodies, entries lists, chunking and the
   server's write rule, from the same commit `026c506`.

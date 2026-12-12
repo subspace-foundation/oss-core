@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.10.0",
+  "spec_version": "0.12.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -2116,12 +2116,12 @@
       ]
     },
     {
-      "id": "decode-unknown-msg-0x1c",
-      "description": "msg 0x1c is not assigned.",
+      "id": "decode-unknown-msg-0x1e",
+      "description": "msg 0x1e is not assigned.",
       "section": "unknown-proto-and-msg",
       "op": "decode",
       "input": {
-        "bytes_hex": "40011c00ffff0000",
+        "bytes_hex": "40011e00ffff0000",
         "via": "datagram"
       },
       "expect": {
@@ -2163,6 +2163,47 @@
       "op": "decode",
       "input": {
         "bytes_hex": "40010100ffff07000101010c010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-own-graphics",
+      "description": "CAPS offering own_graphics.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff06000101010d0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "own_graphics": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-own-graphics-value",
+      "description": "own_graphics takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010d010000",
         "via": "datagram"
       },
       "expect": {
@@ -2290,6 +2331,103 @@
       "op": "decode",
       "input": {
         "bytes_hex": "40011b00ffff3a00010f6578616d706c652e7061636b2d30330100000003000303030303030303030303030303030303030303030303030303030303030303030200",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-banner-seq-opaque",
+      "description": "BANNER_SEQ body is passed on as bytes.",
+      "section": "banner_seq-s2c-0x1c-banner_seq_set-c2s-0x1d",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011c00ffff070005000402020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "banner_seq",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "05000402020100"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-banner-seq-set-opaque",
+      "description": "BANNER_SEQ_SET body is passed on as bytes.",
+      "section": "banner_seq-s2c-0x1c-banner_seq_set-c2s-0x1d",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011d00ffff02000100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "banner_seq_set",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "0100"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-banner-seq-on-pack-idx",
+      "description": "BANNER_SEQ is a control message: not on a pack's index.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011c000200070005000402020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-animated-banners",
+      "description": "CAPS offering animated_banners.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff06000101010e0000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "animated_banners": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-animated-banners-value",
+      "description": "animated_banners takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff07000101010e010000",
         "via": "datagram"
       },
       "expect": {

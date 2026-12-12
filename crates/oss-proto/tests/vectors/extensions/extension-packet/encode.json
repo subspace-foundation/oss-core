@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.10.0",
+  "spec_version": "0.12.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -1101,6 +1101,28 @@
       "expect": {
         "ok": {
           "bytes_hex": "40011b00ffff7300020f6578616d706c652e7061636b2d303301000000030003030303030303030303030303030303030303030303030303030303030303030202000f6578616d706c652e7061636b2d30340200000000000404040404040404040404040404040404040404040404040404040404040404010300"
+        }
+      }
+    },
+    {
+      "id": "encode-banner-seq-opaque",
+      "description": "BANNER_SEQ with an opaque body.",
+      "section": "banner_seq-s2c-0x1c-banner_seq_set-c2s-0x1d",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "banner_seq",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "body_hex": "05000402020100"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011c00ffff070005000402020100"
         }
       }
     }
