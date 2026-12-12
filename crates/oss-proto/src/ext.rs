@@ -13,14 +13,15 @@
 //! [`PackListBuilder::add_more`]).
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.10.0, draft), together with
+//! Open SubSpace extension spec (version 0.12.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
 //! [`rate`] the faster position rate (`position_rate`), and [`compress`] the
 //! zstd-compressed large reliable packets (`COMPRESSED`), and [`commands`]
 //! command discovery (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`), and
-//! [`shop`] the shop pack's `DATA` payloads and request rules.
+//! [`shop`] the shop pack's `DATA` payloads and request rules, and
+//! [`banners`] animated banners (`BANNER_SEQ`, `BANNER_SEQ_SET`).
 //!
 //! # Provisional type byte
 //!
@@ -50,6 +51,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod banners;
 pub mod bots;
 pub mod commands;
 pub mod compress;
@@ -121,6 +123,12 @@ pub mod msg {
     /// Packs added to the zone's list during the session, after its
     /// `PACK_LIST` (S2C).
     pub const PACK_LIST_ADD: u8 = 0x1B;
+    /// A player's banner sequence, or the arena's banner options (S2C),
+    /// read with [`banners::BannerSeq`](super::banners::BannerSeq).
+    pub const BANNER_SEQ: u8 = 0x1C;
+    /// The client's own banner sequence (C2S), read with
+    /// [`banners::BannerSeqSet`](super::banners::BannerSeqSet).
+    pub const BANNER_SEQ_SET: u8 = 0x1D;
 }
 
 /// Capability ids.
@@ -150,6 +158,11 @@ pub mod cap {
     pub const PACK_LIST: u8 = 0x0B;
     /// Per-arena pack settings (`pack_settings`).
     pub const PACK_SETTINGS: u8 = 0x0C;
+    /// The client may draw the pilot's own graphics for the pilot alone
+    /// (`own_graphics`).
+    pub const OWN_GRAPHICS: u8 = 0x0D;
+    /// Banners as sequences of frames (`animated_banners`).
+    pub const ANIMATED_BANNERS: u8 = 0x0E;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -310,6 +323,11 @@ pub struct Capabilities {
     /// Pack settings: `SETTINGS`, `SETTINGS_SET` and `SETTINGS_RESULT` (see
     /// [`settings`]).
     pub pack_settings: bool,
+    /// The pilot's own graphics, drawn for the pilot alone (`own_graphics`).
+    pub own_graphics: bool,
+    /// Animated banners: `BANNER_SEQ` and `BANNER_SEQ_SET` (see
+    /// [`banners`]).
+    pub animated_banners: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -487,6 +505,12 @@ pub enum Message {
     /// `PACK_LIST_ADD` (S2C): add it to the list with
     /// [`PackListBuilder::add_more`].
     PackListAdd(PackListAdd),
+    /// `BANNER_SEQ` (S2C): the body, read with
+    /// [`banners::BannerSeq::decode`].
+    BannerSeq(Vec<u8>),
+    /// `BANNER_SEQ_SET` (C2S): the body, read with
+    /// [`banners::BannerSeqSet::decode`].
+    BannerSeqSet(Vec<u8>),
 }
 
 impl Message {
@@ -511,6 +535,8 @@ impl Message {
             Self::SettingsSet(_) => msg::SETTINGS_SET,
             Self::SettingsResult(_) => msg::SETTINGS_RESULT,
             Self::PackListAdd(_) => msg::PACK_LIST_ADD,
+            Self::BannerSeq(_) => msg::BANNER_SEQ,
+            Self::BannerSeqSet(_) => msg::BANNER_SEQ_SET,
         }
     }
 }
@@ -547,6 +573,8 @@ fn known_msg(m: u8) -> bool {
             | msg::SETTINGS_SET
             | msg::SETTINGS_RESULT
             | msg::PACK_LIST_ADD
+            | msg::BANNER_SEQ
+            | msg::BANNER_SEQ_SET
     )
 }
 
@@ -720,6 +748,8 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.commands || o.commands)
         && (!g.pack_list || o.pack_list)
         && (!g.pack_settings || o.pack_settings)
+        && (!g.own_graphics || o.own_graphics)
+        && (!g.animated_banners || o.animated_banners)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -1100,6 +1130,8 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
         msg::SETTINGS => Message::Settings(payload.to_vec()),
         msg::SETTINGS_SET => Message::SettingsSet(payload.to_vec()),
         msg::SETTINGS_RESULT => Message::SettingsResult(payload.to_vec()),
+        msg::BANNER_SEQ => Message::BannerSeq(payload.to_vec()),
+        msg::BANNER_SEQ_SET => Message::BannerSeqSet(payload.to_vec()),
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
             // value further on is judged.
@@ -1222,6 +1254,8 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::COMMANDS => flag(&mut caps.commands)?,
             cap::PACK_LIST => flag(&mut caps.pack_list)?,
             cap::PACK_SETTINGS => flag(&mut caps.pack_settings)?,
+            cap::OWN_GRAPHICS => flag(&mut caps.own_graphics)?,
+            cap::ANIMATED_BANNERS => flag(&mut caps.animated_banners)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1331,7 +1365,9 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
         | Message::CmdListChanged(d)
         | Message::Settings(d)
         | Message::SettingsSet(d)
-        | Message::SettingsResult(d) => out.extend_from_slice(d),
+        | Message::SettingsResult(d)
+        | Message::BannerSeq(d)
+        | Message::BannerSeqSet(d) => out.extend_from_slice(d),
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
@@ -1406,6 +1442,12 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     }
     if c.pack_settings {
         entries.push((cap::PACK_SETTINGS, Vec::new()));
+    }
+    if c.own_graphics {
+        entries.push((cap::OWN_GRAPHICS, Vec::new()));
+    }
+    if c.animated_banners {
+        entries.push((cap::ANIMATED_BANNERS, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -1527,6 +1569,8 @@ mod tests {
             personal_packs: vec![personal_scope::ALL],
             pack_list: true,
             pack_settings: true,
+            own_graphics: true,
+            animated_banners: true,
         };
         let sha = [0x11; 32];
         let frames = [

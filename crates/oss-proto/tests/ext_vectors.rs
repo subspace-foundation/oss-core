@@ -2,6 +2,10 @@
 //! `oss_proto::ext`. The vectors are vendored under `vectors/extensions/`;
 //! see `vectors/README.md` for where they come from.
 
+use oss_proto::ext::banners::{
+    self as banners, Assembler as BannerAssembler, BannerError, BannerSeq, BannerSeqSet, Options,
+    Part, Shown,
+};
 use oss_proto::ext::bots::{
     self, ArenaSenses, Behaviour, BotEntry, BotsError, BotsMessage, Limits, MatchSize, Seat,
     Senses, Skill, State as BotState,
@@ -79,6 +83,8 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.commands, "commands"),
         (c.pack_list, "pack_list"),
         (c.pack_settings, "pack_settings"),
+        (c.own_graphics, "own_graphics"),
+        (c.animated_banners, "animated_banners"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -122,7 +128,9 @@ fn caps_from(v: &Value) -> Capabilities {
                 "commands",
                 "personal_packs",
                 "pack_list",
-                "pack_settings"
+                "pack_settings",
+                "own_graphics",
+                "animated_banners"
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -147,6 +155,8 @@ fn caps_from(v: &Value) -> Capabilities {
             .map_or(vec![], |v| ids(v, SCOPE_NAMES)),
         pack_list: flag("pack_list"),
         pack_settings: flag("pack_settings"),
+        own_graphics: flag("own_graphics"),
+        animated_banners: flag("animated_banners"),
     }
 }
 
@@ -314,6 +324,8 @@ fn frame_json(f: &Frame) -> Value {
         Message::Settings(d) => ("settings", json!({ "body_hex": to_hex(d) })),
         Message::SettingsSet(d) => ("settings_set", json!({ "body_hex": to_hex(d) })),
         Message::SettingsResult(d) => ("settings_result", json!({ "body_hex": to_hex(d) })),
+        Message::BannerSeq(d) => ("banner_seq", json!({ "body_hex": to_hex(d) })),
+        Message::BannerSeqSet(d) => ("banner_seq_set", json!({ "body_hex": to_hex(d) })),
         Message::ShipVisual(s) => (
             "ship_visual",
             json!({
@@ -375,6 +387,8 @@ fn frame_from(v: &Value) -> Frame {
         "settings" => Message::Settings(hex(b["body_hex"].as_str().unwrap())),
         "settings_set" => Message::SettingsSet(hex(b["body_hex"].as_str().unwrap())),
         "settings_result" => Message::SettingsResult(hex(b["body_hex"].as_str().unwrap())),
+        "banner_seq" => Message::BannerSeq(hex(b["body_hex"].as_str().unwrap())),
+        "banner_seq_set" => Message::BannerSeqSet(hex(b["body_hex"].as_str().unwrap())),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
             radius_px: num(&b["radius_px"]),
@@ -1294,7 +1308,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     // are unchanged in 0.4.
     let minors: &[&str] = match spec {
         "extension-packet" => &[
-            "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.",
+            "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2."],
@@ -1363,7 +1377,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 116);
+    assert_eq!(n, 123);
 }
 
 #[test]
@@ -1372,7 +1386,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 40);
+    assert_eq!(n, 41);
 }
 
 #[test]
@@ -1991,4 +2005,271 @@ fn pack_settings_writes() {
         "pack-settings",
     );
     assert_eq!(n, 18);
+}
+
+// ---- banners (spec page `banners`) ----
+
+fn frames_json(frames: &[banners::FrameBytes]) -> Value {
+    Value::Array(frames.iter().map(|f| json!(to_hex(f))).collect())
+}
+
+fn frames_from(v: &Value) -> Vec<banners::FrameBytes> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|f| hex(f.as_str().unwrap()).try_into().unwrap())
+        .collect()
+}
+
+fn part_json(m: &mut Map<String, Value>, p: &Part) {
+    m.insert("form".into(), json!("frames"));
+    m.insert("hold".into(), json!(p.hold));
+    m.insert("count".into(), json!(p.count));
+    m.insert("first".into(), json!(p.first));
+    m.insert("frames".into(), frames_json(&p.frames));
+}
+
+fn part_from(v: &Value, pid: u16) -> Part {
+    Part {
+        pid,
+        version: num(&v["version"]),
+        hold: num(&v["hold"]),
+        count: num(&v["count"]),
+        first: num(&v["first"]),
+        frames: frames_from(&v["frames"]),
+    }
+}
+
+fn options_json(m: &mut Map<String, Value>, o: &Options) {
+    m.insert("max_frames".into(), json!(o.max_frames));
+    m.insert("animated".into(), json!(o.animated));
+    m.insert("chat".into(), json!(o.chat));
+    m.insert("over_ship".into(), json!(o.over_ship));
+}
+
+fn banner_seq_json(b: &BannerSeq) -> Value {
+    let mut m = Map::new();
+    m.insert("msg".into(), json!("seq"));
+    match b {
+        BannerSeq::None { pid, version } => {
+            m.insert("pid".into(), json!(pid));
+            m.insert("version".into(), json!(version));
+            m.insert("form".into(), json!("none"));
+        }
+        BannerSeq::Part(p) => {
+            m.insert("pid".into(), json!(p.pid));
+            m.insert("version".into(), json!(p.version));
+            part_json(&mut m, p);
+        }
+        BannerSeq::Pack {
+            pid,
+            version,
+            pack_idx,
+            banner_id,
+        } => {
+            m.insert("pid".into(), json!(pid));
+            m.insert("version".into(), json!(version));
+            m.insert("form".into(), json!("pack"));
+            m.insert("pack_idx".into(), json!(pack_idx));
+            m.insert("banner_id".into(), json!(banner_id));
+        }
+        BannerSeq::Options(o) => {
+            m.insert("pid".into(), json!(banners::OPTIONS_PID));
+            m.insert("version".into(), json!(0));
+            m.insert("form".into(), json!("options"));
+            options_json(&mut m, o);
+        }
+    }
+    Value::Object(m)
+}
+
+fn banner_set_json(b: &BannerSeqSet) -> Value {
+    let mut m = Map::new();
+    m.insert("msg".into(), json!("set"));
+    match b {
+        BannerSeqSet::None { version } => {
+            m.insert("version".into(), json!(version));
+            m.insert("form".into(), json!("none"));
+        }
+        BannerSeqSet::Part(p) => {
+            m.insert("version".into(), json!(p.version));
+            part_json(&mut m, p);
+        }
+    }
+    Value::Object(m)
+}
+
+/// Encodes an `encode` case's message: a form the message doesn't take is
+/// `malformed`, as decoding says.
+fn banner_encode(v: &Value) -> Result<Vec<u8>, BannerError> {
+    let form = v["form"].as_str().unwrap();
+    if v["msg"] == "set" {
+        return match form {
+            "none" => BannerSeqSet::None {
+                version: num(&v["version"]),
+            }
+            .encode(),
+            "frames" => BannerSeqSet::Part(part_from(v, 0)).encode(),
+            _ => Err(BannerError::Malformed("form")),
+        };
+    }
+    let pid: u16 = num(&v["pid"]);
+    let version: u8 = num(&v["version"]);
+    match form {
+        "none" => BannerSeq::None { pid, version }.encode(),
+        "frames" => BannerSeq::Part(part_from(v, pid)).encode(),
+        "pack" => BannerSeq::Pack {
+            pid,
+            version,
+            pack_idx: num(&v["pack_idx"]),
+            banner_id: num(&v["banner_id"]),
+        }
+        .encode(),
+        "options" => BannerSeq::Options(Options {
+            max_frames: num(&v["max_frames"]),
+            animated: v["animated"].as_bool().unwrap(),
+            chat: v["chat"].as_bool().unwrap(),
+            over_ship: v["over_ship"].as_bool().unwrap(),
+        })
+        .encode(),
+        f => panic!("unknown form {f}"),
+    }
+}
+
+fn banners_op(op: &str, input: &Value) -> Result<Value, BannerError> {
+    Ok(match op {
+        "decode" => {
+            let body = hex(input["body_hex"].as_str().unwrap());
+            if input["msg"] == "set" {
+                banner_set_json(&BannerSeqSet::decode(&body)?)
+            } else {
+                banner_seq_json(&BannerSeq::decode(&body)?)
+            }
+        }
+        "encode" => json!({ "body_hex": to_hex(&banner_encode(&input["message"])?) }),
+        "assemble" => {
+            let mut asm = BannerAssembler::default();
+            for b in input["bodies"].as_array().unwrap() {
+                asm.push(&BannerSeq::decode(&hex(b.as_str().unwrap()))?)?;
+            }
+            let players: Vec<Value> = asm
+                .pids()
+                .map(|pid| {
+                    let mut m = Map::new();
+                    m.insert("pid".into(), json!(pid));
+                    match asm.shown(pid).unwrap() {
+                        Shown::None => {
+                            m.insert("form".into(), json!("none"));
+                        }
+                        Shown::Frames { hold, frames } => {
+                            m.insert("form".into(), json!("frames"));
+                            m.insert("hold".into(), json!(hold));
+                            m.insert("frames".into(), frames_json(frames));
+                        }
+                        Shown::Pack {
+                            pack_idx,
+                            banner_id,
+                        } => {
+                            m.insert("form".into(), json!("pack"));
+                            m.insert("pack_idx".into(), json!(pack_idx));
+                            m.insert("banner_id".into(), json!(banner_id));
+                        }
+                    }
+                    m.insert("pending".into(), json!(asm.pending(pid)));
+                    Value::Object(m)
+                })
+                .collect();
+            let options = asm.options().map_or(Value::Null, |o| {
+                let mut m = Map::new();
+                options_json(&mut m, &o);
+                Value::Object(m)
+            });
+            json!({ "options": options, "players": players })
+        }
+        "frame_at" => {
+            let (hold, count) = (
+                input["hold"].as_i64().unwrap(),
+                input["count"].as_i64().unwrap(),
+            );
+            let t = input["t_ms"].as_i64().unwrap();
+            let (Ok(hold), Ok(count), Ok(t)) =
+                (u8::try_from(hold), u8::try_from(count), u64::try_from(t))
+            else {
+                return Err(BannerError::Malformed("out of range"));
+            };
+            json!({ "frame": banners::frame_at(hold, count, t)? })
+        }
+        other => panic!("unknown banners op {other}"),
+    })
+}
+
+fn run_banners_file(text: &str) -> usize {
+    let file: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(file["spec"], "banners");
+    let version = file["spec_version"].as_str().unwrap();
+    assert!(version.starts_with("0.1."), "{version}");
+    let cases = file["cases"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for case in cases {
+        let got = banners_op(case["op"].as_str().unwrap(), &case["input"]);
+        let expect = &case["expect"];
+        let ok = match (&got, expect.get("ok"), expect.get("error")) {
+            (Ok(v), Some(want), None) => v == want,
+            (Err(e), None, Some(want)) => e.code() == want,
+            _ => false,
+        };
+        if !ok {
+            failures.push(format!("{}: expected {expect}, got {got:?}", case["id"]));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    cases.len()
+}
+
+#[test]
+fn banners_messages() {
+    let n = run_banners_file(include_str!("vectors/extensions/banners/messages.json"));
+    assert_eq!(n, 37);
+}
+
+#[test]
+fn banners_assemble() {
+    let n = run_banners_file(include_str!("vectors/extensions/banners/assemble.json"));
+    assert_eq!(n, 12);
+}
+
+#[test]
+fn banners_frame_at() {
+    let n = run_banners_file(include_str!("vectors/extensions/banners/frame-at.json"));
+    assert_eq!(n, 11);
+}
+
+/// No prefix of any banners vector body panics, in either message.
+#[test]
+fn banners_truncations_never_panic() {
+    for name in ["messages", "assemble"] {
+        let text = match name {
+            "messages" => include_str!("vectors/extensions/banners/messages.json"),
+            _ => include_str!("vectors/extensions/banners/assemble.json"),
+        };
+        let file: Value = serde_json::from_str(text).unwrap();
+        for case in file["cases"].as_array().unwrap() {
+            let bodies: Vec<&str> = match case["input"].get("bodies") {
+                Some(b) => b
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_str().unwrap())
+                    .collect(),
+                None => case["input"]["body_hex"].as_str().into_iter().collect(),
+            };
+            for body in bodies {
+                let body = hex(body);
+                for cut in 0..=body.len() {
+                    let _ = BannerSeq::decode(&body[..cut]);
+                    let _ = BannerSeqSet::decode(&body[..cut]);
+                }
+            }
+        }
+    }
 }
