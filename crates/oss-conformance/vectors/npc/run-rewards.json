@@ -1,0 +1,741 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "run_npc: kill XP and personal loot rolls.",
+  "cases": [
+    {
+      "id": "xp-split",
+      "description": "Kill XP by the level formula, split by damage share with a 10% bonus for the second contributor, and less for the player far above the NPC's level.",
+      "section": "xp-and-loot",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nlevel = 10\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1100
+              }
+            ],
+            "level": 10
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1150
+              }
+            ],
+            "level": 15
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          },
+          {
+            "tick": 11,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 12,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 600
+          }
+        ],
+        "ticks": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 11,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 100,
+              "kind": "hit"
+            },
+            {
+              "tick": 12,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 600,
+              "kind": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 12,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 99,
+              "reason": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "xp",
+              "pid": 2,
+              "npc": 0,
+              "amount": 5,
+              "reason": "kill"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "loot-rolls",
+      "description": "Personal rolls with the seed: points split by share, credits only above min_share, an item at 50%.",
+      "section": "xp-and-loot",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\n",
+          "server/loot/chest.toml": "drops = [\n  { points = 100, split = \"share\" },\n  { credits = 20, min_share = 0.3 },\n  { item = \"gear\", chance = 0.5 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1100
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1150
+              }
+            ]
+          }
+        ],
+        "seed": 9,
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          },
+          {
+            "tick": 11,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 12,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 600
+          }
+        ],
+        "ticks": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 11,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 100,
+              "kind": "hit"
+            },
+            {
+              "tick": 12,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 600,
+              "kind": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 12,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 9,
+              "reason": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "xp",
+              "pid": 2,
+              "npc": 0,
+              "amount": 1,
+              "reason": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 1,
+              "npc": 0,
+              "roll": 86,
+              "need": 100,
+              "won": true,
+              "kind": "points",
+              "amount": 90
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 1,
+              "npc": 0,
+              "roll": 11,
+              "need": 100,
+              "won": true,
+              "kind": "credits",
+              "amount": 20
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 1,
+              "npc": 0,
+              "roll": 81,
+              "need": 50,
+              "won": false,
+              "kind": "item",
+              "item": "gear",
+              "amount": 1
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 2,
+              "npc": 0,
+              "roll": 91,
+              "need": 100,
+              "won": true,
+              "kind": "points",
+              "amount": 10
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 2,
+              "npc": 0,
+              "roll": 70,
+              "need": 50,
+              "won": false,
+              "kind": "item",
+              "item": "gear",
+              "amount": 1
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "loot-generous-and-scale",
+      "description": "LootTable generous applies the variant; XpScale and LootScale multiply.",
+      "section": "xp-and-loot",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\nxp = 50\n",
+          "server/loot/chest.toml": "drops = [\n  { points = 100, split = \"share\" },\n  { credits = 20, min_share = 0.3 },\n  { item = \"gear\", chance = 0.5 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n"
+        },
+        "values": {
+          "LootTable": "generous",
+          "XpScale": 2,
+          "LootScale": 0.5
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1100
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1150
+              }
+            ]
+          }
+        ],
+        "seed": 9,
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          },
+          {
+            "tick": 11,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 12,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 600
+          }
+        ],
+        "ticks": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 11,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 100,
+              "kind": "hit"
+            },
+            {
+              "tick": 12,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 600,
+              "kind": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 12,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 98,
+              "reason": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "xp",
+              "pid": 2,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 1,
+              "npc": 0,
+              "roll": 86,
+              "need": 100,
+              "won": true,
+              "kind": "points",
+              "amount": 90
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 1,
+              "npc": 0,
+              "roll": 11,
+              "need": 100,
+              "won": true,
+              "kind": "credits",
+              "amount": 30
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 1,
+              "npc": 0,
+              "roll": 81,
+              "need": 50,
+              "won": false,
+              "kind": "item",
+              "item": "gear",
+              "amount": 1
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 2,
+              "npc": 0,
+              "roll": 91,
+              "need": 100,
+              "won": true,
+              "kind": "points",
+              "amount": 10
+            },
+            {
+              "tick": 12,
+              "ev": "loot",
+              "pid": 2,
+              "npc": 0,
+              "roll": 70,
+              "need": 50,
+              "won": false,
+              "kind": "item",
+              "item": "gear",
+              "amount": 1
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "loot-off",
+      "description": "LootTable off gives no loot; XP still comes.",
+      "section": "xp-and-loot",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\n",
+          "server/loot/chest.toml": "drops = [\n  { points = 100, split = \"share\" },\n  { credits = 20, min_share = 0.3 },\n  { item = \"gear\", chance = 0.5 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n"
+        },
+        "values": {
+          "LootTable": "off"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1100
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          },
+          {
+            "tick": 12,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 600
+          },
+          {
+            "tick": 13,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          }
+        ],
+        "ticks": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 12,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 600,
+              "kind": "hit"
+            },
+            {
+              "tick": 13,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 13,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 13,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -72,6 +72,34 @@ pub const NPC_FILES: &[(&str, &str)] = &[
         "warnings.json",
         include_str!("../vectors/npc/warnings.json"),
     ),
+    (
+        "run-behaviours.json",
+        include_str!("../vectors/npc/run-behaviours.json"),
+    ),
+    (
+        "run-combat.json",
+        include_str!("../vectors/npc/run-combat.json"),
+    ),
+    (
+        "run-dialogue.json",
+        include_str!("../vectors/npc/run-dialogue.json"),
+    ),
+    (
+        "run-encounters.json",
+        include_str!("../vectors/npc/run-encounters.json"),
+    ),
+    (
+        "run-extensions.json",
+        include_str!("../vectors/npc/run-extensions.json"),
+    ),
+    (
+        "run-numbers.json",
+        include_str!("../vectors/npc/run-numbers.json"),
+    ),
+    (
+        "run-rewards.json",
+        include_str!("../vectors/npc/run-rewards.json"),
+    ),
 ];
 
 /// The subspace-extensions commit the npc vectors come from.
@@ -167,7 +195,8 @@ pub fn cases() -> Vec<Case> {
     v
 }
 
-/// `npc.check_npc_pack <input>`: each case's input and expected result, as compact JSON.
+/// `npc.check_npc_pack <input>` and `npc.run_npc <input>`: each case's input and
+/// expected result, as compact JSON.
 fn npc(v: &mut Vec<Case>) {
     for (name, text) in NPC_FILES {
         let Ok(doc) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -175,13 +204,15 @@ fn npc(v: &mut Vec<Case>) {
         };
         let stem = name.trim_end_matches(".json");
         for c in doc["cases"].as_array().into_iter().flatten() {
-            if c["op"] != "check_npc_pack" {
-                continue;
-            }
+            let group = match c["op"].as_str() {
+                Some("check_npc_pack") => "npc.check_npc_pack",
+                Some("run_npc") => "npc.run_npc",
+                _ => continue,
+            };
             v.push(Case {
-                group: "npc.check_npc_pack",
+                group,
                 id: format!("{stem}/{}", c["id"].as_str().unwrap_or("")),
-                request: format!("npc.check_npc_pack {}", c["input"]),
+                request: format!("{group} {}", c["input"]),
                 expect: Expect::Json(c["expect"]["ok"].to_string()),
             });
         }

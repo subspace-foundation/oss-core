@@ -11,6 +11,7 @@
 //! - [`mod@check`]: `check_npc_pack`, the pack checker. It reads a pack's NPC,
 //!   places, rewards, loot, spawner and quest files and reports their problems,
 //!   the NPCs and quests that passed, and the settings the pack adds.
+//! - [`mod@engine`]: `run_npc`, the NPC engine: a [`World`] stepped in 10 ms ticks.
 //! - [`mod@quest`]: reserved for the quest engine.
 //!
 //! ```
@@ -27,6 +28,7 @@
 #![deny(missing_docs)]
 
 pub mod check;
+pub mod engine;
 pub mod quest;
 mod value;
 
@@ -35,4 +37,5 @@ pub use check::{
     QuestSummary, Report, SettingDecl, Severity, check, check_npc_pack_json, check_report,
     parse_pack, standard_settings,
 };
+pub use engine::{World, run_npc_json};
 pub use value::Value;

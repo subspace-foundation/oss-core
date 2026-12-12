@@ -590,7 +590,9 @@ dependencies = [
 name = "oss-npc"
 version = "0.1.0-dev11"
 dependencies = [
+ "criterion",
  "oss-formats",
+ "proptest",
  "serde_json",
  "toml",
 ]

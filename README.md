@@ -34,8 +34,8 @@ projects that have nothing else to do with this one.
 | `oss-formats` | `.lvl` maps, eLVL metadata, `.lvz` archives, `.ossr` replays |
 | `oss-sim` | Deterministic 100 Hz integer simulation of ships, weapons and collision: client prediction and the server's plausibility checks, from one body of code ([`SETTINGS.md`](crates/oss-sim/SETTINGS.md)) |
 | `oss-bot-sdk` | Zone bots in a few lines: login, arena, players, chat, kills |
-| `oss-npc` | NPC packs for zones: the npc spec's pack checker (`oss-npc check`) |
-| `oss-conformance` | Conformance suite for any implementation: 3,891 vector checks through a language-neutral adapter, plus live client and server checks |
+| `oss-npc` | NPC packs for zones: the npc spec's pack checker and its deterministic NPC engine (`World`, `oss-npc run`) |
+| `oss-conformance` | Conformance suite for any implementation: 3,927 vector checks through a language-neutral adapter, plus live client and server checks |
 
 `oss-proto`, `oss-formats`, `oss-net` and `oss-npc` also build for `wasm32-unknown-unknown`, with a
 WebSocket relay path for a client running in a browser (`oss-net`'s `browser` example). CI
@@ -46,11 +46,11 @@ builds all of it, with and without default features, on every push.
 This project's habit is that a claim names its evidence. These are the ones worth checking
 first.
 
-**3,891 recorded checks, and one command runs them.** The vectors are output captured from
+**3,927 recorded checks, and one command runs them.** The vectors are output captured from
 unmodified reference implementations — ASSS 1.4.4's own modules compiled as-is, nullspace's
 exe checksum — not from this code. They cover VIE key exchange and encryption, the settings
 packet layout, position and weapon checksums, the billing and directory protocols, map
-parsing and relay framing, and the npc spec's own vectors for its pack checker.
+parsing and relay framing, and the npc spec's own vectors for its pack checker and NPC engine.
 
 ```sh
 cargo run --release -p oss-conformance -- vectors
@@ -64,7 +64,7 @@ opensec.record                    60       0       0
 settings.layout                 1692       0       0
 vie.decrypt                      768       0       0
 vie.encrypt                      768       0       0
-3891 passed, 0 failed, 0 skipped
+3927 passed, 0 failed, 0 skipped
 ```
 
 **Every protocol page says how far it has been verified.** [`docs/protocol/verification.md`](docs/protocol/verification.md)

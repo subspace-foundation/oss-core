@@ -4,9 +4,25 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (the NPC engine)
+
+**Additive.** `oss_npc::engine` is the NPC engine of the npc spec (`run_npc`), a port of the spec's reference model: NPCs step in 10 ms ticks against the arena's players, in integer arithmetic, with every random choice from a named SplitMix64 stream of the world's seed, so the same inputs give a bit-identical event log on every platform.
+
+- `World::from_json` builds a world from a `run_npc` input (it checks the pack first and refuses an invalid one); `step(t)` runs one tick; `spawn`, `despawn` and `hit` are the host's calls (`hit` takes a resolved hit: player, part, weapon, damage); `events`, `take_events` and `summary` read the log and the NPCs' state.
+- The engine covers behaviours (patrol, wander, guard, chase, flee, follow, escort, dash, warp, hold, orbit, script, return), threat and targets, leashes, social aggro, skills and their emit patterns with the per-NPC and per-arena emit budget, telegraphs, parts, phases, enrage, encounters (engage, wipe, reset, respawn), player scaling and difficulty, barks, dialogue with its conditions and actions, XP and loot.
+- The `Scripts` trait is the engine's call into the zone's scripts (`script:` conditions and patterns, `kind = "script"` behaviours); `JsonScripts` answers from a `run_npc` input's `scripts` object.
+- `run_npc_json` takes and returns the JSON of the conformance vectors, and `oss-npc run <input.json>` prints it.
+- `CheckContext::from_json` also takes `regions` as an object keyed by region name, as `run_npc` inputs give them.
+- A property test checks that the same inputs give a bit-identical log; the bench (`cargo bench -p oss-npc`) steps 24 NPCs against 20 players at about 80 µs a tick on an M-series Mac.
+- Docs: oss-npc's entries in the README and CLAUDE.md crate lists cover the engine; the vector count is 3,927.
+
+### oss-conformance (npc run vectors)
+
+**Additive.** The suite also runs the npc spec's `run_npc` vectors (36 cases from the `run-*.json` files, at the same commit; the quest engine's `run_quest` vectors are not included yet). New adapter command `npc.run_npc <input JSON>`, answered with `{ events, npcs }` as one line of JSON.
+
 ### oss-npc (new: the NPC pack checker)
 
-**New crate, additive.** `oss-npc` is the start of the NPC system: a pure crate (no I/O, builds to wasm) with `check_npc_pack`, the pack checker of the npc spec. The NPC engine (`World`) follows in a later change; `oss_npc::quest` is reserved for the quest engine.
+**New crate, additive.** `oss-npc` is the start of the NPC system: a pure crate (no I/O, builds to wasm) with `check_npc_pack`, the pack checker of the npc spec. `oss_npc::quest` is reserved for the quest engine.
 
 - `parse_pack(files) -> NpcPack` and `check(&NpcPack, &CheckContext) -> Vec<Problem>`; `check_report` returns the whole result (validity, problems, the NPC and quest files that passed with their spawn parameters and setting references, and the settings the pack adds: the standard block, `Prominence.<id>` and `Enabled.<id>`). `check_npc_pack_json` takes and returns the JSON of the conformance vectors.
 - It checks NPC files, `places.toml`, `rewards.toml`, loot tables, `spawners.toml`, and quest and world event files, in the spec's order, resolving setting references against the declared settings, place names against `places.toml` and the map's regions, and banners against the zone's banner packs.

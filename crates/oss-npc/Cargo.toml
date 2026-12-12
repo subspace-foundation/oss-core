@@ -1,6 +1,6 @@
 [package]
 name = "oss-npc"
-description = "NPC packs for SubSpace zones: the pack checker (and, later, the NPC engine) of the npc spec"
+description = "NPC packs for SubSpace zones: the pack checker and the NPC engine of the npc spec"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,6 +19,14 @@ toml = "1"
 [[bin]]
 name = "oss-npc"
 path = "src/bin/oss-npc.rs"
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
+[[bench]]
+name = "world"
+harness = false
 
 [lints]
 workspace = true
