@@ -4,6 +4,22 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (new: the NPC pack checker)
+
+**New crate, additive.** `oss-npc` is the start of the NPC system: a pure crate (no I/O, builds to wasm) with `check_npc_pack`, the pack checker of the npc spec. The NPC engine (`World`) follows in a later change; `oss_npc::quest` is reserved for the quest engine.
+
+- `parse_pack(files) -> NpcPack` and `check(&NpcPack, &CheckContext) -> Vec<Problem>`; `check_report` returns the whole result (validity, problems, the NPC and quest files that passed with their spawn parameters and setting references, and the settings the pack adds: the standard block, `Prominence.<id>` and `Enabled.<id>`). `check_npc_pack_json` takes and returns the JSON of the conformance vectors.
+- It checks NPC files, `places.toml`, `rewards.toml`, loot tables, `spawners.toml`, and quest and world event files, in the spec's order, resolving setting references against the declared settings, place names against `places.toml` and the map's regions, and banners against the zone's banner packs.
+- A command, `oss-npc check <pack dir> [--map x.lvl] [--json]`.
+- Ids, parameters and similar names must match their whole text: a trailing newline is refused, where the reference model's regular expressions let one through.
+
+### oss-conformance (npc check vectors)
+
+**New, additive.** The suite runs the npc spec's `check_npc_pack` vectors (130 cases, copied unchanged from subspace-extensions `conformance/vectors/npc/` at 2f85243; `vectors::NPC_VECTORS_COMMIT`).
+
+- New adapter command `npc.check_npc_pack <input JSON>`, answered with the result as one line of JSON.
+- New `Expect::Json`, compared as JSON (numbers by value). `Expect` gains a variant, which breaks exhaustive matches outside the crate.
+
 ### oss-proto (bots 0.4.0: skill and senses)
 
 **Breaking for code that builds these structs or variants with literals.** `ext::bots` follows bots 0.4.0: a bot's skill (0.3.0) and senses (0.4.0), each optional at the end of `ADD_REQ`, `SET_REQ` and `LIST`. 0.2.0 and 0.3.0 payloads still decode, with the missing fields `None`, and an older reader ignores the new bytes.

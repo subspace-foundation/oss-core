@@ -30,6 +30,11 @@ fn vectors_pass_in_process() {
     let r = adapter::run(&mut Reference, &cases, None).unwrap();
     assert_all_pass(&r, "reference adapter");
     assert_eq!(r.count(Status::Skip), 0);
+    let npc = cases
+        .iter()
+        .filter(|c| c.group == "npc.check_npc_pack")
+        .count();
+    assert_eq!(npc, 130, "npc check vectors");
 }
 
 #[test]
@@ -63,6 +68,7 @@ fn broken_implementations_fail() {
         "checksum.map",
         "packet.roundtrip",
         "opensec.open",
+        "npc.check_npc_pack",
     ] {
         let r = adapter::run(&mut Broken(cmd), &cases, None).unwrap();
         assert!(!r.passed(), "{cmd} breakage went unnoticed");

@@ -1,0 +1,32 @@
+//! NPC packs for SubSpace zones, as the npc page of the SubSpace extension
+//! specs describes them (spec/npc.md).
+//!
+//! This crate is pure: no I/O and no networking, so it builds to wasm.
+//!
+//! - [`mod@check`]: `check_npc_pack`, the pack checker. It reads a pack's NPC,
+//!   places, rewards, loot, spawner and quest files and reports their problems,
+//!   the NPCs and quests that passed, and the settings the pack adds.
+//! - [`mod@quest`]: reserved for the quest engine.
+//!
+//! ```
+//! use oss_npc::{CheckContext, check, parse_pack};
+//!
+//! let pack = parse_pack([(
+//!     "server/npcs/drone.npc.toml".to_string(),
+//!     "format = 1\nid = \"drone\"\n".to_string(),
+//! )]);
+//! let problems = check(&pack, &CheckContext::default());
+//! assert_eq!(problems[0].code, "missing_field");
+//! ```
+
+#![deny(missing_docs)]
+
+pub mod check;
+pub mod quest;
+mod value;
+
+pub use check::{
+    CheckContext, NpcPack, NpcSummary, Problem, QuestSummary, Report, SettingDecl, Severity, check,
+    check_npc_pack_json, check_report, parse_pack, standard_settings,
+};
+pub use value::Value;

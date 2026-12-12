@@ -16,6 +16,7 @@ oss-proto = { path = "crates/oss-proto", version = "0.1.0-dev11" }
 oss-net = { path = "crates/oss-net", version = "0.1.0-dev11" }
 oss-formats = { path = "crates/oss-formats", version = "0.1.0-dev11" }
 oss-bot-sdk = { path = "crates/oss-bot-sdk", version = "0.1.0-dev11" }
+oss-npc = { path = "crates/oss-npc", version = "0.1.0-dev11" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
