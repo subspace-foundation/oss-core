@@ -951,6 +951,8 @@ pub struct World {
     inputs: Vec<HostInput>,
     dropped_events: u64,
     max_events: usize,
+    dropped_inputs: u64,
+    max_inputs: usize,
     reap: bool,
 }
 
@@ -1025,6 +1027,8 @@ impl World {
             inputs: Vec::new(),
             dropped_events: 0,
             max_events: opts.max_events,
+            dropped_inputs: 0,
+            max_inputs: opts.max_inputs,
             reap: opts.reap,
         })
     }
@@ -1087,6 +1091,7 @@ impl World {
             sample_every: iv(&get("sample_every")),
             reap: false,
             max_events: MAX_EVENTS,
+            max_inputs: MAX_INPUTS,
         };
         let mut w = match World::new(&parse_pack(files), &CheckContext::from_json(inp), opts) {
             Ok(w) => w,
@@ -1141,7 +1146,7 @@ impl World {
     /// `enter` script entries do: a death or leave clears every NPC's threat
     /// on the player.
     pub fn set_player(&mut self, pid: i64, state: PlayerState) {
-        self.inputs.push(HostInput::Player(pid, state));
+        self.queue(HostInput::Player(pid, state));
     }
 
     /// Sets the flags, items, standings, titles and quests that dialogue
@@ -1149,22 +1154,23 @@ impl World {
     /// at the next step, after the calls before it). Dialogue actions change
     /// the world's copy and log an `action` event for the host to mirror.
     pub fn set_player_data(&mut self, pid: i64, data: PlayerData) {
-        self.inputs.push(HostInput::Data(pid, data));
+        self.queue(HostInput::Data(pid, data));
     }
 
     /// Removes player `pid`, as a leave that is final: every NPC's threat on
     /// them is cleared and their open dialogues are closed (at the next step).
     pub fn remove_player(&mut self, pid: i64) {
-        self.inputs.push(HostInput::Remove(pid));
+        self.queue(HostInput::Remove(pid));
     }
 
     /// A resolved hit on NPC `npc` by player `pid`: on `part` (or the body),
     /// with `weapon` (bullet, bomb, shrapnel, burst or thor) for `damage`.
-    /// Applied at the next step, as a `hit` script entry. `damage` is clamped
-    /// to ±[`MAX_HIT_DAMAGE`]; negative damage heals, without a cap at the
-    /// NPC's maximum, as on the npc page.
+    /// Applied at the next step, as a `hit` script entry. `damage` above
+    /// [`MAX_HIT_DAMAGE`] is clamped to it; a hit with negative damage is
+    /// refused (nothing happens), so it can never raise health, threat or a
+    /// player's share of the rewards. To restore health, use [`World::heal`].
     pub fn hit(&mut self, npc: usize, pid: i64, part: Option<&str>, weapon: &str, damage: i64) {
-        self.inputs.push(HostInput::Hit {
+        self.queue(HostInput::Hit {
             npc,
             pid,
             part: part.map(String::from),
@@ -1173,46 +1179,69 @@ impl World {
         });
     }
 
+    /// Restores up to `amount` of NPC `npc`'s health (at the next step),
+    /// never above its maximum, and logs a `heal` event with the amount
+    /// gained, as a skill's `heal` step does. It adds no threat and counts
+    /// toward no player's rewards. `amount` is clamped to
+    /// 0–[`MAX_HIT_DAMAGE`].
+    pub fn heal(&mut self, npc: usize, amount: i64) {
+        self.queue(HostInput::Heal(npc, amount));
+    }
+
+    /// How many host calls were dropped because the queue was full.
+    pub fn dropped_inputs(&self) -> u64 {
+        self.dropped_inputs
+    }
+
+    /// Queues a host call for the next step, unless the queue is full.
+    fn queue(&mut self, inp: HostInput) {
+        if self.inputs.len() >= self.max_inputs {
+            self.dropped_inputs += 1;
+        } else {
+            self.inputs.push(inp);
+        }
+    }
+
     /// Kills NPC `npc` (at the next step) through the path of a killing hit:
     /// a `death` event with `killer` `by` (or null), an encounter's defeat and
     /// respawn timer, and, with [`KillMode::Rewards`], XP and loot for the
     /// players who damaged it.
     pub fn kill(&mut self, npc: usize, by: Option<i64>, mode: KillMode) {
-        self.inputs.push(HostInput::Kill(npc, by, mode));
+        self.queue(HostInput::Kill(npc, by, mode));
     }
 
     /// Returns NPC `npc` to its spawn state at home (at the next step). An
     /// encounter resets as it does when its players wipe, logging `encounter`
     /// `resetting` and `idle`; any other NPC logs a `reset` event.
     pub fn reset(&mut self, npc: usize) {
-        self.inputs.push(HostInput::Reset(npc));
+        self.queue(HostInput::Reset(npc));
     }
 
     /// Sends signal `name` to NPC `npc`, or to every NPC (at the next step,
     /// read on the step after, as a `signal` script entry).
     pub fn signal(&mut self, npc: Option<usize>, name: &str) {
-        self.inputs.push(HostInput::Signal(npc, name.to_string()));
+        self.queue(HostInput::Signal(npc, name.to_string()));
     }
 
     /// Starts NPC `npc`'s encounter if it is idle (at the next step).
     pub fn engage(&mut self, npc: usize) {
-        self.inputs.push(HostInput::Engage(npc));
+        self.queue(HostInput::Engage(npc));
     }
 
     /// Player `pid` opens NPC `npc`'s dialogue (at the next step).
     pub fn open_dialog(&mut self, npc: usize, pid: i64) {
-        self.inputs.push(HostInput::Open(npc, pid));
+        self.queue(HostInput::Open(npc, pid));
     }
 
     /// Player `pid` picks `option` of dialogue node `node` (at the next step).
     pub fn pick(&mut self, npc: usize, pid: i64, node: i64, option: i64) {
-        self.inputs.push(HostInput::Pick(npc, pid, node, option));
+        self.queue(HostInput::Pick(npc, pid, node, option));
     }
 
     /// Player `pid` closes NPC `npc`'s dialogue, if it is at `node` (or any
     /// node), at the next step.
     pub fn close_dialog(&mut self, npc: usize, pid: i64, node: Option<i64>) {
-        self.inputs.push(HostInput::Close(npc, pid, node));
+        self.queue(HostInput::Close(npc, pid, node));
     }
 
     /// The players.
@@ -2138,9 +2167,19 @@ fn apply(w: &mut World, inp: HostInput) {
             weapon,
             damage,
         } => {
-            if w.npcs.get(npc).is_some_and(|n| n.alive) {
-                let damage = damage.clamp(-MAX_HIT_DAMAGE, MAX_HIT_DAMAGE);
-                hit(w, npc, pid, part, &weapon, damage);
+            if damage >= 0 && w.npcs.get(npc).is_some_and(|n| n.alive) {
+                hit(w, npc, pid, part, &weapon, damage.min(MAX_HIT_DAMAGE));
+            }
+        }
+        HostInput::Heal(npc, amount) => {
+            if let Some(n) = w.npcs.get_mut(npc).filter(|n| n.alive) {
+                let before = n.hp;
+                n.hp = n
+                    .hp_max
+                    .min(n.hp + amount.clamp(0, MAX_HIT_DAMAGE))
+                    .max(before);
+                let gained = n.hp - before;
+                w.emit("heal", fields!(npc = npc, amount = gained));
             }
         }
         HostInput::Kill(npc, by, mode) => {

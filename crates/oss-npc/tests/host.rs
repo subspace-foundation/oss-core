@@ -223,7 +223,7 @@ fn pixel_regions(inp: &Value) -> BTreeMap<String, Region> {
             let n = |f: &str| v[f].as_i64().unwrap();
             (
                 k.clone(),
-                Region::from_pixel_rect(n("x"), n("y"), n("w"), n("h")),
+                Region::from_pixel_rect(n("x"), n("y"), n("w"), n("h")).unwrap(),
             )
         })
         .collect()
@@ -454,6 +454,7 @@ fn positions_and_damage_are_clamped() {
     w.step(0);
     assert_eq!(w.players()[0].pos(0), (0, 16383));
 
+    // damage past the limit is the limit
     let mut a = wounded_sentinel(8);
     let mut b = wounded_sentinel(8);
     a.hit(0, 1, None, "bullet", i64::MAX);
@@ -465,13 +466,81 @@ fn positions_and_damage_are_clamped() {
 }
 
 #[test]
-fn negative_damage_heals() {
+fn a_negative_hit_is_refused() {
     let mut w = wounded_sentinel(9);
-    let hp = w.summary()[0]["hp"].as_i64().unwrap();
-    // thor: no armour against it
-    w.hit(0, 1, None, "thor", -100);
+    // pilot 2 joins, beside the sentinel, and only ever hits for less than nothing
+    w.set_player(2, pilot(4750, 4800));
+    w.step(2);
+    let before = w.summary()[0].clone();
+    let events = w.events().len();
+    w.hit(0, 2, None, "thor", -100);
+    w.hit(0, 2, None, "thor", i64::MIN);
+    w.step(3);
+    assert_eq!(w.summary()[0]["hp"], before["hp"]);
+    assert!(evs(&log(&w)[events..], "hit").is_empty());
+    // pilot 2 gained no threat and no share: a kill credits pilot 1 alone
+    assert_eq!(w.summary()[0]["target"], json!(1));
+    w.kill(0, None, KillMode::Rewards);
+    w.step(4);
+    let l = log(&w);
+    assert_eq!(evs(&l, "death")[0]["contributors"], json!([1]));
+    let xp: Vec<&Value> = evs(&l, "xp").iter().map(|e| &e["pid"]).collect();
+    assert_eq!(xp, [&json!(1)]);
+}
+
+#[test]
+fn a_heal_is_capped_at_full_health() {
+    let mut w = wounded_sentinel(9);
+    let s = w.summary()[0].clone();
+    let (hp, max) = (s["hp"].as_i64().unwrap(), s["hp_max"].as_i64().unwrap());
+    w.heal(0, 100);
     w.step(2);
     assert_eq!(w.summary()[0]["hp"].as_i64().unwrap(), hp + 100);
+    w.heal(0, i64::MAX);
+    w.heal(0, -5000);
+    w.step(3);
+    assert_eq!(w.summary()[0]["hp"].as_i64().unwrap(), max);
+    let l = log(&w);
+    let heals: Vec<(Value, Value)> = evs(&l, "heal")
+        .iter()
+        .map(|e| (e["tick"].clone(), e["amount"].clone()))
+        .collect();
+    assert_eq!(
+        heals,
+        [
+            (json!(2), json!(100)),
+            (json!(3), json!(max - hp - 100)),
+            (json!(3), json!(0))
+        ]
+    );
+    // a heal is no contribution
+    w.kill(0, None, KillMode::Rewards);
+    w.step(4);
+    assert_eq!(evs(&log(&w), "death")[0]["contributors"], json!([1]));
+}
+
+#[test]
+fn host_calls_past_the_queue_limit_are_dropped_and_counted() {
+    let inp = quiet();
+    let opts = WorldOptions {
+        max_inputs: 3,
+        ..options(&inp, 2)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+        .unwrap();
+    w.set_player(1, pilot(4850, 4800));
+    for _ in 0..5 {
+        w.hit(0, 1, None, "thor", 1);
+    }
+    assert_eq!(w.dropped_inputs(), 3);
+    w.step(0);
+    assert_eq!(evs(&log(&w), "hit").len(), 2);
+    // the queue is empty again after a step
+    w.hit(0, 1, None, "thor", 1);
+    w.step(1);
+    assert_eq!(evs(&log(&w), "hit").len(), 3);
+    assert_eq!(w.dropped_inputs(), 3);
 }
 
 #[test]
@@ -953,4 +1022,50 @@ fn npcs_after_a_dropped_one_are_still_found() {
         w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new()),
         Some(6)
     );
+}
+
+/// A behaviour that heads far off the map's right edge.
+struct OffMap;
+
+impl Scripts for OffMap {
+    fn condition(&mut self, _: &str) -> Result<bool, ScriptError> {
+        Ok(false)
+    }
+    fn pattern(
+        &mut self,
+        _: &str,
+        _: usize,
+        _: usize,
+        _: &mut ShotSink,
+    ) -> Result<(), ScriptError> {
+        Ok(())
+    }
+    fn behaviour(&mut self, _: &str, _: usize, _: i64) -> Result<Option<Waypoint>, ScriptError> {
+        Ok(Some(Waypoint {
+            to: (1_000_000, -1_000_000),
+            speed: Some(400),
+        }))
+    }
+}
+
+#[test]
+fn a_script_waypoint_off_the_map_stops_at_its_edge() {
+    let npc = "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"neutral\"\nhooks = \"scripts/w.lua\"\n\
+               [stats]\nhp = 100\nship = 1\nspeed = 200\n\
+               [behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"script\", fn = \"away\" } ]\n";
+    let pack = parse_pack([
+        ("server/npcs/w.npc.toml".to_string(), npc.to_string()),
+        ("server/scripts/w.lua".to_string(), "-- hooks\n".to_string()),
+    ]);
+    let opts = WorldOptions {
+        scripts: Some(Box::new(OffMap)),
+        ..WorldOptions::default()
+    };
+    let mut w = World::new(&pack, &CheckContext::default(), opts).unwrap();
+    w.spawn("w", (16300, 80), BTreeMap::new()).unwrap();
+    for t in 0..=300 {
+        w.step(t);
+    }
+    assert_eq!(w.summary()[0]["x"], json!(16383));
+    assert_eq!(w.summary()[0]["y"], json!(0));
 }

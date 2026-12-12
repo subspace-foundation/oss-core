@@ -59,8 +59,8 @@ mod region;
 mod world;
 
 pub use host::{
-    KillMode, MAP_PX, MAX_EVENTS, MAX_HIT_DAMAGE, MAX_SHOT_OFFSET, PlayerData, PlayerState,
-    WorldError, WorldOptions, ZoneLimits,
+    KillMode, MAP_PX, MAX_EVENTS, MAX_HIT_DAMAGE, MAX_INPUTS, MAX_SHOT_OFFSET, PlayerData,
+    PlayerState, WorldError, WorldOptions, ZoneLimits,
 };
 pub use num::{PPM, ROT, Rng, fdiv, isqrt, ppm, rot_of_mdeg, rot_toward, tdiv};
 pub use region::{MAP_TILES, MAX_REGION_RECTS, Region, RegionError, TILE_PX, map_regions};

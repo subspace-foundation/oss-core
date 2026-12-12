@@ -11,9 +11,15 @@ use crate::value::Value;
 
 /// The map's size in pixels, each way: positions are clamped to `0..MAP_PX`.
 pub const MAP_PX: i64 = 16384;
-/// The most damage one hit may do, either way: larger values are clamped.
-/// Negative damage heals, as in the npc page's model.
+/// The most damage one hit may do, or one host heal restore: larger values
+/// are clamped. A hit with negative damage is refused.
 pub const MAX_HIT_DAMAGE: i64 = 1_000_000;
+/// The most host calls queued between steps by default
+/// ([`WorldOptions::max_inputs`]); later calls are counted in
+/// [`World::dropped_inputs`] and dropped.
+///
+/// [`World::dropped_inputs`]: super::World::dropped_inputs
+pub const MAX_INPUTS: usize = 1 << 16;
 /// The most events the log holds by default before [`World::take_events`] is
 /// called ([`WorldOptions::max_events`]); later events are counted in
 /// [`World::dropped_events`] and not kept.
@@ -75,6 +81,9 @@ pub struct WorldOptions {
     /// The most events the log holds between calls to `take_events`
     /// (default [`MAX_EVENTS`]).
     pub max_events: usize,
+    /// The most host calls queued between two steps (default
+    /// [`MAX_INPUTS`]).
+    pub max_inputs: usize,
 }
 
 impl Default for WorldOptions {
@@ -90,6 +99,7 @@ impl Default for WorldOptions {
             sample_every: 0,
             reap: true,
             max_events: MAX_EVENTS,
+            max_inputs: MAX_INPUTS,
         }
     }
 }
@@ -174,6 +184,7 @@ pub(super) enum HostInput {
         weapon: String,
         damage: i64,
     },
+    Heal(usize, i64),
     Kill(usize, Option<i64>, KillMode),
     Reset(usize),
     Signal(Option<usize>, String),

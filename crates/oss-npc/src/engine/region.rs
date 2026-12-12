@@ -40,6 +40,12 @@ enum Shape {
     },
 }
 
+/// Whether the span `start .. start + len` is at least 1 long and inside
+/// `0 .. size`, without arithmetic that can overflow.
+fn inside_map(start: i64, len: i64, size: i64) -> bool {
+    (1..=size).contains(&len) && (0..=size - len).contains(&start)
+}
+
 /// Why a region could not be made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegionError {
@@ -47,7 +53,7 @@ pub enum RegionError {
     Empty,
     /// More than [`MAX_REGION_RECTS`] rectangles.
     TooManyRects,
-    /// A rectangle with a width or height below 1, or a tile outside the map.
+    /// A rectangle with a width or height below 1, or not inside the map.
     BadRect,
     /// An eLVL region's tile data could not be decoded.
     BadTiles,
@@ -58,7 +64,7 @@ impl std::fmt::Display for RegionError {
         f.write_str(match self {
             RegionError::Empty => "a region needs at least one tile",
             RegionError::TooManyRects => "a region may have at most 1024 rectangles",
-            RegionError::BadRect => "a tile rectangle must be at least 1×1 and inside the map",
+            RegionError::BadRect => "a rectangle must be at least 1×1 and inside the map",
             RegionError::BadTiles => "an eLVL region's tiles could not be decoded",
         })
     }
@@ -77,7 +83,7 @@ impl Region {
             return Err(RegionError::TooManyRects);
         }
         for &(tx, ty, tw, th) in rects {
-            if tw < 1 || th < 1 || tx < 0 || ty < 0 || tx + tw > MAP_TILES || ty + th > MAP_TILES {
+            if !inside_map(tx, tw, MAP_TILES) || !inside_map(ty, th, MAP_TILES) {
                 return Err(RegionError::BadRect);
             }
         }
@@ -121,9 +127,13 @@ impl Region {
     }
 
     /// A region of the older pixel form: one rectangle, `x ≤ px < x + w` and
-    /// `y ≤ py < y + h`.
-    pub fn from_pixel_rect(x: i64, y: i64, w: i64, h: i64) -> Region {
-        Region(Shape::Pixels { x, y, w, h })
+    /// `y ≤ py < y + h`. It must be at least 1×1 and inside the map.
+    pub fn from_pixel_rect(x: i64, y: i64, w: i64, h: i64) -> Result<Region, RegionError> {
+        let map = MAP_TILES * TILE_PX;
+        if !inside_map(x, w, map) || !inside_map(y, h, map) {
+            return Err(RegionError::BadRect);
+        }
+        Ok(Region(Shape::Pixels { x, y, w, h }))
     }
 
     /// The union of `rects` as rectangles that do not overlap: the map is cut
@@ -210,12 +220,7 @@ impl Region {
                 .collect();
             return Region::from_tile_rects(&rects);
         }
-        Ok(Region::from_pixel_rect(
-            n(v.get("x")),
-            n(v.get("y")),
-            n(v.get("w")),
-            n(v.get("h")),
-        ))
+        Region::from_pixel_rect(n(v.get("x")), n(v.get("y")), n(v.get("w")), n(v.get("h")))
     }
 
     /// The tile rectangles `(tx, ty, tw, th)` of the region, which do not
@@ -356,10 +361,51 @@ mod tests {
 
     #[test]
     fn the_pixel_form_keeps_the_rectangle_rules() {
-        let r = Region::from_pixel_rect(100, 200, 50, 41);
+        let r = Region::from_pixel_rect(100, 200, 50, 41).unwrap();
         assert_eq!(r.bbox(), (100, 200, 149, 240));
         assert_eq!(r.centre(), (125, 220));
         assert!(r.contains(149, 240) && !r.contains(150, 240));
+    }
+
+    #[test]
+    fn huge_or_outside_rectangles_are_refused_without_overflow() {
+        for r in [
+            (i64::MAX, 0, 5, 1),
+            (0, i64::MAX, 1, 5),
+            (0, 0, i64::MAX, 1),
+            (1, 0, MAP_TILES, 1),
+            (i64::MIN, 0, 1, 1),
+            (0, 0, 1, i64::MIN),
+        ] {
+            assert_eq!(
+                Region::from_tile_rects(&[r]),
+                Err(RegionError::BadRect),
+                "{r:?}"
+            );
+        }
+        let px = MAP_TILES * TILE_PX;
+        for (x, y, w, h) in [
+            (i64::MAX, 0, 5, 1),
+            (0, i64::MAX, 1, 5),
+            (0, 0, i64::MAX, 1),
+            (i64::MIN, 0, 1, 1),
+            (1, 0, px, 1),
+            (0, 0, 0, 1),
+            (-1, 0, 2, 1),
+        ] {
+            assert_eq!(
+                Region::from_pixel_rect(x, y, w, h),
+                Err(RegionError::BadRect),
+                "{x} {y} {w} {h}"
+            );
+        }
+        assert!(Region::from_pixel_rect(0, 0, px, px).is_ok());
+        // and through a run_npc input's either form
+        let tiles = Value::from_json(&serde_json::json!({ "tiles": [[i64::MAX, 0, 5, 1]] }));
+        assert_eq!(Region::from_value(&tiles), Err(RegionError::BadRect));
+        let pixels =
+            Value::from_json(&serde_json::json!({ "x": i64::MAX, "y": 0, "w": 5, "h": 1 }));
+        assert_eq!(Region::from_value(&pixels), Err(RegionError::BadRect));
     }
 
     #[test]
