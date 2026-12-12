@@ -4,6 +4,19 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (the engine's host API)
+
+**Additive, with two changes to the engine's API below.** The NPC engine can be run by a game server, not only from `run_npc` inputs.
+
+- `World::new(&NpcPack, &CheckContext, WorldOptions)` builds a world from typed values: seed, pack id, zone limits (`ZoneLimits`), setting values, world flags, map regions, scripts, position sampling, reaping and the log's size. It returns `WorldError::InvalidPack(report)` for an invalid pack. `World::from_json` is now a layer over it.
+- Live players: `set_player(pid, PlayerState)`, `set_player_data(pid, PlayerData)` (flags, items, standings, titles and quests for dialogue) and `remove_player(pid)`. A change of `alive` or `present` acts as the `death`, `respawn`, `leave` and `enter` script entries do. Positions are clamped to the map.
+- Staff and combat calls: `kill(npc, by, KillMode)` (the path of a killing hit, with or without rewards), `reset(npc)` (an encounter resets as on a wipe; other NPCs log a `reset` event), `signal`, `engage`, `open_dialog`, `pick` and `close_dialog`.
+- **Changed:** host calls, `hit` included, now apply at the start of the next `step`, in call order, as script entries do (before, `hit` applied at once, on the last tick). Replaying every `run_npc` vector through `set_player` and these calls gives a bit-identical log.
+- Hit damage is clamped to ±1,000,000; negative damage heals, without a cap at the NPC's maximum, as in the reference model.
+- Map regions are sets of 16-pixel tiles (`Region`): `from_tile_rects`, `from_tiles`, `from_bitmap`, and `map_regions(&Level)` for a map's named eLVL regions. Inside, the bounding box, the centre and random points follow the npc page's places rules; `run_npc` inputs also take `{ "tiles": [[tx, ty, tw, th], ...] }`, and the old `{ x, y, w, h }` form reads as before.
+- Long runs: NPCs that died with no respawn are dropped at the end of their tick (indexes are not reused; `run_npc` keeps them, as it reports every NPC); the log holds at most `max_events` (default 2^20) between calls to `take_events`, counting the rest in `dropped_events`; a spawner logs `spawn_refused` once until one of its spawns succeeds.
+- **Changed:** the `Scripts` trait returns `Result`s, so a script can fail or time out (logged as a `script_error` event; the answer is false, no shots or no move), and a pattern pushes its shots into a `ShotSink` that keeps only what the emit budget allows while counting the rest. Its documentation states the contract: determinism, call frequency, ranges and the per-call budget.
+
 ### oss-npc (the NPC engine)
 
 **Additive.** `oss_npc::engine` is the NPC engine of the npc spec (`run_npc`), a port of the spec's reference model: NPCs step in 10 ms ticks against the arena's players, in integer arithmetic, with every random choice from a named SplitMix64 stream of the world's seed, so the same inputs give a bit-identical event log on every platform.

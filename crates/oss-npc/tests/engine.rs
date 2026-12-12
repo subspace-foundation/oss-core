@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use oss_npc::engine::{Scripts, Shot, Waypoint};
+use oss_npc::engine::{ScriptError, Scripts, Shot, ShotSink, Waypoint};
 use oss_npc::{World, run_npc_json};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -107,16 +107,20 @@ fn host_calls_match_the_scripted_input() {
     );
     for t in 0..=200 {
         w.step(t);
-        // a host's hit lands between ticks (the scripted one at the start of tick 50)
+        // a host's hit between ticks 49 and 50 lands at the start of tick 50,
+        // as the scripted one does
         if t == 49 {
             w.hit(0, 1, None, "bullet", 300);
         }
     }
     let got: Vec<Value> = w.events().iter().map(|e| e.to_json()).collect();
-    let hits = |v: &[Value]| -> Vec<(Value, Value, Value)> {
+    let hits = |v: &[Value]| -> Vec<(Value, Value, Value, Value)> {
         v.iter()
             .filter(|e| e["ev"] == "hit")
-            .map(|e| (e["npc"].clone(), e["amount"].clone(), e["kind"].clone()))
+            .map(|e| {
+                let f = |k: &str| e[k].clone();
+                (f("tick"), f("npc"), f("amount"), f("kind"))
+            })
             .collect()
     };
     assert_eq!(hits(&got), hits(want.as_array().unwrap()));
@@ -164,21 +168,33 @@ fn an_invalid_pack_or_seed_is_refused() {
 struct Fixed;
 
 impl Scripts for Fixed {
-    fn condition(&mut self, _name: &str) -> bool {
-        true
+    fn condition(&mut self, _name: &str) -> Result<bool, ScriptError> {
+        Ok(true)
     }
-    fn pattern(&mut self, _name: &str, _npc: usize, call: usize) -> Vec<Shot> {
-        vec![Shot {
+    fn pattern(
+        &mut self,
+        _name: &str,
+        _npc: usize,
+        call: usize,
+        out: &mut ShotSink,
+    ) -> Result<(), ScriptError> {
+        out.push(Shot {
             rot: call as i64,
             dx: 0,
             dy: 0,
-        }]
+        });
+        Ok(())
     }
-    fn behaviour(&mut self, _name: &str, _npc: usize, elapsed: i64) -> Option<Waypoint> {
-        Some(Waypoint {
+    fn behaviour(
+        &mut self,
+        _name: &str,
+        _npc: usize,
+        elapsed: i64,
+    ) -> Result<Option<Waypoint>, ScriptError> {
+        Ok(Some(Waypoint {
             to: (1000 + elapsed, 1000),
             speed: Some(100),
-        })
+        }))
     }
 }
 

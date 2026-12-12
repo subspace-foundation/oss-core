@@ -1,0 +1,184 @@
+//! The types a host (a game server) uses to build and drive a [`World`].
+//!
+//! [`World`]: super::World
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::region::Region;
+use super::world::Scripts;
+use crate::check::Report;
+use crate::value::Value;
+
+/// The map's size in pixels, each way: positions are clamped to `0..MAP_PX`.
+pub const MAP_PX: i64 = 16384;
+/// The most damage one hit may do, either way: larger values are clamped.
+/// Negative damage heals, as in the npc page's model.
+pub const MAX_HIT_DAMAGE: i64 = 1_000_000;
+/// The most events the log holds by default before [`World::take_events`] is
+/// called ([`WorldOptions::max_events`]); later events are counted in
+/// [`World::dropped_events`] and not kept.
+///
+/// [`World::take_events`]: super::World::take_events
+/// [`World::dropped_events`]: super::World::dropped_events
+pub const MAX_EVENTS: usize = 1 << 20;
+/// How far a `script:` pattern's shot may be from its emitter, in pixels,
+/// each way: larger offsets are clamped.
+pub const MAX_SHOT_OFFSET: i64 = 4096;
+
+/// The zone's NPC limits (the npc page's zone limits).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZoneLimits {
+    /// The most NPCs alive in the arena at once (1–64, default 24).
+    pub max_per_arena: i64,
+    /// The most NPCs alive in the zone (1–256, default 64); the arena's
+    /// limit is the lower of the two.
+    pub max_per_zone: i64,
+    /// The most projectiles one NPC may fire in a second (default 60).
+    pub emits_per_npc: i64,
+    /// The most projectiles the arena's NPCs may fire in a second (default 160).
+    pub emits_per_arena: i64,
+}
+
+impl Default for ZoneLimits {
+    fn default() -> ZoneLimits {
+        ZoneLimits {
+            max_per_arena: 24,
+            max_per_zone: 64,
+            emits_per_npc: 60,
+            emits_per_arena: 160,
+        }
+    }
+}
+
+/// Everything a world needs besides its pack.
+pub struct WorldOptions {
+    /// The seed of every random stream.
+    pub seed: u64,
+    /// The pack's id, for standings written without one (default `example.pack`).
+    pub pack_id: String,
+    /// The zone's limits.
+    pub zone: ZoneLimits,
+    /// The arena's setting values, key → value (keys compare without case).
+    pub values: BTreeMap<String, Value>,
+    /// The world flags that are set, for `world:` conditions.
+    pub world_flags: BTreeSet<String>,
+    /// The map's regions, by name.
+    pub regions: BTreeMap<String, Region>,
+    /// The zone's scripts; `None` answers every call with nothing.
+    pub scripts: Option<Box<dyn Scripts>>,
+    /// Log each living NPC's position every this many ticks (0: never).
+    pub sample_every: i64,
+    /// Drop an NPC that died with no respawn at the end of its tick, so a
+    /// long-running world holds only the NPCs that can still act (default
+    /// true). Its index is not reused.
+    pub reap: bool,
+    /// The most events the log holds between calls to `take_events`
+    /// (default [`MAX_EVENTS`]).
+    pub max_events: usize,
+}
+
+impl Default for WorldOptions {
+    fn default() -> WorldOptions {
+        WorldOptions {
+            seed: 0,
+            pack_id: "example.pack".into(),
+            zone: ZoneLimits::default(),
+            values: BTreeMap::new(),
+            world_flags: BTreeSet::new(),
+            regions: BTreeMap::new(),
+            scripts: None,
+            sample_every: 0,
+            reap: true,
+            max_events: MAX_EVENTS,
+        }
+    }
+}
+
+/// Why a world could not be made.
+#[derive(Debug, Clone)]
+pub enum WorldError {
+    /// The pack has errors; the report lists them.
+    InvalidPack(Box<Report>),
+    /// The pack id is not one (lower-case letters, digits, `.`, `_`, `-`; 1–64).
+    BadPackId,
+}
+
+impl std::fmt::Display for WorldError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WorldError::InvalidPack(r) => write!(f, "invalid pack ({} problems)", r.problems.len()),
+            WorldError::BadPackId => f.write_str("pack_id must be a pack id"),
+        }
+    }
+}
+
+impl std::error::Error for WorldError {}
+
+/// A player as the host sees them on a tick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerState {
+    /// The name dialogue shows for `$player`.
+    pub name: String,
+    /// Position in pixels (clamped to the map).
+    pub x: i64,
+    /// Position in pixels (clamped to the map).
+    pub y: i64,
+    /// Ship, 1–8.
+    pub ship: i64,
+    /// Frequency; NPCs ignore players on their own.
+    pub freq: i64,
+    /// Level, for XP and conditions.
+    pub level: i64,
+    /// Alive, not dead and waiting to respawn.
+    pub alive: bool,
+    /// In the arena.
+    pub present: bool,
+}
+
+/// A player's state that dialogue conditions read and dialogue actions change.
+/// The world keeps its own copy: a host that stores these itself sets them
+/// here, and reads the `action` events to mirror the changes back.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlayerData {
+    /// Flags that are set.
+    pub flags: BTreeSet<String>,
+    /// Items held, id → count.
+    pub items: BTreeMap<String, i64>,
+    /// Standings, `pack/key` → value.
+    pub standing: BTreeMap<String, i64>,
+    /// Titles held.
+    pub titles: BTreeSet<String>,
+    /// Quest states, quest id → `active`, `done`, ...
+    pub quests: BTreeMap<String, String>,
+}
+
+/// Whether a staff kill pays the NPC's rewards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KillMode {
+    /// XP and loot to the players who damaged it, as a killing hit does.
+    Rewards,
+    /// No XP and no loot.
+    NoRewards,
+}
+
+/// A host call, applied at the start of the next tick.
+#[derive(Debug, Clone)]
+pub(super) enum HostInput {
+    Player(i64, PlayerState),
+    Data(i64, PlayerData),
+    Remove(i64),
+    Hit {
+        npc: usize,
+        pid: i64,
+        part: Option<String>,
+        weapon: String,
+        damage: i64,
+    },
+    Kill(usize, Option<i64>, KillMode),
+    Reset(usize),
+    Signal(Option<usize>, String),
+    Engage(usize),
+    Open(usize, i64),
+    Pick(usize, i64, i64, i64),
+    Close(usize, i64, Option<i64>),
+}
