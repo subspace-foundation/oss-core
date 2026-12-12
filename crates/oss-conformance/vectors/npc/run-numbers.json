@@ -1,0 +1,428 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "run_npc: exact rounding, the seed's range and inclusive bounds.",
+  "cases": [
+    {
+      "id": "half-up-setting",
+      "description": "HpScale 1.0000025 is 1000003 millionths, rounded half away from zero from its decimal text (binary floating point gives 1000002): health 1000000 becomes 1000003.",
+      "section": "time-and-numbers",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "values": {
+          "HpScale": 1.0000025
+        },
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "ticks": 0
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000003
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000003,
+              "hp_max": 1000003,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "half-up-condition",
+      "description": "hp < 0.0001245 is 125 millionths of full health: at 124 of 1000000 health the transition fires (with 124 millionths it would not).",
+      "section": "time-and-numbers",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"a\"\nstates = [ { id = \"a\", kind = \"idle\" }, { id = \"b\", kind = \"idle\" } ]\non = [ { from = \"a\", when = \"hp < 0.0001245\", to = \"b\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 999876
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000000
+            },
+            {
+              "tick": 5,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 999876,
+              "kind": "hit"
+            },
+            {
+              "tick": 5,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 5,
+              "ev": "state",
+              "npc": 0,
+              "from": "a",
+              "to": "b",
+              "why": "hp < 0.0001245"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 124,
+              "hp_max": 1000000,
+              "state": "b",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "seed-max",
+      "description": "The largest seed, 2^64 - 1, is used as is.",
+      "section": "random-numbers",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/drift.npc.toml": "format = 1\nid = \"drift\"\nname = \"Drift\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"wander\", region = \"yard\", speed = 300, pause_ms = 500 } ]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 18446744073709551615,
+        "spawns": [
+          {
+            "npc": "drift",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "ticks": 300,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "drift",
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1502,
+              "y": 1499,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1688,
+              "y": 1485,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1753,
+              "y": 1226,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1659,
+              "y": 1340,
+              "hp": 1000,
+              "state": "w"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "drift",
+              "alive": true,
+              "x": 1659,
+              "y": 1340,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "circle-bounds",
+      "description": "A circle's box is inclusive, 2r + 1 wide: wander points in a radius-1 circle.",
+      "section": "random-numbers",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/drift.npc.toml": "format = 1\nid = \"drift\"\nname = \"Drift\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"wander\", region = \"dot\", speed = 100, pause_ms = 0 } ]\n",
+          "server/places.toml": "[circle]\ndot = { x = 1000, y = 1000, r = 1 }\n"
+        },
+        "seed": 1,
+        "spawns": [
+          {
+            "npc": "drift",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "ticks": 12,
+        "sample_every": 1
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "drift",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1001,
+              "y": 1000,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 3,
+              "ev": "pos",
+              "npc": 0,
+              "x": 999,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 4,
+              "ev": "pos",
+              "npc": 0,
+              "x": 999,
+              "y": 1000,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 5,
+              "ev": "pos",
+              "npc": 0,
+              "x": 999,
+              "y": 1000,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 6,
+              "ev": "pos",
+              "npc": 0,
+              "x": 999,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 7,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 8,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 9,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1001,
+              "y": 1000,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 10,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 11,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 999,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 12,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "w"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "drift",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

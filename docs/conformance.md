@@ -6,7 +6,7 @@ The suite lets any implementation of the SubSpace/Continuum protocol show that i
 
 | Part | Command | What it checks |
 |---|---|---|
-| Vectors | `oss-conformance vectors -- <your adapter>` | 3,891 offline checks from published test vectors |
+| Vectors | `oss-conformance vectors -- <your adapter>` | 3,927 offline checks from published test vectors |
 | Live server | `oss-conformance server HOST:PORT` | a running server, with the suite acting as a client |
 | Live directory | `oss-conformance directory --bind ADDR` | a zone's directory registration, with the suite acting as a directory server |
 | Live billing | `oss-conformance biller --bind ADDR [--zone HOST:PORT]` | a zone's SSC billing client, with the suite acting as the billing server |
@@ -66,10 +66,13 @@ A minimal adapter can therefore answer `unsupported` to everything and add comma
 | `packet.roundtrip directory <packet>` | a zone registration decoded and encoded again | 7 packets the reference server built |
 | `relay.frame <frame>` | the frame decoded and encoded again, or `error` | 13 relay frames |
 | `npc.check_npc_pack <input>` | the result of `check_npc_pack` on the input, both as one line of JSON | 130 cases of the npc spec's vectors |
+| `npc.run_npc <input>` | the result of `run_npc` on the input (`events`, `npcs`), both as one line of JSON | 36 cases of the npc spec's vectors |
 
 **`packet.roundtrip`.** This tests the codec end to end: decoding must accept the packet, and encoding the decoded value must give back exactly the same bytes. An implementation that only reads packets can still pass by echoing the input for packets it accepts and answering `error` for ones it rejects. That still shows it accepts every canonical form.
 
 **`npc.check_npc_pack`.** The rest of the line after the command is the vector's `input` object, as compact JSON; the answer is the result object (`valid`, `problems`, `npcs`, `quests`, `settings`) as JSON on one line. It is compared as JSON, so key order and spacing do not matter and numbers compare by value. The cases are the npc spec's own vectors (`conformance/vectors/npc/` in subspace-extensions), copied unchanged; `oss-npc` is the reference.
+
+**`npc.run_npc`.** The same, for `run_npc`: the input holds the pack's files, the arena's players, spawns, scripted events and the number of ticks, and the answer is the event log and each NPC's final state. These are the `run-*.json` files except the quest engine's (`run-quest*.json`).
 
 **`settings.locate`.** This is the check server implementers most need: building a settings packet from configuration means putting every key at its exact bit position. The vectors list each key's position as the reference server writes it.
 
@@ -180,7 +183,7 @@ The suite listens as a zone and checks the first client that connects. It accept
 
 | Implementation | Vectors | Live |
 |---|---|---|
-| oss-core (reference adapter, in process and as a child process) | 3,891 pass | — |
+| oss-core (reference adapter, in process and as a child process) | 3,927 pass | — |
 | `oss-bot-sdk` (`examples/greeter.rs`) as a client | — | 15 pass |
 | A zone built on `oss-net` (in the suite's tests) | — | all pass |
 | `oss-server` (bundled default zone, 2026-11-08) | — | 28 pass, 1 skipped: it sent no security request within 2 s. Directory registration not yet implemented |

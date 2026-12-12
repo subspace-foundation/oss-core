@@ -1,4 +1,5 @@
 //! `oss-npc check <pack dir> [--map x.lvl] [--json]`: checks an NPC pack folder.
+//! `oss-npc run <input.json>`: runs `run_npc` on a JSON input and prints its result.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -7,10 +8,15 @@ use std::process::ExitCode;
 use oss_npc::{CheckContext, Severity, check_report, parse_pack};
 
 const USAGE: &str = "usage: oss-npc check <pack dir> [--map x.lvl] [--json]
+       oss-npc run <input.json>
 
 Checks the NPC pack in <pack dir> (the folder that holds server/): its NPC,
 places, rewards, loot, spawner and quest files. With --map, place names are
-also checked against the map's regions. --json prints the whole report.";
+also checked against the map's regions. --json prints the whole report.
+
+run reads a run_npc input (the pack's files, players, spawns, script and
+ticks, as the npc page's conformance vectors write it) and prints the event
+log and the NPCs' final state as JSON.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -27,6 +33,15 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let mut it = args.iter();
     match it.next().map(String::as_str) {
         Some("check") => {}
+        Some("run") => {
+            let path = it.next().ok_or(USAGE)?;
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let inp: serde_json::Value =
+                serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+            let out = oss_npc::run_npc_json(&inp)?;
+            println!("{out}");
+            return Ok(ExitCode::SUCCESS);
+        }
         Some("-h" | "--help") | None => {
             println!("{USAGE}");
             return Ok(ExitCode::SUCCESS);

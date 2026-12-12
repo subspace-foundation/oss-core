@@ -1,0 +1,1584 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "run_npc: each behaviour kind and transition event.",
+  "cases": [
+    {
+      "id": "patrol-loops",
+      "description": "A patrol along a path of points, waiting 500 ms at each, looping.",
+      "section": "behaviour-kinds",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/walker.npc.toml": "format = 1\nid = \"walker\"\nname = \"Walker\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"walk\"\nstates = [ { id = \"walk\", kind = \"patrol\", path = [[1000, 1000], [1100, 1000]], speed = 100, wait_ms = 500 } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "walker",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "ticks": 400,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "walker",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1001,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1051,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1100,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1098,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1048,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1003,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1053,
+              "y": 1000,
+              "hp": 1000,
+              "state": "walk"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "walker",
+              "alive": true,
+              "x": 1053,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "walk",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "patrol-pingpong-once",
+      "description": "pingpong turns back at the ends; once stops at the last point.",
+      "section": "behaviour-kinds",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[0, 0], [200, 0], [400, 0]], speed = 200, loop = \"pingpong\" } ]\n",
+          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[0, 100], [300, 100]], speed = 200, loop = \"once\" } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "npc": "b",
+            "at": [
+              0,
+              100
+            ]
+          }
+        ],
+        "ticks": 400,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "b",
+              "x": 0,
+              "y": 100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 0,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 0,
+              "y": 100,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 200,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 200,
+              "y": 100,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 400,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 300,
+              "y": 100,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 200,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 1,
+              "x": 300,
+              "y": 100,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 0,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 1,
+              "x": 300,
+              "y": 100,
+              "hp": 1000,
+              "state": "w"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 0,
+              "y": 0,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "b",
+              "alive": true,
+              "x": 300,
+              "y": 100,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wander-in-region",
+      "description": "wander picks seeded points in its region and pauses between them.",
+      "section": "behaviour-kinds",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/drift.npc.toml": "format = 1\nid = \"drift\"\nname = \"Drift\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"wander\", region = \"yard\", speed = 300, pause_ms = 1000 } ]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 11,
+        "spawns": [
+          {
+            "npc": "drift",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "ticks": 600,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "drift",
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1497,
+              "y": 1498,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1351,
+              "y": 1403,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1434,
+              "y": 1308,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1596,
+              "y": 1128,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1571,
+              "y": 1182,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1451,
+              "y": 1457,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 600,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1423,
+              "y": 1524,
+              "hp": 1000,
+              "state": "w"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "drift",
+              "alive": true,
+              "x": 1423,
+              "y": 1524,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "guard-and-chase",
+      "description": "A guard aggroes on a player inside its radius, chases to its band, and stops chasing when the player dies: aggro, then no_target.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"guard\"\naggro_radius = 400\nstates = [\n  { id = \"guard\", kind = \"guard\", at = \"post\", radius = 50 },\n  { id = \"fight\", kind = \"chase\", keep = [100, 200], speed = 300 },\n]\non = [\n  { from = \"guard\", when = \"aggro\", to = \"fight\" },\n  { from = \"fight\", when = \"no_target\", to = \"guard\" },\n]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1800
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 300,
+            "do": "death",
+            "pid": 1
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "ticks": 500,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "state",
+              "npc": 0,
+              "from": "guard",
+              "to": "fight",
+              "why": "aggro"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1503,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1602,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1602,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 300,
+              "ev": "target",
+              "npc": 0,
+              "pid": null
+            },
+            {
+              "tick": 300,
+              "ev": "state",
+              "npc": 0,
+              "from": "fight",
+              "to": "guard",
+              "why": "no_target"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1600,
+              "hp": 1000,
+              "state": "guard"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1550,
+              "hp": 1000,
+              "state": "guard"
+            },
+            {
+              "tick": 500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1550,
+              "hp": 1000,
+              "state": "guard"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 1500,
+              "y": 1550,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "guard",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flee-on-low-hp",
+      "description": "hp < 0.25 sends it fleeing from the player who hurt it.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/f.npc.toml": "format = 1\nid = \"f\"\nname = \"F\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"fight\"\nstates = [\n  { id = \"fight\", kind = \"idle\" },\n  { id = \"run\", kind = \"flee\", from = \"top_threat\", speed = 250 },\n]\non = [ { from = \"fight\", when = \"hp < 0.25\", to = \"run\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "f",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 500
+          },
+          {
+            "tick": 20,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          }
+        ],
+        "ticks": 200,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "f",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 500,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 20,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 20,
+              "ev": "state",
+              "npc": 0,
+              "from": "fight",
+              "to": "run",
+              "why": "hp < 0.25"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 797,
+              "y": 1000,
+              "hp": 200,
+              "state": "run"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 547,
+              "y": 1000,
+              "hp": 200,
+              "state": "run"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "f",
+              "alive": true,
+              "x": 547,
+              "y": 1000,
+              "hp": 200,
+              "hp_max": 1000,
+              "state": "run",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "follow-and-escort",
+      "description": "A follower keeps an offset from its leader; an escort flies its path, then goes to its charge.",
+      "section": "behaviour-kinds",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/lead.npc.toml": "format = 1\nid = \"lead\"\nname = \"Lead\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[0, 0], [600, 0]], speed = 200, loop = \"once\" } ]\n",
+          "server/npcs/wing.npc.toml": "format = 1\nid = \"wing\"\nname = \"Wing\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"follow\", who = \"leader\", offset = [0, 50], speed = 300 } ]\n",
+          "server/npcs/guard.npc.toml": "format = 1\nid = \"guard\"\nname = \"Guard\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"e\"\nstates = [ { id = \"e\", kind = \"escort\", who = \"$charge\", path = [[0, 300], [100, 300]], speed = 200 } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "lead",
+            "at": [
+              0,
+              0
+            ],
+            "group": "g1"
+          },
+          {
+            "npc": "wing",
+            "at": [
+              0,
+              100
+            ],
+            "group": "g1"
+          },
+          {
+            "npc": "guard",
+            "at": [
+              0,
+              300
+            ],
+            "params": {
+              "charge": "lead"
+            }
+          }
+        ],
+        "ticks": 400,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "lead",
+              "x": 0,
+              "y": 0,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "wing",
+              "x": 0,
+              "y": 100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "guard",
+              "x": 0,
+              "y": 300,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 0,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 0,
+              "y": 97,
+              "hp": 1000,
+              "state": "f"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 2,
+              "x": 0,
+              "y": 300,
+              "hp": 1000,
+              "state": "e"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 200,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 200,
+              "y": 50,
+              "hp": 1000,
+              "state": "f"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 2,
+              "x": 118,
+              "y": 202,
+              "hp": 1000,
+              "state": "e"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 400,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 400,
+              "y": 50,
+              "hp": 1000,
+              "state": "f"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 2,
+              "x": 257,
+              "y": 65,
+              "hp": 1000,
+              "state": "e"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 600,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 1,
+              "x": 600,
+              "y": 50,
+              "hp": 1000,
+              "state": "f"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 2,
+              "x": 450,
+              "y": 17,
+              "hp": 1000,
+              "state": "e"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 600,
+              "y": 0,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 1,
+              "x": 600,
+              "y": 50,
+              "hp": 1000,
+              "state": "f"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 2,
+              "x": 600,
+              "y": 0,
+              "hp": 1000,
+              "state": "e"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "lead",
+              "alive": true,
+              "x": 600,
+              "y": 0,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "wing",
+              "alive": true,
+              "x": 600,
+              "y": 50,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "guard",
+              "alive": true,
+              "x": 600,
+              "y": 0,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "e",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hold-orbit-dash-warp",
+      "description": "The movement behaviours: hold at a point, orbit, dash with overshoot, warp.",
+      "section": "behaviour-kinds",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/h.npc.toml": "format = 1\nid = \"h\"\nname = \"H\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"hold\", at = [500, 500] } ]\n",
+          "server/npcs/o.npc.toml": "format = 1\nid = \"o\"\nname = \"O\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"orbit\", center = [2000, 2000], radius = 200, speed = 300, dir = \"ccw\" } ]\n",
+          "server/npcs/d.npc.toml": "format = 1\nid = \"d\"\nname = \"D\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"dash\", to = [3000, 3000], speed = 900, overshoot = 100 } ]\n",
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"warp\", to = [4000, 100] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "h",
+            "at": [
+              400,
+              500
+            ]
+          },
+          {
+            "npc": "o",
+            "at": [
+              2000,
+              1800
+            ]
+          },
+          {
+            "npc": "d",
+            "at": [
+              2900,
+              3000
+            ]
+          },
+          {
+            "npc": "w",
+            "at": [
+              100,
+              100
+            ]
+          }
+        ],
+        "ticks": 300,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "h",
+              "x": 400,
+              "y": 500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "o",
+              "x": 2000,
+              "y": 1800,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "d",
+              "x": 2900,
+              "y": 3000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "w",
+              "x": 100,
+              "y": 100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "warp",
+              "npc": 3,
+              "x": 4000,
+              "y": 100
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 402,
+              "y": 500,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 2000,
+              "y": 1800,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 2,
+              "x": 2909,
+              "y": 3000,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 3,
+              "x": 4000,
+              "y": 100,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 500,
+              "y": 500,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 1802,
+              "y": 1971,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 2,
+              "x": 3100,
+              "y": 3000,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 3,
+              "x": 4000,
+              "y": 100,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 500,
+              "y": 500,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 1944,
+              "y": 2191,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 2,
+              "x": 3100,
+              "y": 3000,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 3,
+              "x": 4000,
+              "y": 100,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 500,
+              "y": 500,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 1,
+              "x": 2181,
+              "y": 2082,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 2,
+              "x": 3100,
+              "y": 3000,
+              "hp": 1000,
+              "state": "s"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 3,
+              "x": 4000,
+              "y": 100,
+              "hp": 1000,
+              "state": "s"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "h",
+              "alive": true,
+              "x": 500,
+              "y": 500,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "o",
+              "alive": true,
+              "x": 2181,
+              "y": 2082,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "d",
+              "alive": true,
+              "x": 3100,
+              "y": 3000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "w",
+              "alive": true,
+              "x": 4000,
+              "y": 100,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "leash-and-return",
+      "description": "Chased past its leash radius, it returns home ignoring players, heals to full, and home_reached sends it back to its post.",
+      "section": "aggro-threat-and-leash",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/l.npc.toml": "format = 1\nid = \"l\"\nname = \"L\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"post\"\naggro_radius = 300\nleash = { radius = 400 }\nstates = [\n  { id = \"post\", kind = \"idle\" },\n  { id = \"fight\", kind = \"chase\", keep = [0, 50], speed = 400 },\n  { id = \"home\", kind = \"return\", speed = 600, heal = true },\n]\non = [\n  { from = \"post\", when = \"aggro\", to = \"fight\" },\n  { from = \"*\", when = \"leash\", to = \"home\" },\n  { from = \"home\", when = \"home_reached\", to = \"post\" },\n]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1200,
+                "y": 1000
+              },
+              {
+                "tick": 300,
+                "x": 2000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "l",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 50,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          }
+        ],
+        "ticks": 400,
+        "sample_every": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "l",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "state",
+              "npc": 0,
+              "from": "post",
+              "to": "fight",
+              "why": "aggro"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1004,
+              "y": 1000,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 50,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1404,
+              "y": 1000,
+              "hp": 700,
+              "state": "fight"
+            },
+            {
+              "tick": 101,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 101,
+              "ev": "state",
+              "npc": 0,
+              "from": "fight",
+              "to": "home",
+              "why": "leash"
+            },
+            {
+              "tick": 168,
+              "ev": "heal",
+              "npc": 0,
+              "amount": 0,
+              "full": true
+            },
+            {
+              "tick": 168,
+              "ev": "home",
+              "npc": 0
+            },
+            {
+              "tick": 169,
+              "ev": "state",
+              "npc": 0,
+              "from": "home",
+              "to": "post",
+              "why": "home_reached"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "post"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "post"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "post"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "l",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "post",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "events-timer-signal-near",
+      "description": "timer, signal, player_near and player_far transitions.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/t.npc.toml": "format = 1\nid = \"t\"\nname = \"T\"\nattitude = \"friendly\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"a\"\nstates = [\n  { id = \"a\", kind = \"idle\" }, { id = \"b\", kind = \"idle\" }, { id = \"c\", kind = \"idle\" },\n  { id = \"d\", kind = \"idle\" }, { id = \"e\", kind = \"idle\" },\n]\non = [\n  { from = \"a\", when = \"timer 500\", to = \"b\" },\n  { from = \"b\", when = \"signal go\", to = \"c\" },\n  { from = \"c\", when = \"player_near 300\", to = \"d\" },\n  { from = \"d\", when = \"player_far 300\", to = \"e\" },\n]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 2000,
+                "y": 1000
+              },
+              {
+                "tick": 200,
+                "x": 2000,
+                "y": 1000
+              },
+              {
+                "tick": 300,
+                "x": 1100,
+                "y": 1000
+              },
+              {
+                "tick": 400,
+                "x": 1100,
+                "y": 1000
+              },
+              {
+                "tick": 500,
+                "x": 2000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "t",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "signal",
+            "name": "go"
+          }
+        ],
+        "ticks": 600
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "t",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 50,
+              "ev": "state",
+              "npc": 0,
+              "from": "a",
+              "to": "b",
+              "why": "timer 500"
+            },
+            {
+              "tick": 101,
+              "ev": "state",
+              "npc": 0,
+              "from": "b",
+              "to": "c",
+              "why": "signal go"
+            },
+            {
+              "tick": 278,
+              "ev": "state",
+              "npc": 0,
+              "from": "c",
+              "to": "d",
+              "why": "player_near 300"
+            },
+            {
+              "tick": 423,
+              "ev": "state",
+              "npc": 0,
+              "from": "d",
+              "to": "e",
+              "why": "player_far 300"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "t",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "e",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

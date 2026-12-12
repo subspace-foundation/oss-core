@@ -751,7 +751,7 @@ fn is_tok_special(c: char) -> bool {
 }
 
 /// `\(|\)|<=|>=|!=|<|>|=|[^\s()<>=!]+`, as `findall` reads it.
-fn tok_find(text: &str) -> Vec<&str> {
+pub(crate) fn tok_find(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < text.len() {

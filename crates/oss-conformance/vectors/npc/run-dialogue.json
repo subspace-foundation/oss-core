@@ -1,0 +1,443 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "run_npc: dialogue walks, conditions, stale and refused picks.",
+  "cases": [
+    {
+      "id": "dialogue-walk",
+      "description": "A walk through the quest-giver: a disabled option, a pick of it ignored, a stale pick ignored, then the offer accepted and an item given.",
+      "section": "dialogue-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": ""
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 3
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 9
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "ilse",
+            "at": [
+              8192,
+              8600
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 1
+          },
+          {
+            "tick": 3,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 0
+          },
+          {
+            "tick": 4,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 0
+          },
+          {
+            "tick": 5,
+            "do": "open",
+            "pid": 2,
+            "npc": 0
+          },
+          {
+            "tick": 6,
+            "do": "pick",
+            "pid": 2,
+            "npc": 0,
+            "node": 0,
+            "option": 1
+          },
+          {
+            "tick": 7,
+            "do": "pick",
+            "pid": 2,
+            "npc": 0,
+            "node": 2,
+            "option": 0
+          },
+          {
+            "tick": 8,
+            "do": "pick",
+            "pid": 2,
+            "npc": 0,
+            "node": 3,
+            "option": 0
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "ilse",
+              "x": 8192,
+              "y": 8600,
+              "hp": 20000
+            },
+            {
+              "tick": 0,
+              "ev": "bark",
+              "npc": 0,
+              "text": "Need supplies? Come talk.",
+              "to": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Pilot. The Rift is stirring again and my lantern barge won't sail alone.",
+              "options": [
+                {
+                  "text": "What's in the Rift?",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "I'll run the lantern.",
+                  "enabled": false,
+                  "reason": "[Lv 5+]"
+                },
+                {
+                  "text": "Show me your wares.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Goodbye.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 3,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 1,
+              "text": "A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.",
+              "options": [
+                {
+                  "text": "Back.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 2,
+              "node": 0,
+              "text": "Pilot. The Rift is stirring again and my lantern barge won't sail alone.",
+              "options": [
+                {
+                  "text": "What's in the Rift?",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "I'll run the lantern.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Show me your wares.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Goodbye.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 6,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 2,
+              "node": 2,
+              "text": "My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, Pilot2.",
+              "options": [
+                {
+                  "text": "Cast off.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Not now.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 7,
+              "ev": "action",
+              "npc": 0,
+              "pid": 2,
+              "do": "start_quest",
+              "arg": "lantern-run"
+            },
+            {
+              "tick": 7,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 2,
+              "node": 3,
+              "text": "She leaves the south slip now. Keep the raiders off her hull.",
+              "options": [
+                {
+                  "text": "On it.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 8,
+              "ev": "action",
+              "npc": 0,
+              "pid": 2,
+              "do": "give_item",
+              "arg": "harbour-pass",
+              "count": 1
+            },
+            {
+              "tick": 8,
+              "ev": "dialog_close",
+              "npc": 0,
+              "pid": 2
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "ilse",
+              "alive": true,
+              "x": 8192,
+              "y": 8600,
+              "hp": 20000,
+              "hp_max": 20000,
+              "state": "idle",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dialogue-range-and-close",
+      "description": "Out of talk range nothing opens; a close clears the held node, so a later pick for it is dropped.",
+      "section": "dialogue-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": ""
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 9000,
+                "y": 9000
+              }
+            ],
+            "level": 9
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "ilse",
+            "at": [
+              8192,
+              8600
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "open",
+            "pid": 2,
+            "npc": 0
+          },
+          {
+            "tick": 3,
+            "do": "close",
+            "pid": 2,
+            "npc": 0,
+            "node": 0
+          },
+          {
+            "tick": 4,
+            "do": "pick",
+            "pid": 2,
+            "npc": 0,
+            "node": 0,
+            "option": 0
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "ilse",
+              "x": 8192,
+              "y": 8600,
+              "hp": 20000
+            },
+            {
+              "tick": 0,
+              "ev": "bark",
+              "npc": 0,
+              "text": "Need supplies? Come talk.",
+              "to": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 2,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 2,
+              "node": 0,
+              "text": "Pilot. The Rift is stirring again and my lantern barge won't sail alone.",
+              "options": [
+                {
+                  "text": "What's in the Rift?",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "I'll run the lantern.",
+                  "enabled": false,
+                  "reason": "[Lv 5+]"
+                },
+                {
+                  "text": "Show me your wares.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Goodbye.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "ilse",
+              "alive": true,
+              "x": 8192,
+              "y": 8600,
+              "hp": 20000,
+              "hp_max": 20000,
+              "state": "idle",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

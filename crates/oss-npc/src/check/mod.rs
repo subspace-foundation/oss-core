@@ -6,7 +6,7 @@
 //! file or else its warnings. It never stops at a broken file: the others are
 //! still checked, against what the valid files define.
 
-mod fields;
+pub(crate) mod fields;
 mod npc;
 mod quest;
 
@@ -193,12 +193,17 @@ impl CheckContext {
                 });
             }
         }
-        if let Some(r) = inp.get("regions").and_then(|r| r.as_array()) {
-            cx.regions = Some(
-                r.iter()
-                    .filter_map(|x| x.as_str().map(String::from))
-                    .collect(),
-            );
+        // The names of the map's regions: a list, or (as run_npc gives them) an object by name.
+        match inp.get("regions") {
+            Some(serde_json::Value::Array(r)) => {
+                cx.regions = Some(
+                    r.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect(),
+                );
+            }
+            Some(serde_json::Value::Object(r)) => cx.regions = Some(r.keys().cloned().collect()),
+            _ => {}
         }
         if let Some(r) = inp.get("reserved_ships").and_then(|r| r.as_array()) {
             cx.reserved_ships = r.iter().map(Value::from_json).collect();

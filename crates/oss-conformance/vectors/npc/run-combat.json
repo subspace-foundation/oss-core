@@ -1,0 +1,1904 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "run_npc: threat, social aggro, skill choice, patterns, phases, shields, enrage and scaling.",
+  "cases": [
+    {
+      "id": "threat-and-social",
+      "description": "Damage builds threat; the top target changes only after a 1 s hold; an attacked drone pulls in its group (ally_attacked).",
+      "section": "aggro-threat-and-leash",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/d1.npc.toml": "format = 1\nid = \"d1\"\nname = \"D1\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\naggro_radius = 300\nsocial = { group = \"pack\", radius = 500 }\nstates = [ { id = \"w\", kind = \"idle\" }, { id = \"f\", kind = \"chase\", keep = [0, 1000] } ]\non = [ { from = \"w\", when = \"aggro\", to = \"f\" } ]\n",
+          "server/npcs/d2.npc.toml": "format = 1\nid = \"d2\"\nname = \"D2\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\naggro_radius = 300\nsocial = { group = \"pack\", radius = 500 }\nstates = [ { id = \"w\", kind = \"idle\" }, { id = \"f\", kind = \"chase\", keep = [0, 1000] } ]\non = [ { from = \"w\", when = \"aggro\", to = \"f\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "d1",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "d2",
+            "at": [
+              1300,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 50
+          },
+          {
+            "tick": 20,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 200
+          },
+          {
+            "tick": 150,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 200
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "d1",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "d2",
+              "x": 1300,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 50,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "state",
+              "npc": 0,
+              "from": "w",
+              "to": "f",
+              "why": "aggro"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "state",
+              "npc": 1,
+              "from": "w",
+              "to": "f",
+              "why": "aggro"
+            },
+            {
+              "tick": 20,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 200,
+              "kind": "hit"
+            },
+            {
+              "tick": 110,
+              "ev": "target",
+              "npc": 0,
+              "pid": 2
+            },
+            {
+              "tick": 150,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "d1",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 740,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 2
+            },
+            {
+              "npc": 1,
+              "id": "d2",
+              "alive": true,
+              "x": 1300,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "skill-choice-cooldowns",
+      "description": "Ready skills are chosen by weight with the seed; a skill on cooldown is not ready.",
+      "section": "skill-choice",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"big\"\nweight = 3\ncooldown_ms = 3000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"small\"\nweight = 1\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 3, arc_deg = 30 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1400
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "seed": 5,
+        "ticks": 800
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "big"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "big",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 1,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 1,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 101,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 101,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 201,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 201,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 300,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "big"
+            },
+            {
+              "tick": 300,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "big",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 301,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 301,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 401,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 401,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 501,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 501,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 600,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "big"
+            },
+            {
+              "tick": 600,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "big",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 601,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 601,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 701,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 701,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "skill-choice-other-seed",
+      "description": "The same fight with another seed chooses differently.",
+      "section": "skill-choice",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"big\"\nweight = 3\ncooldown_ms = 3000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"small\"\nweight = 1\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 3, arc_deg = 30 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1400
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "seed": 6,
+        "ticks": 800
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 1,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "big"
+            },
+            {
+              "tick": 1,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "big",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 100,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 100,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 200,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 200,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 300,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 300,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 301,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "big"
+            },
+            {
+              "tick": 301,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "big",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 400,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 400,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 500,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 500,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 600,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 600,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 601,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "big"
+            },
+            {
+              "tick": 601,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "big",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 700,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 700,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            },
+            {
+              "tick": 800,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "small"
+            },
+            {
+              "tick": 800,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "small",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                18,
+                20,
+                22
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "every-pattern",
+      "description": "Each pattern's directions, rounded to the 40 rotations, and positions.",
+      "section": "emits-and-telegraphs",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/p.npc.toml": "format = 1\nid = \"p\"\nname = \"P\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[phase]]\nid = \"all\"\nskills = [\"p\"]\norder = \"cycle\"\n[[skill]]\nid = \"p\"\nunfair_ok = true\ncooldown_ms = 60000\nsteps = [\n  { at_ms = 0, do = \"telegraph\", shape = \"cone\", target = \"top_threat\", size = 500, size2 = 60, ms = 300, tell = \"face\" },\n  { at_ms = 0, do = \"telegraph\", shape = \"ring\", size = 200, ms = 300, arms = 2 },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"top_threat\", lead = true },\n  { at_ms = 300, do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 5, arc_deg = 40 },\n  { at_ms = 300, do = \"emit\", pattern = \"ring\", count = 8 },\n  { at_ms = 300, do = \"emit\", pattern = \"ring\", weapon = \"burst\" },\n  { at_ms = 300, do = \"emit\", pattern = \"spiral\", arms = 2, step_deg = 18, shots = 3, every_ms = 100 },\n  { at_ms = 300, do = \"emit\", pattern = \"sweep\", from_deg = 0, to_deg = 90, step_deg = 45, every_ms = 50 },\n  { at_ms = 300, do = \"emit\", pattern = \"rain\", at = \"yard\", columns = 5, gaps = 2 },\n  { at_ms = 300, do = \"emit\", pattern = \"mines\", count = 4, spacing = 100 },\n  { at_ms = 300, do = \"emit\", pattern = \"bomb\", target = \"farthest\", shrapnel = 4 },\n  { at_ms = 300, do = \"emit\", pattern = \"thor\", angle_deg = 90 },\n  { at_ms = 300, do = \"emit\", pattern = \"repel\" },\n]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 2,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1200
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1900
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "p",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "ticks": 60
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "p",
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "all",
+              "banner": ""
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "p"
+            },
+            {
+              "tick": 0,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "p",
+              "shape": "cone",
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0
+              ],
+              "size": 500,
+              "size2": 60,
+              "ms": 300,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 0,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "p",
+              "shape": "ring",
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0,
+                20
+              ],
+              "size": 200,
+              "size2": 100,
+              "ms": 300,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0
+              ],
+              "lead": true
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                38,
+                39,
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0,
+                5,
+                10,
+                15,
+                20,
+                25,
+                30,
+                35
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "ring",
+              "weapon": "burst",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "spiral",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0,
+                20
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "sweep",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "rain",
+              "weapon": "bullet",
+              "level": 1,
+              "at": [
+                [
+                  1099,
+                  1000
+                ],
+                [
+                  1299,
+                  1000
+                ],
+                [
+                  1899,
+                  1000
+                ]
+              ],
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "mines",
+              "weapon": "mine",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "at": [
+                [
+                  1500,
+                  1400
+                ],
+                [
+                  1600,
+                  1500
+                ],
+                [
+                  1500,
+                  1600
+                ],
+                [
+                  1400,
+                  1500
+                ]
+              ],
+              "rot": []
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "bomb",
+              "weapon": "bomb",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                0
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "thor",
+              "weapon": "thor",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                10
+              ]
+            },
+            {
+              "tick": 30,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "repel",
+              "weapon": "repel",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": []
+            },
+            {
+              "tick": 35,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "sweep",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                5
+              ]
+            },
+            {
+              "tick": 40,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "spiral",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                2,
+                22
+              ]
+            },
+            {
+              "tick": 40,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "sweep",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                10
+              ]
+            },
+            {
+              "tick": 50,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "p",
+              "pattern": "spiral",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1500,
+              "y": 1500,
+              "rot": [
+                4,
+                24
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "p",
+              "alive": true,
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 1,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "phase-under-shield",
+      "description": "At half health the phase ends: a shield blocks hits for 1 s, then the second phase takes half damage and the opened weak point double.",
+      "section": "phases-and-enrage",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\naggro_radius = 2000\n[[part]]\nid = \"core\"\nradius = 10\nmult = 2.0\nactive = false\n[[phase]]\nid = \"one\"\nuntil_hp = 0.5\non_exit = [ { do = \"shield\", ms = 1000 }, { at_ms = 0, do = \"open\", part = \"core\" } ]\n[[phase]]\nid = \"two\"\ndamage_mult = 0.5\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1200
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "b",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "part": "core",
+            "damage": 100
+          },
+          {
+            "tick": 20,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 500
+          },
+          {
+            "tick": 40,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 150,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 160,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "part": "core",
+            "damage": 100
+          }
+        ],
+        "ticks": 200
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "b",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "one",
+              "banner": ""
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": "core",
+              "amount": 0,
+              "kind": "blocked"
+            },
+            {
+              "tick": 20,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 500,
+              "kind": "hit"
+            },
+            {
+              "tick": 20,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 2,
+              "id": "two",
+              "banner": ""
+            },
+            {
+              "tick": 20,
+              "ev": "shield",
+              "npc": 0,
+              "on": true,
+              "ms": 1000
+            },
+            {
+              "tick": 20,
+              "ev": "part",
+              "npc": 0,
+              "part": "core",
+              "state": "open"
+            },
+            {
+              "tick": 40,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            },
+            {
+              "tick": 120,
+              "ev": "shield",
+              "npc": 0,
+              "on": false,
+              "ms": 0
+            },
+            {
+              "tick": 150,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 50,
+              "kind": "hit"
+            },
+            {
+              "tick": 160,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": "core",
+              "amount": 100,
+              "kind": "weak_point"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "b",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 350,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 2,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "enrage",
+      "description": "Soft enrage at 2 s halves cooldowns; hard enrage at 4 s uses the hard skill only.",
+      "section": "phases-and-enrage",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/e.npc.toml": "format = 1\nid = \"e\"\nname = \"E\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[enrage]\nsoft_at = 2\nsoft_rate = 2.0\nhard_at = 4\nhard_skill = \"doom\"\n[[skill]]\nid = \"tap\"\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"doom\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"ring\", count = 4 }, { at_ms = 500, do = \"say\", text = \"Doom.\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1300
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "e",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "ticks": 600
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "e",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "tap"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "tap",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 100,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "tap"
+            },
+            {
+              "tick": 100,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "tap",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 200,
+              "ev": "enrage",
+              "npc": 0,
+              "stage": "soft"
+            },
+            {
+              "tick": 200,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "tap"
+            },
+            {
+              "tick": 200,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "tap",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 250,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "tap"
+            },
+            {
+              "tick": 250,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "tap",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 300,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "tap"
+            },
+            {
+              "tick": 300,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "tap",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 350,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "tap"
+            },
+            {
+              "tick": 350,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "tap",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 400,
+              "ev": "enrage",
+              "npc": 0,
+              "stage": "hard"
+            },
+            {
+              "tick": 400,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "doom"
+            },
+            {
+              "tick": 400,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "doom",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20,
+                30,
+                0,
+                10
+              ]
+            },
+            {
+              "tick": 450,
+              "ev": "say",
+              "npc": 0,
+              "text": "Doom.",
+              "to": "local"
+            },
+            {
+              "tick": 451,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "doom"
+            },
+            {
+              "tick": 451,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "doom",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20,
+                30,
+                0,
+                10
+              ]
+            },
+            {
+              "tick": 501,
+              "ev": "say",
+              "npc": 0,
+              "text": "Doom.",
+              "to": "local"
+            },
+            {
+              "tick": 502,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "doom"
+            },
+            {
+              "tick": 502,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "doom",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20,
+                30,
+                0,
+                10
+              ]
+            },
+            {
+              "tick": 552,
+              "ev": "say",
+              "npc": 0,
+              "text": "Doom.",
+              "to": "local"
+            },
+            {
+              "tick": 553,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "doom"
+            },
+            {
+              "tick": 553,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "doom",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20,
+                30,
+                0,
+                10
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "e",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "scaling-and-difficulty",
+      "description": "Hard difficulty and three players: health × 1.4 × 2, and it never falls when a player leaves.",
+      "section": "scaling",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[scale]\nhp_per_player = 0.5\nmax_players = 3\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "values": {
+          "Difficulty": "hard"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1300
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1300
+              }
+            ]
+          },
+          {
+            "pid": 3,
+            "name": "Pilot3",
+            "track": [
+              {
+                "tick": 0,
+                "x": 900,
+                "y": 1300
+              }
+            ]
+          },
+          {
+            "pid": 4,
+            "name": "Pilot4",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1350
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 1
+          },
+          {
+            "tick": 6,
+            "do": "hit",
+            "pid": 3,
+            "npc": 0,
+            "damage": 1
+          },
+          {
+            "tick": 7,
+            "do": "hit",
+            "pid": 4,
+            "npc": 0,
+            "damage": 1
+          },
+          {
+            "tick": 50,
+            "do": "leave",
+            "pid": 4
+          }
+        ],
+        "ticks": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1400
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 5,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 1,
+              "kind": "hit"
+            },
+            {
+              "tick": 5,
+              "ev": "scale",
+              "npc": 0,
+              "players": 2,
+              "hp": 2098,
+              "hp_max": 2100
+            },
+            {
+              "tick": 6,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 3,
+              "part": null,
+              "amount": 1,
+              "kind": "hit"
+            },
+            {
+              "tick": 6,
+              "ev": "scale",
+              "npc": 0,
+              "players": 3,
+              "hp": 2796,
+              "hp_max": 2800
+            },
+            {
+              "tick": 7,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 4,
+              "part": null,
+              "amount": 1,
+              "kind": "hit"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 2795,
+              "hp_max": 2800,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

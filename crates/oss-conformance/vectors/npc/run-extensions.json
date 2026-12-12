@@ -1,0 +1,1139 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.3.0",
+  "description": "run_npc: script behaviours, patterns and conditions, emit budgets and the NPC limit.",
+  "cases": [
+    {
+      "id": "script-hooks",
+      "description": "A script behaviour moves the NPC to the points its function's answers give, from the tick it enters the state; a script pattern fires the shots each call answers, and a call past the answers fires none; a script condition gates the skill.",
+      "section": "script-hooks-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"drift\"\naggro_radius = 2000\nstates = [\n  { id = \"drift\", kind = \"script\", fn = \"drift_path\" },\n  { id = \"fight\", kind = \"script\", fn = \"duel\" },\n]\non = [ { from = \"drift\", when = \"aggro\", to = \"fight\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 500\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 2, every_ms = 100 } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 4000,
+                "y": 1000
+              },
+              {
+                "tick": 150,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "scripts": {
+          "drift_path": [
+            {
+              "tick": 0,
+              "to": [
+                1000,
+                1200
+              ]
+            },
+            {
+              "tick": 50,
+              "to": [
+                1100,
+                1200
+              ],
+              "speed": 100
+            }
+          ],
+          "duel": [
+            {
+              "tick": 0,
+              "to": [
+                1200,
+                900
+              ],
+              "speed": 400
+            }
+          ],
+          "angry": true,
+          "petals": [
+            [
+              {
+                "rot": 0
+              },
+              {
+                "rot": 10,
+                "dx": 20
+              }
+            ],
+            [
+              {
+                "rot": 20,
+                "dy": -20
+              }
+            ]
+          ]
+        },
+        "ticks": 200,
+        "sample_every": 25
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "script",
+              "npc": 0,
+              "fn": "drift_path",
+              "call": "behaviour"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1002,
+              "hp": 1000,
+              "state": "drift"
+            },
+            {
+              "tick": 25,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1052,
+              "hp": 1000,
+              "state": "drift"
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1100,
+              "hp": 1000,
+              "state": "drift"
+            },
+            {
+              "tick": 56,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 56,
+              "ev": "state",
+              "npc": 0,
+              "from": "drift",
+              "to": "fight",
+              "why": "aggro"
+            },
+            {
+              "tick": 56,
+              "ev": "script",
+              "npc": 0,
+              "fn": "duel",
+              "call": "behaviour"
+            },
+            {
+              "tick": 56,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "fan"
+            },
+            {
+              "tick": 56,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1004,
+              "y": 1104,
+              "at": [
+                [
+                  1004,
+                  1104
+                ],
+                [
+                  1024,
+                  1104
+                ]
+              ],
+              "call": 0,
+              "rot": [
+                0,
+                10
+              ]
+            },
+            {
+              "tick": 66,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1031,
+              "y": 1075,
+              "at": [
+                [
+                  1031,
+                  1055
+                ]
+              ],
+              "call": 1,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 75,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1059,
+              "y": 1046,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1128,
+              "y": 974,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 106,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "fan"
+            },
+            {
+              "tick": 106,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1142,
+              "y": 959,
+              "at": [],
+              "call": 2,
+              "rot": []
+            },
+            {
+              "tick": 116,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1170,
+              "y": 931,
+              "at": [],
+              "call": 3,
+              "rot": []
+            },
+            {
+              "tick": 125,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1197,
+              "y": 902,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1200,
+              "y": 900,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 156,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "fan"
+            },
+            {
+              "tick": 156,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1200,
+              "y": 900,
+              "at": [],
+              "call": 4,
+              "rot": []
+            },
+            {
+              "tick": 166,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1200,
+              "y": 900,
+              "at": [],
+              "call": 5,
+              "rot": []
+            },
+            {
+              "tick": 175,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1200,
+              "y": 900,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1200,
+              "y": 900,
+              "hp": 1000,
+              "state": "fight"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1200,
+              "y": 900,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "fight",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "script-condition-false",
+      "description": "The same NPC whose script condition answers false never uses the skill.",
+      "section": "script-hooks-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"drift\"\naggro_radius = 2000\nstates = [\n  { id = \"drift\", kind = \"script\", fn = \"drift_path\" },\n  { id = \"fight\", kind = \"script\", fn = \"duel\" },\n]\non = [ { from = \"drift\", when = \"aggro\", to = \"fight\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 500\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 2, every_ms = 100 } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "scripts": {
+          "angry": false
+        },
+        "ticks": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "script",
+              "npc": 0,
+              "fn": "drift_path",
+              "call": "behaviour"
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "state",
+              "npc": 0,
+              "from": "drift",
+              "to": "fight",
+              "why": "aggro"
+            },
+            {
+              "tick": 0,
+              "ev": "script",
+              "npc": 0,
+              "fn": "duel",
+              "call": "behaviour"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "fight",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "script-over-budget",
+      "description": "A script pattern answering more shots than EmitsPerNpc allows in the second: the first are fired and the rest dropped; the count starts again in the next second.",
+      "section": "emit-budgets-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"storm\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"script:storm\", shots = 3, every_ms = 500 } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "zone": {
+          "EmitsPerNpc": 10
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "scripts": {
+          "storm": [
+            [
+              {
+                "rot": 0
+              },
+              {
+                "rot": 5
+              },
+              {
+                "rot": 10
+              },
+              {
+                "rot": 15
+              },
+              {
+                "rot": 20
+              },
+              {
+                "rot": 25
+              },
+              {
+                "rot": 30
+              },
+              {
+                "rot": 35
+              }
+            ],
+            [
+              {
+                "rot": 0
+              },
+              {
+                "rot": 5
+              },
+              {
+                "rot": 10
+              },
+              {
+                "rot": 15
+              },
+              {
+                "rot": 20
+              },
+              {
+                "rot": 25
+              },
+              {
+                "rot": 30
+              },
+              {
+                "rot": 35
+              }
+            ],
+            [
+              {
+                "rot": 0
+              },
+              {
+                "rot": 5
+              },
+              {
+                "rot": 10
+              },
+              {
+                "rot": 15
+              },
+              {
+                "rot": 20
+              },
+              {
+                "rot": 25
+              },
+              {
+                "rot": 30
+              },
+              {
+                "rot": 35
+              }
+            ]
+          ]
+        },
+        "ticks": 120
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "storm"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "storm",
+              "pattern": "script:storm",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "at": [
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ]
+              ],
+              "call": 0,
+              "rot": [
+                0,
+                5,
+                10,
+                15,
+                20,
+                25,
+                30,
+                35
+              ]
+            },
+            {
+              "tick": 50,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "storm",
+              "pattern": "script:storm",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "at": [
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ]
+              ],
+              "call": 1,
+              "rot": [
+                0,
+                5
+              ],
+              "dropped": 6
+            },
+            {
+              "tick": 100,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "storm",
+              "pattern": "script:storm",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "at": [
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ],
+                [
+                  1000,
+                  1000
+                ]
+              ],
+              "call": 2,
+              "rot": [
+                0,
+                5,
+                10,
+                15,
+                20,
+                25,
+                30,
+                35
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "arena-budget",
+      "description": "Three NPCs ring at once under EmitsPerArena 20: the third keeps 4 of its 8 shots.",
+      "section": "emit-budgets-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"r\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"ring\", count = 8 } ]\n"
+        },
+        "zone": {
+          "EmitsPerArena": 20
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "r",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "r",
+            "at": [
+              1000,
+              1100
+            ]
+          },
+          {
+            "npc": "r",
+            "at": [
+              1000,
+              1200
+            ]
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "r",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "r",
+              "x": 1000,
+              "y": 1100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "r",
+              "x": 1000,
+              "y": 1200,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "r"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "r",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1000,
+              "rot": [
+                20,
+                25,
+                30,
+                35,
+                0,
+                5,
+                10,
+                15
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 1,
+              "skill": "r"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 1,
+              "skill": "r",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1100,
+              "rot": [
+                20,
+                25,
+                30,
+                35,
+                0,
+                5,
+                10,
+                15
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 2,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 2,
+              "skill": "r"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 2,
+              "skill": "r",
+              "pattern": "ring",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1200,
+              "rot": [
+                20,
+                25,
+                30,
+                35
+              ],
+              "dropped": 4
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "r",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            },
+            {
+              "npc": 1,
+              "id": "r",
+              "alive": true,
+              "x": 1000,
+              "y": 1100,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            },
+            {
+              "npc": 2,
+              "id": "r",
+              "alive": true,
+              "x": 1000,
+              "y": 1200,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "npc-limit",
+      "description": "With MaxPerArena 2, a third spawn is refused; after a death a later one succeeds.",
+      "section": "zone-limits",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "zone": {
+          "MaxPerArena": 2
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "m",
+            "at": [
+              1100,
+              1000
+            ]
+          },
+          {
+            "npc": "m",
+            "at": [
+              1200,
+              1000
+            ]
+          },
+          {
+            "npc": "m",
+            "at": [
+              1300,
+              1000
+            ],
+            "tick": 20
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          }
+        ],
+        "ticks": 30
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1100,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 10,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 10,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 20,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1300,
+              "y": 1000,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 1100,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": true,
+              "x": 1300,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

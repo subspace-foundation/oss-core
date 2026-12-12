@@ -153,7 +153,7 @@ compatible implementation and is not affiliated with their authors.
 - `oss-formats` — `.lvl`, eLVL chunks, `.lvz`, `.ossr` replays.
 - `oss-sim` — deterministic 100 Hz integer simulation of ships, weapons and map collision, driven by the arena settings. Shared by the client (prediction) and the server (the `validate` plausibility API behind its anti-cheat). Moved here from oss-client; changes belong here, not in a consumer. `SETTINGS.md` is **generated** from `src/coverage.rs` by `OSS_UPDATE_SETTINGS_DOC=1 cargo test -p oss-sim settings_doc` — never hand-edit it.
 - `oss-bot-sdk` — zone bots in a few lines: login, arena entry, players, chat, positions, the security exchange.
-- `oss-npc` — NPC packs: `check_npc_pack`, the npc spec's pack checker, ported faithfully from the spec's reference model (`tools/npc_check.py` in subspace-extensions); pure, builds to wasm. Its conformance vectors are vendored in oss-conformance at a pinned spec commit.
+- `oss-npc` — NPC packs: `check_npc_pack`, the npc spec's pack checker, and `engine` (`World`, `run_npc`), its deterministic 100 Hz NPC engine, both ported faithfully from the spec's reference model (`tools/npc_check.py` and `tools/npc_run.py` in subspace-extensions); pure, builds to wasm. Where the port and the model could disagree, the model wins. Its conformance vectors are vendored in oss-conformance at a pinned spec commit.
 - `oss-conformance` — the cross-implementation conformance suite: offline vector checks driven through a language-neutral stdin/stdout adapter, plus live client and server checks (`docs/conformance.md`).
 
 ## Rules

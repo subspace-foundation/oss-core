@@ -201,6 +201,14 @@ pub fn reference(request: &str) -> String {
             _ => "error".into(),
         };
     }
+    if let Some(input) = request.strip_prefix("npc.run_npc ") {
+        return match serde_json::from_str::<serde_json::Value>(input) {
+            Ok(inp) if inp.is_object() => {
+                oss_npc::run_npc_json(&inp).map_or_else(|_| "error".into(), |r| r.to_string())
+            }
+            _ => "error".into(),
+        };
+    }
     let a: Vec<&str> = request.split_whitespace().collect();
     answer(&a).unwrap_or_else(|| "error".into())
 }

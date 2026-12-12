@@ -35,6 +35,8 @@ fn vectors_pass_in_process() {
         .filter(|c| c.group == "npc.check_npc_pack")
         .count();
     assert_eq!(npc, 130, "npc check vectors");
+    let run = cases.iter().filter(|c| c.group == "npc.run_npc").count();
+    assert_eq!(run, 36, "npc run vectors");
 }
 
 #[test]
@@ -69,6 +71,7 @@ fn broken_implementations_fail() {
         "packet.roundtrip",
         "opensec.open",
         "npc.check_npc_pack",
+        "npc.run_npc",
     ] {
         let r = adapter::run(&mut Broken(cmd), &cases, None).unwrap();
         assert!(!r.passed(), "{cmd} breakage went unnoticed");

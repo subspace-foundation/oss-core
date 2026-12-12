@@ -1,0 +1,3824 @@
+//! The world: NPCs, players and the per-tick update.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
+
+use super::num::*;
+use crate::check::fields::{is_pack_id, tok_find};
+use crate::check::{CheckContext, Pack, check_pack, parse_pack, standard_settings};
+use crate::value::Value;
+
+const DIFFICULTY: [(&str, i64, i64); 4] = [
+    ("story", 600_000, 800_000),
+    ("normal", 1_000_000, 1_000_000),
+    ("hard", 1_400_000, 1_150_000),
+    ("heroic", 2_000_000, 1_300_000),
+];
+const BARK_RANGE: i64 = 1024;
+const NEAR_THREAT_RANGE: i64 = 1024;
+const NEVER: i64 = -1_000_000_000;
+
+type Pt = (i64, i64);
+
+fn iv(v: &Value) -> i64 {
+    match v {
+        Value::Int(i) => *i,
+        Value::Float(f) => *f as i64,
+        Value::Bool(b) => *b as i64,
+        _ => 0,
+    }
+}
+
+fn sv(v: &Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+
+fn list(v: &Value) -> &[Value] {
+    v.as_list().unwrap_or(&[])
+}
+
+fn dist2(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx) * (ax - bx) + (ay - by) * (ay - by)
+}
+
+fn sq(x: i64) -> i64 {
+    x * x
+}
+
+// ---------------------------------------------------------------- scripts
+
+/// One projectile a `script:` pattern fires: a rotation, and an offset from the emitter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shot {
+    /// Rotation, 0–39.
+    pub rot: i64,
+    /// Offset from the emitter in pixels.
+    pub dx: i64,
+    /// Offset from the emitter in pixels.
+    pub dy: i64,
+}
+
+/// Where a `kind = "script"` behaviour moves the NPC now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waypoint {
+    /// The point, in pixels.
+    pub to: (i64, i64),
+    /// The speed, or `None` for the NPC's own.
+    pub speed: Option<i64>,
+}
+
+/// The engine's calls into the zone's scripts: `script:` conditions and
+/// patterns, and `kind = "script"` behaviours. The host supplies Lua; tests and
+/// the conformance adapter supply fixed answers ([`JsonScripts`]).
+pub trait Scripts {
+    /// A `script:<name>` condition.
+    fn condition(&mut self, name: &str) -> bool;
+    /// The projectiles of the `call`-th firing (from 0) of `script:<name>` by NPC `npc`.
+    fn pattern(&mut self, name: &str, npc: usize, call: usize) -> Vec<Shot>;
+    /// Where behaviour `name` moves NPC `npc`, `elapsed` ticks after it entered the state.
+    fn behaviour(&mut self, name: &str, npc: usize, elapsed: i64) -> Option<Waypoint>;
+}
+
+/// Script answers given as the `scripts` object of a `run_npc` input: a
+/// condition's value, a pattern's list of firings (each a list of shots), or a
+/// behaviour's list of `{ tick, to, speed? }` waypoints.
+#[derive(Debug, Clone, Default)]
+pub struct JsonScripts(pub BTreeMap<String, Value>);
+
+impl Scripts for JsonScripts {
+    fn condition(&mut self, name: &str) -> bool {
+        self.0.get(name).is_some_and(Value::truthy)
+    }
+
+    fn pattern(&mut self, name: &str, _npc: usize, call: usize) -> Vec<Shot> {
+        let Some(Value::List(calls)) = self.0.get(name) else {
+            return Vec::new();
+        };
+        list(calls.get(call).unwrap_or(&Value::Null))
+            .iter()
+            .map(|s| Shot {
+                rot: iv(s.get("rot")),
+                dx: iv(s.get("dx")),
+                dy: iv(s.get("dy")),
+            })
+            .collect()
+    }
+
+    fn behaviour(&mut self, name: &str, _npc: usize, elapsed: i64) -> Option<Waypoint> {
+        let mut cur = None;
+        for mv in list(self.0.get(name).unwrap_or(&Value::Null)) {
+            if iv(mv.get("tick")) <= elapsed {
+                cur = Some(mv);
+            }
+        }
+        cur.map(|mv| Waypoint {
+            to: (
+                iv(&list(mv.get("to")).first().cloned().unwrap_or_default()),
+                iv(&list(mv.get("to")).get(1).cloned().unwrap_or_default()),
+            ),
+            speed: mv.get("speed").as_int(),
+        })
+    }
+}
+
+// ---------------------------------------------------------------- events
+
+/// One entry of the event log: its tick, its kind (`spawn`, `hit`, `emit`, ...) and its fields.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    /// The tick (10 ms each) it happened on.
+    pub tick: i64,
+    /// The kind of event, as the npc page names it.
+    pub ev: &'static str,
+    /// The event's fields, as the npc page lists them.
+    pub fields: Vec<(&'static str, Value)>,
+}
+
+impl Event {
+    /// The field `key`, or [`Value::Null`].
+    pub fn get(&self, key: &str) -> &Value {
+        self.fields
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or(&crate::value::NULL, |(_, v)| v)
+    }
+
+    /// The event as the conformance vectors write it.
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut m = serde_json::Map::new();
+        m.insert("tick".into(), self.tick.into());
+        m.insert("ev".into(), self.ev.into());
+        for (k, v) in &self.fields {
+            m.insert((*k).into(), v.to_json());
+        }
+        serde_json::Value::Object(m)
+    }
+}
+
+/// Converts an event field's value.
+trait IntoV {
+    fn v(self) -> Value;
+}
+
+impl IntoV for usize {
+    fn v(self) -> Value {
+        Value::Int(self as i64)
+    }
+}
+
+impl IntoV for i64 {
+    fn v(self) -> Value {
+        Value::Int(self)
+    }
+}
+
+impl IntoV for bool {
+    fn v(self) -> Value {
+        Value::Bool(self)
+    }
+}
+
+impl IntoV for &str {
+    fn v(self) -> Value {
+        Value::Str(self.to_string())
+    }
+}
+
+impl IntoV for String {
+    fn v(self) -> Value {
+        Value::Str(self)
+    }
+}
+
+impl IntoV for Value {
+    fn v(self) -> Value {
+        self
+    }
+}
+
+impl IntoV for Vec<Value> {
+    fn v(self) -> Value {
+        Value::List(self)
+    }
+}
+
+macro_rules! fields {
+    ($($k:ident = $v:expr),* $(,)?) => {
+        vec![$((stringify!($k), IntoV::v($v))),*]
+    };
+}
+
+// ---------------------------------------------------------------- places
+
+struct Places {
+    geo: BTreeMap<String, (String, Value)>,
+}
+
+impl Places {
+    fn point(&self, name: &str) -> Option<Pt> {
+        let (kind, v) = self.geo.get(name)?;
+        Some(match kind.as_str() {
+            "point" => (iv(&list(v)[0]), iv(&list(v)[1])),
+            "circle" => (iv(v.get("x")), iv(v.get("y"))),
+            "rect" | "region" => (
+                iv(v.get("x")) + fdiv(iv(v.get("w")), 2),
+                iv(v.get("y")) + fdiv(iv(v.get("h")), 2),
+            ),
+            "polygon" => {
+                let ps = list(v);
+                let n = ps.len().max(1) as i64;
+                let sx: i64 = ps.iter().map(|p| iv(&list(p)[0])).sum();
+                let sy: i64 = ps.iter().map(|p| iv(&list(p)[1])).sum();
+                (fdiv(sx, n), fdiv(sy, n))
+            }
+            _ => return None,
+        })
+    }
+
+    fn path(&self, name: &str) -> Option<Vec<Pt>> {
+        let (kind, v) = self.geo.get(name)?;
+        if kind != "path" {
+            return None;
+        }
+        Some(
+            list(v)
+                .iter()
+                .map(|p| (iv(&list(p)[0]), iv(&list(p)[1])))
+                .collect(),
+        )
+    }
+
+    fn kind(&self, name: &str) -> Option<&str> {
+        self.geo.get(name).map(|(k, _)| k.as_str())
+    }
+
+    fn bbox(&self, name: &str) -> (i64, i64, i64, i64) {
+        let Some((kind, v)) = self.geo.get(name) else {
+            return (0, 0, 0, 0);
+        };
+        match kind.as_str() {
+            "circle" => {
+                let (x, y, r) = (iv(v.get("x")), iv(v.get("y")), iv(v.get("r")));
+                (x - r, y - r, x + r, y + r)
+            }
+            "rect" | "region" => {
+                let (x, y) = (iv(v.get("x")), iv(v.get("y")));
+                (x, y, x + iv(v.get("w")) - 1, y + iv(v.get("h")) - 1)
+            }
+            _ => {
+                let xs: Vec<i64> = list(v).iter().map(|p| iv(&list(p)[0])).collect();
+                let ys: Vec<i64> = list(v).iter().map(|p| iv(&list(p)[1])).collect();
+                let mn = |a: &[i64]| a.iter().copied().min().unwrap_or(0);
+                let mx = |a: &[i64]| a.iter().copied().max().unwrap_or(0);
+                (mn(&xs), mn(&ys), mx(&xs), mx(&ys))
+            }
+        }
+    }
+
+    fn inside(&self, name: &str, x: i64, y: i64) -> bool {
+        let Some((kind, v)) = self.geo.get(name) else {
+            return false;
+        };
+        match kind.as_str() {
+            "circle" => sq(x - iv(v.get("x"))) + sq(y - iv(v.get("y"))) <= sq(iv(v.get("r"))),
+            "rect" | "region" => {
+                let (rx, ry) = (iv(v.get("x")), iv(v.get("y")));
+                rx <= x && x < rx + iv(v.get("w")) && ry <= y && y < ry + iv(v.get("h"))
+            }
+            "polygon" => {
+                let ps: Vec<Pt> = list(v)
+                    .iter()
+                    .map(|p| (iv(&list(p)[0]), iv(&list(p)[1])))
+                    .collect();
+                let n = ps.len();
+                let mut inside = false;
+                for i in 0..n {
+                    let (xi, yi) = ps[i];
+                    let (xj, yj) = ps[(i + 1) % n];
+                    if (yi > y) != (yj > y) {
+                        let lhs = (x - xi) * (yj - yi);
+                        let rhs = (y - yi) * (xj - xi);
+                        if if yj > yi { lhs < rhs } else { lhs > rhs } {
+                            inside = !inside;
+                        }
+                    }
+                }
+                inside
+            }
+            _ => false,
+        }
+    }
+
+    fn random_point(&self, rng: &mut Rng, stream: &str, name: &str) -> Pt {
+        let (x0, y0, x1, y1) = self.bbox(name);
+        for _ in 0..64 {
+            let x = x0 + rng.below(stream, x1 - x0 + 1);
+            let y = y0 + rng.below(stream, y1 - y0 + 1);
+            if self.inside(name, x, y) {
+                return (x, y);
+            }
+        }
+        self.point(name).unwrap_or((x0, y0))
+    }
+}
+
+// ---------------------------------------------------------------- conditions
+
+enum Cv {
+    N(i64),
+    B(bool),
+    S(String),
+}
+
+/// Evaluates a condition that the checker accepted; `ctx` reads its names.
+fn evaluate(text: &str, ctx: &mut dyn FnMut(&str, &str) -> Cv) -> bool {
+    let toks = tok_find(text);
+    let mut pos = 0;
+    eval_expr(&toks, &mut pos, ctx)
+}
+
+fn peek<'a>(toks: &[&'a str], pos: usize) -> Option<&'a str> {
+    toks.get(pos).copied()
+}
+
+fn eval_atom(toks: &[&str], pos: &mut usize, ctx: &mut dyn FnMut(&str, &str) -> Cv) -> bool {
+    let t = toks.get(*pos).copied().unwrap_or("");
+    *pos += 1;
+    let (name, arg) = t.split_once(':').unwrap_or((t, ""));
+    if let Some(op) = peek(toks, *pos).filter(|o| ["<", "<=", ">", ">=", "=", "!="].contains(o)) {
+        *pos += 1;
+        let rhs = toks.get(*pos).copied().unwrap_or("");
+        *pos += 1;
+        if name == "quest" {
+            let lhs = match ctx(name, arg) {
+                Cv::S(s) => s,
+                _ => String::new(),
+            };
+            return match op {
+                "=" => lhs == rhs,
+                "!=" => lhs != rhs,
+                _ => false,
+            };
+        }
+        let raw = match ctx(name, arg) {
+            Cv::N(n) => n,
+            Cv::B(b) => b as i64,
+            Cv::S(_) => 0,
+        };
+        let lhs = if name == "hp" {
+            raw
+        } else {
+            raw.saturating_mul(PPM)
+        };
+        let b = num_text(rhs);
+        return match op {
+            "<" => lhs < b,
+            "<=" => lhs <= b,
+            ">" => lhs > b,
+            ">=" => lhs >= b,
+            "=" => lhs == b,
+            _ => lhs != b,
+        };
+    }
+    match ctx(name, arg) {
+        Cv::N(n) => n != 0,
+        Cv::B(b) => b,
+        Cv::S(s) => !s.is_empty(),
+    }
+}
+
+fn eval_factor(toks: &[&str], pos: &mut usize, ctx: &mut dyn FnMut(&str, &str) -> Cv) -> bool {
+    match peek(toks, *pos) {
+        Some("not") => {
+            *pos += 1;
+            !eval_factor(toks, pos, ctx)
+        }
+        Some("(") => {
+            *pos += 1;
+            let v = eval_expr(toks, pos, ctx);
+            *pos += 1;
+            v
+        }
+        _ => eval_atom(toks, pos, ctx),
+    }
+}
+
+fn eval_term(toks: &[&str], pos: &mut usize, ctx: &mut dyn FnMut(&str, &str) -> Cv) -> bool {
+    let mut v = eval_factor(toks, pos, ctx);
+    while peek(toks, *pos) == Some("and") {
+        *pos += 1;
+        let f = eval_factor(toks, pos, ctx);
+        v = f && v;
+    }
+    v
+}
+
+fn eval_expr(toks: &[&str], pos: &mut usize, ctx: &mut dyn FnMut(&str, &str) -> Cv) -> bool {
+    let mut v = eval_term(toks, pos, ctx);
+    while peek(toks, *pos) == Some("or") {
+        *pos += 1;
+        let t = eval_term(toks, pos, ctx);
+        v = t || v;
+    }
+    v
+}
+
+fn hp_event(text: &str) -> Option<(String, i64)> {
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    if parts.len() == 3 && parts[0] == "hp" {
+        return Some((parts[1].to_string(), num_text(parts[2])));
+    }
+    None
+}
+
+fn crossed(prev: i64, now: i64, full: i64, op: &str, frac: i64) -> bool {
+    let (a, b) = (prev as i128 * PPM as i128, now as i128 * PPM as i128);
+    let lim = frac as i128 * full as i128;
+    let f = |v: i128| match op {
+        "<" => v < lim,
+        "<=" => v <= lim,
+        ">" => v > lim,
+        _ => v >= lim,
+    };
+    f(b) && !f(a)
+}
+
+// ---------------------------------------------------------------- players and NPCs
+
+/// A player of the scripted arena.
+#[derive(Debug, Clone)]
+pub struct Player {
+    /// The player's id.
+    pub pid: i64,
+    /// The name dialogue shows for `$player`.
+    pub name: String,
+    /// Level, for XP and conditions.
+    pub level: i64,
+    /// Ship, 1–8.
+    pub ship: i64,
+    /// Frequency (team); NPCs ignore players on their own.
+    pub freq: i64,
+    flags: BTreeSet<String>,
+    items: BTreeMap<String, i64>,
+    standing: BTreeMap<String, i64>,
+    titles: BTreeSet<String>,
+    quests: BTreeMap<String, String>,
+    track: Vec<(i64, i64, i64)>,
+    /// Alive (not dead and waiting to respawn).
+    pub alive: bool,
+    /// In the arena.
+    pub present: bool,
+}
+
+impl Player {
+    fn from_json(d: &Value) -> Player {
+        let pid = iv(d.get("pid"));
+        let strs = |k: &str| {
+            list(d.get(k))
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        };
+        let ints = |k: &str| {
+            d.get(k).as_dict().map_or_else(BTreeMap::new, |m| {
+                m.iter().map(|(a, b)| (a.clone(), iv(b))).collect()
+            })
+        };
+        let mut track: Vec<(i64, i64, i64)> = list(d.get("track"))
+            .iter()
+            .map(|k| (iv(k.get("tick")), iv(k.get("x")), iv(k.get("y"))))
+            .collect();
+        if track.is_empty() {
+            track.push((0, 0, 0));
+        }
+        track.sort_by_key(|k| k.0);
+        Player {
+            pid,
+            name: d
+                .get("name")
+                .as_str()
+                .map_or_else(|| format!("pilot{pid}"), String::from),
+            level: if d.has("level") {
+                iv(d.get("level"))
+            } else {
+                1
+            },
+            ship: if d.has("ship") { iv(d.get("ship")) } else { 1 },
+            freq: iv(d.get("freq")),
+            flags: strs("flags"),
+            items: ints("items"),
+            standing: ints("standing"),
+            titles: strs("titles"),
+            quests: d.get("quests").as_dict().map_or_else(BTreeMap::new, |m| {
+                m.iter()
+                    .map(|(a, b)| (a.clone(), sv(b).to_string()))
+                    .collect()
+            }),
+            track,
+            alive: true,
+            present: !matches!(d.get("present"), Value::Bool(false)),
+        }
+    }
+
+    /// The player's position in pixels at tick `t`, along its keyframes.
+    pub fn pos(&self, t: i64) -> Pt {
+        let tr = &self.track;
+        if t <= tr[0].0 {
+            return (tr[0].1, tr[0].2);
+        }
+        for w in tr.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if a.0 <= t && t <= b.0 {
+                let span = b.0 - a.0;
+                if span == 0 {
+                    return (b.1, b.2);
+                }
+                return (
+                    a.1 + fdiv((b.1 - a.1) * (t - a.0), span),
+                    a.2 + fdiv((b.2 - a.2) * (t - a.0), span),
+                );
+            }
+        }
+        let l = tr[tr.len() - 1];
+        (l.1, l.2)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Who {
+    Me,
+    Charge,
+    P(i64),
+}
+
+#[derive(Debug, Clone)]
+struct Item {
+    ms: i64,
+    step: Rc<Value>,
+    volley: i64,
+}
+
+#[derive(Debug, Clone)]
+struct Run {
+    start: i64,
+    items: Vec<Item>,
+    next: usize,
+    end: i64,
+    skill: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct Move {
+    s: Value,
+    fixed: Option<Pt>,
+}
+
+#[derive(Debug, Clone)]
+struct PartState {
+    hp: Option<i64>,
+    active: bool,
+    destroyed: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Patrol {
+    i: i64,
+    dir: i64,
+    wait_until: Option<i64>,
+    done: bool,
+}
+
+#[derive(Debug, Clone)]
+struct Opt {
+    text: String,
+    enabled: bool,
+    reason: String,
+}
+
+#[derive(Debug, Clone)]
+struct Npc {
+    index: usize,
+    id: String,
+    d: Rc<Value>,
+    params: BTreeMap<String, Value>,
+    group: Option<String>,
+    home: Pt,
+    x: i64,
+    y: i64,
+    facing: usize,
+    alive: bool,
+    born: i64,
+    base_hp: i64,
+    diff_hp: i64,
+    diff_rate: i64,
+    scale_n: i64,
+    hp_max: i64,
+    hp: i64,
+    state: String,
+    state_tick: i64,
+    threat: Vec<(i64, i64)>,
+    damage: BTreeMap<i64, i64>,
+    target: Option<i64>,
+    target_switch: i64,
+    run: Option<Run>,
+    bg_runs: Vec<(String, Run)>,
+    cooldown: BTreeMap<String, i64>,
+    gap_until: i64,
+    phase: usize,
+    phase_start: i64,
+    seq: Option<Run>,
+    shield_until: Option<i64>,
+    parts: BTreeMap<String, PartState>,
+    enrage: Option<&'static str>,
+    engaged: bool,
+    engage_tick: Option<i64>,
+    engaged_set: BTreeSet<i64>,
+    events_next: Vec<String>,
+    last_bark: i64,
+    bark_last: BTreeMap<usize, i64>,
+    near: BTreeMap<i64, i64>,
+    mv: Option<Move>,
+    last_telegraph: Option<Pt>,
+    patrol: Patrol,
+    wander_goal: Option<Pt>,
+    wander_wait: Option<i64>,
+    orbit_k: Option<usize>,
+    cycle_i: usize,
+    wipe_since: Option<i64>,
+    encounter: Option<&'static str>,
+    hp_prev: i64,
+    respawn_at: Option<i64>,
+    dash_done: bool,
+    state_move: Option<Move>,
+    // kept across resets
+    dialog: BTreeMap<i64, Option<usize>>,
+    dialog_opts: BTreeMap<i64, Vec<Opt>>,
+    spin: i64,
+    move_path_i: usize,
+}
+
+fn threat_get(n: &Npc, pid: i64) -> Option<i64> {
+    n.threat.iter().find(|(p, _)| *p == pid).map(|(_, v)| *v)
+}
+
+fn threat_set(n: &mut Npc, pid: i64, v: i64) {
+    match n.threat.iter_mut().find(|(p, _)| *p == pid) {
+        Some(e) => e.1 = v,
+        None => n.threat.push((pid, v)),
+    }
+}
+
+fn threat_remove(n: &mut Npc, pid: i64) {
+    n.threat.retain(|(p, _)| *p != pid);
+}
+
+#[derive(Debug, Clone)]
+struct Spawner {
+    i: usize,
+    d: Value,
+    alive: Vec<usize>,
+    started: bool,
+    short_since: Option<i64>,
+}
+
+// ---------------------------------------------------------------- the world
+
+/// NPCs of a checked pack, stepped against an arena.
+pub struct World {
+    pack: Rc<RefCell<Pack>>,
+    places: Places,
+    rng: Rng,
+    pack_id: String,
+    max_npcs: i64,
+    emits_npc: i64,
+    emits_arena: i64,
+    emit_second: i64,
+    emit_counts: HashMap<Option<usize>, i64>,
+    script_calls: HashMap<(usize, String), usize>,
+    values: BTreeMap<String, Value>,
+    world_flags: BTreeSet<String>,
+    scripts: Box<dyn Scripts>,
+    players: Vec<Player>,
+    npcs: Vec<Npc>,
+    events: Vec<Event>,
+    /// The current tick.
+    pub t: i64,
+    signals_next: Vec<(Option<usize>, String)>,
+    spawns: Vec<Value>,
+    script: Vec<Value>,
+    sample: i64,
+    spawners: Vec<Spawner>,
+}
+
+impl World {
+    /// A world from a `run_npc` input (the pack's files and settings, the
+    /// arena's players, spawns and scripted events). Fails if the pack has an
+    /// error or the seed or pack id is invalid.
+    pub fn from_json(inp: &serde_json::Value) -> Result<World, String> {
+        let files = inp
+            .get("files")
+            .and_then(|f| f.as_object())
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_string())));
+        let (report, pack) = check_pack(&parse_pack(files), &CheckContext::from_json(inp));
+        if !report.valid {
+            return Err("invalid pack".into());
+        }
+        let seed = match inp.get("seed") {
+            None | Some(serde_json::Value::Null) => 0,
+            Some(s) => s
+                .as_u64()
+                .ok_or("seed must be an integer from 0 to 2^64 - 1")?,
+        };
+        let get = |k: &str| inp.get(k).map(Value::from_json).unwrap_or_default();
+        let pack_id = match inp.get("pack_id") {
+            None => "example.pack".to_string(),
+            Some(p) => p
+                .as_str()
+                .filter(|p| is_pack_id(p))
+                .ok_or("pack_id must be a pack id")?
+                .to_string(),
+        };
+        let zone = get("zone");
+        let zget = |k: &str, d: i64| if zone.has(k) { iv(zone.get(k)) } else { d };
+        let mut geo = pack.borrow().place_geo.clone();
+        if let Some(r) = get("regions").as_dict() {
+            for (name, v) in r {
+                geo.entry(name.clone())
+                    .or_insert_with(|| ("region".to_string(), v.clone()));
+            }
+        }
+        let scripts = JsonScripts(get("scripts").as_dict().cloned().unwrap_or_default());
+        let mut spawns: Vec<(usize, Value)> =
+            list(&get("spawns")).iter().cloned().enumerate().collect();
+        spawns.sort_by_key(|(i, s)| (iv(s.get("tick")), *i));
+        let mut script: Vec<(usize, Value)> =
+            list(&get("script")).iter().cloned().enumerate().collect();
+        script.sort_by_key(|(i, s)| (iv(s.get("tick")), *i));
+        let spawners = list(&pack.borrow().spawner_data)
+            .iter()
+            .enumerate()
+            .map(|(i, d)| Spawner {
+                i,
+                d: d.clone(),
+                alive: Vec::new(),
+                started: false,
+                short_since: None,
+            })
+            .collect();
+        let values = get("values")
+            .as_dict()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| (k.to_lowercase(), v.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(World {
+            places: Places { geo },
+            rng: Rng::new(seed),
+            pack_id,
+            max_npcs: zget("MaxPerArena", 24)
+                .min(64)
+                .min(zget("MaxPerZone", 64).min(256)),
+            emits_npc: zget("EmitsPerNpc", 60),
+            emits_arena: zget("EmitsPerArena", 160),
+            emit_second: -1,
+            emit_counts: HashMap::new(),
+            script_calls: HashMap::new(),
+            values,
+            world_flags: list(&get("world"))
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect(),
+            scripts: Box::new(scripts),
+            players: list(&get("players"))
+                .iter()
+                .map(Player::from_json)
+                .collect(),
+            npcs: Vec::new(),
+            events: Vec::new(),
+            t: 0,
+            signals_next: Vec::new(),
+            spawns: spawns.into_iter().map(|(_, s)| s).collect(),
+            script: script.into_iter().map(|(_, s)| s).collect(),
+            sample: iv(&get("sample_every")),
+            spawners,
+            pack,
+        })
+    }
+
+    /// Replaces the script answers (by default those of the input's `scripts`).
+    pub fn set_scripts(&mut self, scripts: Box<dyn Scripts>) {
+        self.scripts = scripts;
+    }
+
+    /// The event log so far.
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// Takes the events logged so far.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// The players.
+    pub fn players(&self) -> &[Player] {
+        &self.players
+    }
+
+    /// Runs tick `t`: the scripted entries and spawns due then, the spawners,
+    /// respawns, and each living NPC in spawn order.
+    pub fn step(&mut self, t: i64) {
+        self.t = t;
+        tick(self);
+    }
+
+    /// Spawns NPC `id` at a point in pixels; its index, or `None` if it is
+    /// disabled, unknown or over the arena's limit.
+    pub fn spawn(
+        &mut self,
+        id: &str,
+        at: (i64, i64),
+        params: BTreeMap<String, Value>,
+    ) -> Option<usize> {
+        self.spawn_full(id, (at.0 * 1000, at.1 * 1000), params, None, None, None)
+    }
+
+    /// Removes NPC `npc` without a death: no rewards, no respawn.
+    pub fn despawn(&mut self, npc: usize) {
+        if let Some(n) = self.npcs.get_mut(npc) {
+            n.alive = false;
+            n.respawn_at = None;
+        }
+    }
+
+    /// A resolved hit on NPC `npc` by player `pid`: on `part` (or the body),
+    /// with `weapon` (bullet, bomb, shrapnel, burst or thor) for `damage`.
+    pub fn hit(&mut self, npc: usize, pid: i64, part: Option<&str>, weapon: &str, damage: i64) {
+        if self.npcs.get(npc).is_some_and(|n| n.alive) {
+            hit(self, npc, pid, part.map(String::from), weapon, damage);
+        }
+    }
+
+    /// The final state of each NPC, as `run_npc` reports it.
+    pub fn summary(&self) -> serde_json::Value {
+        self.npcs
+            .iter()
+            .map(|n| {
+                serde_json::json!({
+                    "npc": n.index, "id": n.id, "alive": n.alive, "x": fdiv(n.x, 1000), "y": fdiv(n.y, 1000),
+                    "hp": n.hp, "hp_max": n.hp_max, "state": n.state, "phase": n.phase, "target": n.target,
+                })
+            })
+            .collect()
+    }
+
+    fn player(&self, pid: i64) -> Option<&Player> {
+        self.players.iter().find(|p| p.pid == pid)
+    }
+
+    fn player_mut(&mut self, pid: i64) -> Option<&mut Player> {
+        self.players.iter_mut().find(|p| p.pid == pid)
+    }
+
+    fn live(&self, pid: i64) -> bool {
+        self.player(pid).is_some_and(|p| p.alive && p.present)
+    }
+
+    // ---- settings
+
+    fn std(&self, key: &str) -> Value {
+        let all = standard_settings();
+        let Some(def) = all.iter().find(|s| s["key"] == key) else {
+            return Value::Null;
+        };
+        let default = Value::from_json(&def["default"]);
+        let Some(v) = self
+            .values
+            .get(&key.to_lowercase())
+            .filter(|v| !v.is_null())
+        else {
+            return default;
+        };
+        match def["type"].as_str() {
+            Some("choice") => {
+                let ok = def["choices"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|c| Value::from_json(c) == *v);
+                if ok { v.clone() } else { default }
+            }
+            Some("bool") => {
+                if matches!(v, Value::Bool(_)) {
+                    v.clone()
+                } else {
+                    default
+                }
+            }
+            _ => {
+                let (lo, hi) = (
+                    def["min"].as_f64().unwrap_or(f64::MIN),
+                    def["max"].as_f64().unwrap_or(f64::MAX),
+                );
+                match v.num() {
+                    Some(x) if lo <= x && x <= hi => v.clone(),
+                    _ => default,
+                }
+            }
+        }
+    }
+
+    fn std_str(&self, key: &str) -> String {
+        sv(&self.std(key)).to_string()
+    }
+
+    fn std_on(&self, key: &str) -> bool {
+        self.std(key).truthy()
+    }
+
+    fn npc_enabled(&self, nid: &str) -> bool {
+        match self.values.get(&format!("enabled.{nid}").to_lowercase()) {
+            Some(Value::Bool(b)) => *b,
+            _ => true,
+        }
+    }
+
+    fn npc_prominence(&self, nid: &str) -> Option<i64> {
+        match self.values.get(&format!("prominence.{nid}").to_lowercase()) {
+            Some(Value::Int(v)) if (0..=4).contains(v) => Some(*v),
+            _ => None,
+        }
+    }
+
+    /// How many of `count` projectiles NPC `i` may fire now.
+    fn budget(&mut self, i: usize, count: i64) -> i64 {
+        let sec = fdiv(self.t, 100);
+        if sec != self.emit_second {
+            self.emit_second = sec;
+            self.emit_counts.clear();
+        }
+        let mine = *self.emit_counts.get(&Some(i)).unwrap_or(&0);
+        let arena = *self.emit_counts.get(&None).unwrap_or(&0);
+        let ok = 0.max(
+            count
+                .min(self.emits_npc - mine)
+                .min(self.emits_arena - arena),
+        );
+        self.emit_counts.insert(Some(i), mine + ok);
+        self.emit_counts.insert(None, arena + ok);
+        ok
+    }
+
+    fn emit(&mut self, ev: &'static str, fields: Vec<(&'static str, Value)>) {
+        self.events.push(Event {
+            tick: self.t,
+            ev,
+            fields,
+        });
+    }
+
+    // ---- resolving places for one NPC
+
+    fn param(&self, i: usize, v: &str) -> Option<String> {
+        self.npcs[i]
+            .params
+            .get(&v[1..])
+            .and_then(|x| x.as_str().map(String::from))
+    }
+
+    fn setting_value(&self, v: &Value) -> Value {
+        self.values
+            .get(&sv(v.get("setting")).to_lowercase())
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn resolve_point(&self, i: usize, v: &Value, words: &[&str]) -> Option<Pt> {
+        match v {
+            Value::Null => None,
+            Value::List(l) => Some((iv(&l[0]) * 1000, iv(&l[1]) * 1000)),
+            Value::Dict(_) => match self.setting_value(v) {
+                Value::List(l) if l.len() == 2 => Some((iv(&l[0]) * 1000, iv(&l[1]) * 1000)),
+                Value::Str(s) if self.places.geo.contains_key(&s) => {
+                    self.places.point(&s).map(|(x, y)| (x * 1000, y * 1000))
+                }
+                _ => None,
+            },
+            Value::Str(s) => {
+                let n = &self.npcs[i];
+                if words.contains(&s.as_str()) {
+                    return match s.as_str() {
+                        "target" => self.target_pos(i),
+                        "telegraph" => n.last_telegraph,
+                        "home" => Some(n.home),
+                        _ => self.group_point(i),
+                    };
+                }
+                let mut name = s.clone();
+                if s.starts_with('$') {
+                    name = self.param(i, s)?;
+                    if let Some((x, y)) = name.split_once(',') {
+                        return Some((
+                            x.trim().parse::<i64>().unwrap_or(0) * 1000,
+                            y.trim().parse::<i64>().unwrap_or(0) * 1000,
+                        ));
+                    }
+                }
+                if self.places.geo.contains_key(&name) {
+                    return self.places.point(&name).map(|(x, y)| (x * 1000, y * 1000));
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    fn resolve_path(&self, i: usize, v: &Value) -> Option<Vec<Pt>> {
+        let mut v = v.clone();
+        if v.is_null() {
+            return None;
+        }
+        if v.as_dict().is_some() {
+            v = self.setting_value(&v);
+        }
+        if let Value::Str(s) = &v
+            && s.starts_with('$')
+        {
+            v = self.param(i, s).map_or(Value::Null, Value::Str);
+        }
+        match &v {
+            Value::List(l) => Some(
+                l.iter()
+                    .map(|p| (iv(&list(p)[0]) * 1000, iv(&list(p)[1]) * 1000))
+                    .collect(),
+            ),
+            Value::Str(s) if self.places.kind(s) == Some("path") => self
+                .places
+                .path(s)
+                .map(|p| p.into_iter().map(|(x, y)| (x * 1000, y * 1000)).collect()),
+            _ => None,
+        }
+    }
+
+    fn resolve_area(&self, i: usize, v: &Value) -> Option<String> {
+        let mut v = v.clone();
+        if v.is_null() {
+            return None;
+        }
+        if v.as_dict().is_some() {
+            v = self.setting_value(&v);
+        }
+        if let Value::Str(s) = &v
+            && s.starts_with('$')
+        {
+            v = self.param(i, s).map_or(Value::Null, Value::Str);
+        }
+        match &v {
+            Value::Str(s)
+                if matches!(
+                    self.places.kind(s),
+                    Some("circle" | "rect" | "polygon" | "region")
+                ) =>
+            {
+                Some(s.clone())
+            }
+            _ => None,
+        }
+    }
+
+    // ---- spawning
+
+    fn spawn_full(
+        &mut self,
+        nid: &str,
+        at: Pt,
+        params: BTreeMap<String, Value>,
+        group: Option<String>,
+        by: Option<usize>,
+        _spawner: Option<usize>,
+    ) -> Option<usize> {
+        let d = Rc::new(self.pack.borrow().npc_data.get(nid)?.clone());
+        if !self.npc_enabled(nid) {
+            return None;
+        }
+        if self.npcs.iter().filter(|m| m.alive).count() as i64 >= self.max_npcs {
+            self.emit("spawn_refused", fields!(id = nid, why = "limit"));
+            return None;
+        }
+        let index = self.npcs.len();
+        let mut n = Npc {
+            index,
+            id: nid.to_string(),
+            d: d.clone(),
+            params,
+            group,
+            home: at,
+            x: at.0,
+            y: at.1,
+            facing: 20,
+            alive: true,
+            born: self.t,
+            base_hp: 0,
+            diff_hp: 0,
+            diff_rate: 0,
+            scale_n: 1,
+            hp_max: 1,
+            hp: 1,
+            state: String::new(),
+            state_tick: 0,
+            threat: Vec::new(),
+            damage: BTreeMap::new(),
+            target: None,
+            target_switch: NEVER,
+            run: None,
+            bg_runs: Vec::new(),
+            cooldown: BTreeMap::new(),
+            gap_until: 0,
+            phase: 0,
+            phase_start: 0,
+            seq: None,
+            shield_until: None,
+            parts: BTreeMap::new(),
+            enrage: None,
+            engaged: false,
+            engage_tick: None,
+            engaged_set: BTreeSet::new(),
+            events_next: Vec::new(),
+            last_bark: NEVER,
+            bark_last: BTreeMap::new(),
+            near: BTreeMap::new(),
+            mv: None,
+            last_telegraph: None,
+            patrol: Patrol::default(),
+            wander_goal: None,
+            wander_wait: None,
+            orbit_k: None,
+            cycle_i: 0,
+            wipe_since: None,
+            encounter: None,
+            hp_prev: 0,
+            respawn_at: None,
+            dash_done: false,
+            state_move: None,
+            dialog: BTreeMap::new(),
+            dialog_opts: BTreeMap::new(),
+            spin: 0,
+            move_path_i: 0,
+        };
+        // home needs the NPC's parameters, so resolve it with the NPC in place
+        self.npcs.push(n.clone());
+        let enc = d.get("encounter");
+        let home = if !enc.is_null() && !enc.get("home").is_null() {
+            self.resolve_point(index, enc.get("home"), &[])
+        } else {
+            None
+        };
+        self.npcs.pop();
+        n.home = home.unwrap_or(at);
+        (n.x, n.y) = if !enc.is_null() && home.is_some() {
+            n.home
+        } else {
+            at
+        };
+        self.npcs.push(n);
+        self.reset_npc(index);
+        let prom = self.npc_prominence(nid);
+        let _prominence = prom.unwrap_or(iv(d.get("prominence")));
+        let n = &self.npcs[index];
+        let mut f = fields!(
+            npc = index,
+            id = nid,
+            x = fdiv(n.x, 1000),
+            y = fdiv(n.y, 1000),
+            hp = n.hp
+        );
+        if let Some(b) = by {
+            f.push(("by", b.v()));
+        }
+        self.emit("spawn", f);
+        script_behaviour(self, index);
+        if !enc.is_null() {
+            self.npcs[index].encounter = Some("idle");
+        }
+        Some(index)
+    }
+
+    fn reset_npc(&mut self, i: usize) {
+        let diff = self.std_str("Difficulty");
+        let (dh, dr) = DIFFICULTY
+            .iter()
+            .find(|x| x.0 == diff)
+            .map_or((PPM, PPM), |x| (x.1, x.2));
+        let t = self.t;
+        {
+            let n = &mut self.npcs[i];
+            let d = n.d.clone();
+            n.base_hp = iv(d.get("stats").get("hp"));
+            n.diff_hp = dh;
+            n.diff_rate = dr;
+            n.scale_n = 1;
+        }
+        let hp_max = self.scaled_hp(i);
+        let n = &mut self.npcs[i];
+        let d = n.d.clone();
+        n.hp_max = hp_max;
+        n.hp = hp_max;
+        n.state = sv(d.get("behaviour").get("initial")).to_string();
+        n.state_tick = t;
+        n.threat.clear();
+        n.damage.clear();
+        n.target = None;
+        n.target_switch = NEVER;
+        n.run = None;
+        n.bg_runs.clear();
+        n.cooldown.clear();
+        n.gap_until = t;
+        n.phase = 0;
+        n.phase_start = t;
+        n.seq = None;
+        n.shield_until = None;
+        n.parts = list(d.get("part"))
+            .iter()
+            .map(|p| {
+                (
+                    sv(p.get("id")).to_string(),
+                    PartState {
+                        hp: p.get("hp").as_int(),
+                        active: p.get("active").truthy(),
+                        destroyed: false,
+                    },
+                )
+            })
+            .collect();
+        n.enrage = None;
+        n.engaged = false;
+        n.engage_tick = None;
+        n.engaged_set.clear();
+        n.events_next.clear();
+        n.last_bark = NEVER;
+        n.bark_last.clear();
+        n.near.clear();
+        n.mv = None;
+        n.last_telegraph = None;
+        n.patrol = Patrol {
+            i: 0,
+            dir: 1,
+            wait_until: None,
+            done: false,
+        };
+        n.wander_goal = None;
+        n.wander_wait = None;
+        n.orbit_k = None;
+        n.cycle_i = 0;
+        n.wipe_since = None;
+        n.encounter = if d.get("encounter").is_null() {
+            None
+        } else {
+            Some("idle")
+        };
+        n.hp_prev = n.hp;
+        n.respawn_at = None;
+        n.dash_done = false;
+        n.state_move = None;
+    }
+
+    fn scaled_hp(&self, i: usize) -> i64 {
+        let n = &self.npcs[i];
+        let sc = n.d.get("scale");
+        let mut mult = n.diff_hp * ppm(&self.std("HpScale")) / PPM;
+        if !sc.is_null() && self.std_on("PlayerScaling") && n.scale_n > 1 {
+            mult = mult * (PPM + ppm(sc.get("hp_per_player")) * (n.scale_n - 1)) / PPM;
+        }
+        1.max((n.base_hp as i128 * mult as i128 / PPM as i128) as i64)
+    }
+
+    fn rate(&self, i: usize) -> i64 {
+        let n = &self.npcs[i];
+        let mut r = n.diff_rate;
+        let sc = n.d.get("scale");
+        if !sc.is_null() && self.std_on("PlayerScaling") && n.scale_n > 1 {
+            r = r * (PPM + ppm(sc.get("rate_per_player")) * (n.scale_n - 1)) / PPM;
+        }
+        if n.enrage == Some("soft") {
+            r = r * ppm(n.d.get("enrage").get("soft_rate")) / PPM;
+        }
+        r
+    }
+
+    fn rescale(&mut self, i: usize, count: i64) {
+        let sc = self.npcs[i].d.get("scale").clone();
+        if sc.is_null() || !self.std_on("PlayerScaling") {
+            return;
+        }
+        let new = iv(sc.get("min_players")).max(iv(sc.get("max_players")).min(count));
+        if new <= self.npcs[i].scale_n {
+            return;
+        }
+        self.npcs[i].scale_n = new;
+        let old = self.npcs[i].hp_max;
+        let hm = self.scaled_hp(i);
+        let n = &mut self.npcs[i];
+        n.hp_max = hm;
+        n.hp = n.hp * hm / old;
+        let (hp, hp_max) = (n.hp, n.hp_max);
+        self.emit(
+            "scale",
+            fields!(npc = i, players = new, hp = hp, hp_max = hp_max),
+        );
+    }
+
+    // ---- helpers
+
+    fn living(&self) -> Vec<i64> {
+        self.players
+            .iter()
+            .filter(|p| p.alive && p.present)
+            .map(|p| p.pid)
+            .collect()
+    }
+
+    fn ppos(&self, pid: i64) -> Pt {
+        let (x, y) = self.player(pid).map_or((0, 0), |p| p.pos(self.t));
+        (x * 1000, y * 1000)
+    }
+
+    fn target_pos(&self, i: usize) -> Option<Pt> {
+        let t = self.npcs[i].target?;
+        self.player(t)?;
+        Some(self.ppos(t))
+    }
+
+    fn group_point(&self, i: usize) -> Option<Pt> {
+        let n = &self.npcs[i];
+        let mine = n.d.get("behaviour").get("social");
+        let mut best: Option<(i64, Pt)> = None;
+        for m in &self.npcs {
+            let theirs = m.d.get("behaviour").get("social");
+            if m.index == i || !m.alive || theirs.is_null() || mine.is_null() {
+                continue;
+            }
+            if theirs.get("group") != mine.get("group") {
+                continue;
+            }
+            let d = dist2(n.x, n.y, m.x, m.y);
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, (m.x, m.y)));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    fn candidates(&self, i: usize) -> Vec<i64> {
+        let mut c: Vec<i64> = self.npcs[i]
+            .threat
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| self.live(*p))
+            .collect();
+        c.sort();
+        c
+    }
+
+    fn ranked(&self, i: usize) -> Vec<i64> {
+        let mut r: Vec<(i64, i64)> = self.npcs[i]
+            .threat
+            .iter()
+            .filter(|(p, _)| self.live(*p))
+            .map(|(p, v)| (-v, *p))
+            .collect();
+        r.sort();
+        r.into_iter().map(|(_, p)| p).collect()
+    }
+
+    /// A selector's players (or the NPC itself as `Who::Me`).
+    fn select(&mut self, i: usize, sel: &Value) -> Vec<Who> {
+        let s = sel.as_str();
+        if s.is_none() || s == Some("self") {
+            return vec![Who::Me];
+        }
+        let s = s.unwrap_or("");
+        if s == "charge" {
+            return vec![Who::Charge];
+        }
+        let cands = self.candidates(i);
+        if cands.is_empty() {
+            return Vec::new();
+        }
+        match s {
+            "top_threat" => {
+                let t = self.npcs[i].target;
+                vec![Who::P(match t {
+                    Some(t) if cands.contains(&t) => t,
+                    _ => self.ranked(i)[0],
+                })]
+            }
+            "second_threat" => {
+                let r = self.ranked(i);
+                vec![Who::P(if r.len() > 1 { r[1] } else { r[0] })]
+            }
+            "all" => cands.into_iter().map(Who::P).collect(),
+            "random" => {
+                let k = self.rng.below(&format!("target:{i}"), cands.len() as i64);
+                vec![Who::P(cands[k as usize])]
+            }
+            _ => {
+                let n = &self.npcs[i];
+                let key: Vec<(i64, i64)> = cands
+                    .iter()
+                    .map(|p| {
+                        let (x, y) = self.ppos(*p);
+                        (dist2(n.x, n.y, x, y), *p)
+                    })
+                    .collect();
+                if s == "nearest" {
+                    vec![Who::P(key.iter().min().map_or(0, |k| k.1))]
+                } else {
+                    vec![Who::P(
+                        key.iter().max_by_key(|k| (k.0, -k.1)).map_or(0, |k| k.1),
+                    )]
+                }
+            }
+        }
+    }
+
+    fn state_def(&self, i: usize) -> Option<Value> {
+        let n = &self.npcs[i];
+        list(n.d.get("behaviour").get("states"))
+            .iter()
+            .find(|s| sv(s.get("id")) == n.state)
+            .cloned()
+    }
+
+    fn state_kind(&self, i: usize) -> String {
+        self.state_def(i)
+            .map(|s| sv(s.get("kind")).to_string())
+            .unwrap_or_default()
+    }
+
+    fn charge_pos(&self, i: usize) -> Option<Pt> {
+        let n = &self.npcs[i];
+        let mut who = self
+            .state_def(i)
+            .map(|s| s.get("who").clone())
+            .unwrap_or_default();
+        if who.is_null() {
+            for s in list(n.d.get("behaviour").get("states")) {
+                if matches!(sv(s.get("kind")), "escort" | "follow") {
+                    who = s.get("who").clone();
+                    break;
+                }
+            }
+        }
+        let m = self.find_who(i, &who)?;
+        Some((self.npcs[m].x, self.npcs[m].y))
+    }
+
+    fn find_who(&self, i: usize, who: &Value) -> Option<usize> {
+        let mut who = who.as_str()?.to_string();
+        if who.starts_with('$') {
+            who = self.param(i, &who)?;
+        }
+        let n = &self.npcs[i];
+        if who == "leader" {
+            let g: Vec<&Npc> = self
+                .npcs
+                .iter()
+                .filter(|m| m.alive && m.group.is_some() && m.group == n.group)
+                .collect();
+            return g.first().filter(|m| m.index != i).map(|m| m.index);
+        }
+        self.npcs
+            .iter()
+            .find(|m| m.alive && m.id == who && m.index != i)
+            .map(|m| m.index)
+    }
+
+    fn aim_pos(&self, i: usize, who: Who) -> Option<Pt> {
+        match who {
+            Who::Me => None,
+            Who::Charge => self.charge_pos(i),
+            Who::P(p) => self.player(p).map(|_| self.ppos(p)),
+        }
+    }
+
+    fn speed(&self, i: usize, v: &Value) -> i64 {
+        if v.is_null() {
+            iv(self.npcs[i].d.get("stats").get("speed"))
+        } else {
+            iv(v)
+        }
+    }
+
+    /// Moves one tick toward (tx, ty) in milli-pixels; true on arrival.
+    fn step_toward(&mut self, i: usize, tx: i64, ty: i64, speed: i64) -> bool {
+        let n = &mut self.npcs[i];
+        let budget = speed * 10;
+        let (dx, dy) = (tx - n.x, ty - n.y);
+        let dist = isqrt(dx * dx + dy * dy);
+        if dist <= budget {
+            (n.x, n.y) = (tx, ty);
+            return true;
+        }
+        n.x += tdiv(dx * budget, dist);
+        n.y += tdiv(dy * budget, dist);
+        n.facing = rot_toward(dx, dy, n.facing);
+        false
+    }
+
+    fn step_away(&mut self, i: usize, fx: i64, fy: i64, speed: i64) {
+        let n = &mut self.npcs[i];
+        let (mut dx, mut dy) = (n.x - fx, n.y - fy);
+        if dx == 0 && dy == 0 {
+            (dx, dy) = ROT[n.facing];
+        }
+        let dist = isqrt(dx * dx + dy * dy);
+        let budget = speed * 10;
+        n.x += tdiv(dx * budget, dist);
+        n.y += tdiv(dy * budget, dist);
+        n.x = n.x.clamp(0, 16_383_999);
+        n.y = n.y.clamp(0, 16_383_999);
+    }
+}
+
+/// `run_npc` on the JSON input of the conformance vectors: `{ events, npcs }`,
+/// or an error text when the input is refused.
+pub fn run_npc_json(inp: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let mut w = World::from_json(inp)?;
+    let ticks = inp
+        .get("ticks")
+        .and_then(|t| t.as_i64())
+        .ok_or("ticks must be a whole number")?;
+    for t in 0..=ticks {
+        w.step(t);
+    }
+    Ok(serde_json::json!({
+        "events": w.events.iter().map(Event::to_json).collect::<Vec<_>>(),
+        "npcs": w.summary(),
+    }))
+}
+
+// ---------------------------------------------------------------- the engine
+
+fn tick(w: &mut World) {
+    let signals = std::mem::take(&mut w.signals_next);
+    // 1. the script
+    let due: Vec<Value> = w
+        .script
+        .iter()
+        .filter(|s| iv(s.get("tick")) == w.t)
+        .cloned()
+        .collect();
+    for s in due {
+        script_entry(w, &s);
+    }
+    // 2. spawns
+    let due: Vec<Value> = w
+        .spawns
+        .iter()
+        .filter(|s| iv(s.get("tick")) == w.t)
+        .cloned()
+        .collect();
+    for s in due {
+        let at = list(s.get("at"));
+        let at = (iv(&at[0]) * 1000, iv(&at[1]) * 1000);
+        let params = s.get("params").as_dict().cloned().unwrap_or_default();
+        let group = s.get("group").as_str().map(String::from);
+        w.spawn_full(sv(s.get("npc")), at, params, group, None, None);
+    }
+    spawners(w);
+    respawns(w);
+    // 3. each NPC in spawn order
+    for i in 0..w.npcs.len() {
+        if w.npcs[i].alive {
+            update(w, i, &signals);
+        }
+    }
+    if w.sample != 0 && fmod(w.t, w.sample) == 0 {
+        for i in 0..w.npcs.len() {
+            let n = &w.npcs[i];
+            if n.alive {
+                let f = fields!(
+                    npc = i,
+                    x = fdiv(n.x, 1000),
+                    y = fdiv(n.y, 1000),
+                    hp = n.hp,
+                    state = n.state.clone()
+                );
+                w.emit("pos", f);
+            }
+        }
+    }
+}
+
+fn spawners(w: &mut World) {
+    let rs = ppm(&w.std("RespawnScale"));
+    for k in 0..w.spawners.len() {
+        let alive: Vec<usize> = w.spawners[k]
+            .alive
+            .iter()
+            .copied()
+            .filter(|m| w.npcs[*m].alive)
+            .collect();
+        w.spawners[k].alive = alive;
+        let sp = w.spawners[k].clone();
+        let d = &sp.d;
+        let cap = if d.get("max_alive").is_null() {
+            iv(d.get("group_size"))
+        } else {
+            iv(d.get("max_alive"))
+        };
+        if sp.alive.len() as i64 >= cap {
+            w.spawners[k].short_since = None;
+            continue;
+        }
+        if sp.started {
+            if rs == 0 {
+                continue;
+            }
+            if sp.short_since.is_none() {
+                w.spawners[k].short_since = Some(w.t);
+            }
+            let since = w.spawners[k].short_since.unwrap_or(w.t);
+            if w.t < since + fdiv(iv(d.get("respawn_s")) * 100 * rs, PPM) {
+                continue;
+            }
+        }
+        let region = sv(d.get("region")).to_string();
+        let params = d.get("params").as_dict().cloned().unwrap_or_default();
+        while (w.spawners[k].alive.len() as i64) < cap {
+            let before = w.spawners[k].alive.len();
+            let count = iv(d.get("group_size")).min(cap - before as i64);
+            let group = format!("spawner{}:{}:{}", sp.i, w.t, before);
+            for _ in 0..count {
+                if !w.places.geo.contains_key(&region) {
+                    break;
+                }
+                let (x, y) = w
+                    .places
+                    .random_point(&mut w.rng, &format!("spawn:{}", sp.i), &region);
+                let m = w.spawn_full(
+                    sv(d.get("npc")),
+                    (x * 1000, y * 1000),
+                    params.clone(),
+                    Some(group.clone()),
+                    None,
+                    Some(sp.i),
+                );
+                if let Some(m) = m {
+                    w.spawners[k].alive.push(m);
+                }
+            }
+            if sp.started || w.spawners[k].alive.len() == before {
+                break;
+            }
+        }
+        w.spawners[k].started = true;
+        w.spawners[k].short_since = None;
+    }
+}
+
+fn respawns(w: &mut World) {
+    for i in 0..w.npcs.len() {
+        let n = &w.npcs[i];
+        if !n.alive && n.respawn_at.is_some_and(|r| w.t >= r) {
+            w.npcs[i].respawn_at = None;
+            w.npcs[i].alive = true;
+            w.reset_npc(i);
+            let n = &mut w.npcs[i];
+            (n.x, n.y) = n.home;
+            let f = fields!(
+                npc = i,
+                id = n.id.clone(),
+                x = fdiv(n.x, 1000),
+                y = fdiv(n.y, 1000),
+                hp = n.hp,
+                respawn = true
+            );
+            w.emit("spawn", f);
+        }
+    }
+}
+
+fn script_entry(w: &mut World, s: &Value) {
+    let npc = |s: &Value| iv(s.get("npc")) as usize;
+    let pid = iv(s.get("pid"));
+    match sv(s.get("do")) {
+        "hit" => {
+            let i = npc(s);
+            if w.npcs.get(i).is_some_and(|n| n.alive) {
+                let weapon = s.get("weapon").as_str().unwrap_or("bullet").to_string();
+                hit(
+                    w,
+                    i,
+                    pid,
+                    s.get("part").as_str().map(String::from),
+                    &weapon,
+                    iv(s.get("damage")),
+                );
+            }
+        }
+        "death" | "leave" => {
+            if let Some(p) = w.player_mut(pid) {
+                if sv(s.get("do")) == "death" {
+                    p.alive = false;
+                } else {
+                    p.present = false;
+                }
+            }
+            for n in &mut w.npcs {
+                threat_remove(n, pid);
+            }
+        }
+        "respawn" => {
+            if let Some(p) = w.player_mut(pid) {
+                p.alive = true;
+            }
+        }
+        "enter" => {
+            if let Some(p) = w.player_mut(pid) {
+                p.present = true;
+            }
+        }
+        "signal" => {
+            let target = s.get("npc").as_int().map(|x| x as usize);
+            w.signals_next.push((target, sv(s.get("name")).to_string()));
+        }
+        "engage" => {
+            let i = npc(s);
+            if w.npcs
+                .get(i)
+                .is_some_and(|n| n.alive && n.encounter == Some("idle"))
+            {
+                engage(w, i);
+            }
+        }
+        "open" => dialog_open(w, npc(s), pid),
+        "pick" => dialog_pick(w, npc(s), pid, iv(s.get("node")), iv(s.get("option"))),
+        "close" => {
+            if let Some(n) = w.npcs.get_mut(npc(s)) {
+                let held = n.dialog.get(&pid).copied().flatten();
+                if let Some(h) = held {
+                    let node = if s.has("node") {
+                        iv(s.get("node"))
+                    } else {
+                        h as i64
+                    };
+                    if h as i64 == node {
+                        n.dialog.insert(pid, None);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+// ---- damage
+
+fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, damage: i64) {
+    if !w.player(pid).is_some_and(|p| p.alive) {
+        return;
+    }
+    let d = w.npcs[i].d.clone();
+    let mut kind = "hit";
+    let mut mult = PPM;
+    let target_part = part.as_ref().and_then(|p| {
+        list(d.get("part"))
+            .iter()
+            .find(|x| sv(x.get("id")) == p)
+            .cloned()
+    });
+    let n = &w.npcs[i];
+    let enc = d.get("encounter");
+    let mut blocked = d.get("stats").get("invulnerable").truthy() || n.shield_until.is_some();
+    if n.encounter == Some("engaged")
+        && sv(enc.get("late_join")) != "open"
+        && !lateopen(w, i)
+        && !n.engaged_set.contains(&pid)
+    {
+        blocked = true;
+    }
+    if let Some(tp) = &target_part {
+        let st = &n.parts[sv(tp.get("id"))];
+        if !st.active || st.destroyed {
+            blocked = true;
+        }
+        mult = ppm(tp.get("mult"));
+    }
+    if sv(d.get("attitude")) == "friendly" {
+        blocked = true;
+    }
+    let armor = d.get("stats").get("armor");
+    let arm = if armor.has(weapon) {
+        ppm(armor.get(weapon))
+    } else {
+        PPM
+    };
+    let dm = current_phase(&w.npcs[i]).map_or(PPM, |ph| ppm(ph.get("damage_mult")));
+    let part_v = Value::from(part.clone());
+    if blocked {
+        w.emit(
+            "hit",
+            fields!(
+                npc = i,
+                pid = pid,
+                part = part_v,
+                amount = 0i64,
+                kind = "blocked"
+            ),
+        );
+        return;
+    }
+    let amount = fdiv(fdiv(fdiv(damage * arm, PPM) * mult, PPM) * dm, PPM);
+    if mult > PPM {
+        kind = "weak_point";
+    }
+    {
+        let n = &mut w.npcs[i];
+        let th = threat_get(n, pid).unwrap_or(0);
+        threat_set(n, pid, th + amount * 1000);
+        *n.damage.entry(pid).or_insert(0) += amount;
+        n.events_next.push("attacked".into());
+    }
+    if let Some(tp) = &target_part
+        && !tp.get("hp").is_null()
+    {
+        let pid_s = sv(tp.get("id")).to_string();
+        let st = w.npcs[i].parts.get_mut(&pid_s).expect("part state");
+        st.hp = Some(0.max(st.hp.unwrap_or(0) - amount));
+        let zero = st.hp == Some(0);
+        w.emit(
+            "hit",
+            fields!(
+                npc = i,
+                pid = pid,
+                part = part_v.clone(),
+                amount = amount,
+                kind = kind
+            ),
+        );
+        if zero {
+            let st = w.npcs[i].parts.get_mut(&pid_s).expect("part state");
+            st.destroyed = true;
+            st.active = false;
+            w.emit("part", fields!(npc = i, part = part_v, state = "destroyed"));
+            if list(tp.get("on_destroy")).iter().len() > 0 {
+                start_sequence(w, i, list(tp.get("on_destroy")));
+            }
+        }
+        social(w, i, pid);
+        return;
+    }
+    let n = &mut w.npcs[i];
+    n.hp = 0.max(n.hp - amount);
+    if n.hp == 0 {
+        w.emit(
+            "hit",
+            fields!(
+                npc = i,
+                pid = pid,
+                part = part_v,
+                amount = amount,
+                kind = "kill"
+            ),
+        );
+        die(w, i, pid);
+        return;
+    }
+    w.emit(
+        "hit",
+        fields!(
+            npc = i,
+            pid = pid,
+            part = part_v,
+            amount = amount,
+            kind = kind
+        ),
+    );
+    social(w, i, pid);
+}
+
+fn lateopen(w: &World, i: usize) -> bool {
+    let lj = sv(w.npcs[i].d.get("encounter").get("late_join")).to_string();
+    if lj == "setting" {
+        return w.std_str("LateJoin") == "open";
+    }
+    lj == "open"
+}
+
+fn social(w: &mut World, i: usize, pid: i64) {
+    let so = w.npcs[i].d.get("behaviour").get("social").clone();
+    if !so.truthy() {
+        return;
+    }
+    let (nx, ny) = (w.npcs[i].x, w.npcs[i].y);
+    let r = iv(so.get("radius")) * 1000;
+    for m in &mut w.npcs {
+        let theirs = m.d.get("behaviour").get("social");
+        if m.index == i || !m.alive || theirs.is_null() {
+            continue;
+        }
+        if theirs.get("group") != so.get("group") {
+            continue;
+        }
+        if dist2(nx, ny, m.x, m.y) > r * r {
+            continue;
+        }
+        if threat_get(m, pid).is_none() {
+            threat_set(m, pid, 1000);
+            m.events_next.push("ally_attacked".into());
+        }
+    }
+}
+
+fn die(w: &mut World, i: usize, killer: i64) {
+    w.npcs[i].alive = false;
+    let contributors: Vec<Value> = w.npcs[i].damage.keys().map(|p| Value::Int(*p)).collect();
+    w.emit(
+        "death",
+        fields!(npc = i, killer = killer, contributors = contributors),
+    );
+    if w.npcs[i].encounter.is_some() {
+        w.npcs[i].encounter = Some("defeated");
+        let enc = w.npcs[i].d.get("encounter").clone();
+        let announce = if enc.get("announce").truthy() {
+            sv(enc.get("announce").get("defeat")).to_string()
+        } else {
+            String::new()
+        };
+        w.emit(
+            "encounter",
+            fields!(npc = i, state = "defeated", announce = announce),
+        );
+        let rs = ppm(&w.std("RespawnScale"));
+        if iv(enc.get("respawn")) > 0 && rs > 0 {
+            w.npcs[i].respawn_at = Some(w.t + fdiv(iv(enc.get("respawn")) * 100 * rs, PPM));
+        }
+    }
+    rewards(w, i);
+}
+
+fn rewards(w: &mut World, i: usize) {
+    let n = &w.npcs[i];
+    let total: i64 = n.damage.values().sum();
+    if total == 0 {
+        return;
+    }
+    let pids: Vec<i64> = n.damage.keys().copied().collect();
+    let count = pids.len() as i64;
+    let bonus = PPM + 100_000 * (count - 1).min(3);
+    let d = n.d.clone();
+    let r = d.get("rewards");
+    let xs = ppm(&w.std("XpScale"));
+    for &pid in &pids {
+        let level = w.player(pid).map_or(1, |p| p.level);
+        let share = w.npcs[i].damage[&pid] * PPM / total;
+        let (base, f) = if r.truthy() && !r.get("xp").is_null() {
+            (iv(r.get("xp")), PPM)
+        } else {
+            let nl = iv(d.get("level"));
+            let delta = level - nl;
+            (
+                10 * nl,
+                if delta <= 0 {
+                    PPM
+                } else {
+                    100_000.max(PPM - 90_000 * delta)
+                },
+            )
+        };
+        let xp = fdiv(
+            fdiv(fdiv(fdiv(base * f, PPM) * share, PPM) * bonus, PPM) * xs,
+            PPM,
+        );
+        if xp > 0 {
+            w.emit(
+                "xp",
+                fields!(pid = pid, npc = i, amount = xp, reason = "kill"),
+            );
+        }
+    }
+    loot(w, i, &pids, total);
+}
+
+fn loot(w: &mut World, i: usize, pids: &[i64], total: i64) {
+    let d = w.npcs[i].d.clone();
+    let r = d.get("rewards");
+    if !r.truthy() {
+        return;
+    }
+    let lt = w.std_str("LootTable");
+    if lt == "off" {
+        return;
+    }
+    let (drops, variant) = if !r.get("loot").is_null() {
+        let table = w
+            .pack
+            .borrow()
+            .loot_data
+            .get(sv(r.get("loot")))
+            .cloned()
+            .unwrap_or_default();
+        let variant = if lt == "generous" {
+            table.get("variants").get("generous").clone()
+        } else {
+            Value::Null
+        };
+        (list(table.get("drops")).to_vec(), variant)
+    } else {
+        (list(r.get("drops")).to_vec(), Value::Null)
+    };
+    if drops.is_empty() {
+        return;
+    }
+    let vs = |k: &str| {
+        if variant.truthy() {
+            ppm(variant.get(k))
+        } else {
+            PPM
+        }
+    };
+    let (cs, ps, crs) = (vs("chance_scale"), vs("points_scale"), vs("credits_scale"));
+    let ls = ppm(&w.std("LootScale"));
+    for &pid in pids {
+        let share = w.npcs[i].damage[&pid] * PPM / total;
+        for dr in &drops {
+            if share < ppm(dr.get("min_share")) {
+                continue;
+            }
+            let chance = PPM.min(fdiv(fdiv(ppm(dr.get("chance")) * ls, PPM) * cs, PPM));
+            let need = chance * 100 / PPM;
+            let roll = w.rng.below(&format!("loot:{i}"), 100) + 1;
+            let won = roll <= need;
+            let mut row = fields!(pid = pid, npc = i, roll = roll, need = need, won = won);
+            if !dr.get("points").is_null() {
+                let mut amt = fdiv(iv(dr.get("points")) * ps, PPM);
+                if sv(dr.get("split")) == "share" {
+                    amt = fdiv(amt * share, PPM);
+                }
+                row.extend(fields!(kind = "points", amount = amt));
+            } else if !dr.get("credits").is_null() {
+                row.extend(fields!(
+                    kind = "credits",
+                    amount = fdiv(iv(dr.get("credits")) * crs, PPM)
+                ));
+            } else {
+                row.extend(fields!(
+                    kind = "item",
+                    item = dr.get("item").clone(),
+                    amount = dr.get("count").clone()
+                ));
+            }
+            w.emit("loot", row);
+        }
+    }
+}
+
+// ---- the per-NPC update
+
+fn whens(d: &Value, with_barks: bool) -> Vec<String> {
+    let mut v: Vec<String> = list(d.get("behaviour").get("on"))
+        .iter()
+        .map(|t| sv(t.get("when")).to_string())
+        .collect();
+    if with_barks {
+        v.extend(
+            list(d.get("dialogue").get("barks"))
+                .iter()
+                .map(|b| sv(b.get("when")).to_string()),
+        );
+    }
+    v
+}
+
+fn inside_area(w: &World, area: &Option<String>, pid: i64) -> bool {
+    let (x, y) = w.ppos(pid);
+    area.as_ref()
+        .is_some_and(|a| w.places.inside(a, fdiv(x, 1000), fdiv(y, 1000)))
+}
+
+fn update(w: &mut World, i: usize, signals: &[(Option<usize>, String)]) {
+    let mut events = std::mem::take(&mut w.npcs[i].events_next);
+    for (target, name) in signals {
+        if target.is_none() || *target == Some(i) {
+            events.push(format!("signal {name}"));
+        }
+    }
+    let t = w.t;
+    let d = w.npcs[i].d.clone();
+    let beh = d.get("behaviour");
+    // threat upkeep, once a second of the NPC's life
+    let age = t - w.npcs[i].born;
+    if age > 0 && age % 100 == 0 {
+        let pids: Vec<i64> = w.npcs[i].threat.iter().map(|(p, _)| *p).collect();
+        for pid in pids {
+            let near = w.live(pid) && {
+                let (x, y) = w.ppos(pid);
+                let n = &w.npcs[i];
+                dist2(n.x, n.y, x, y) <= sq(NEAR_THREAT_RANGE * 1000)
+            };
+            let n = &mut w.npcs[i];
+            let mut v = threat_get(n, pid).unwrap_or(0);
+            if near {
+                v += 1000;
+            }
+            threat_set(n, pid, fdiv(v * 98, 100));
+        }
+    }
+    if w.npcs[i].shield_until.is_some_and(|s| t >= s) {
+        w.npcs[i].shield_until = None;
+        w.emit("shield", fields!(npc = i, on = false, ms = 0i64));
+    }
+    let in_return = w.state_kind(i) == "return";
+    // aggro
+    let ar = iv(beh.get("aggro_radius"));
+    if sv(d.get("attitude")) == "hostile" && ar > 0 && w.npcs[i].threat.is_empty() && !in_return {
+        let mut best: Option<(i64, i64)> = None;
+        let freq = iv(d.get("stats").get("freq"));
+        for pid in w.living() {
+            if w.player(pid).is_some_and(|p| p.freq == freq) {
+                continue;
+            }
+            let (x, y) = w.ppos(pid);
+            let n = &w.npcs[i];
+            let d2 = dist2(n.x, n.y, x, y);
+            if d2 <= sq(ar * 1000) && best.is_none_or(|b| (d2, pid) < b) {
+                best = Some((d2, pid));
+            }
+        }
+        if let Some((_, pid)) = best {
+            threat_set(&mut w.npcs[i], pid, 1000);
+            social(w, i, pid);
+        }
+    }
+    // encounter trigger
+    let enc = d.get("encounter");
+    let trigger_area = |w: &World| {
+        if sv(enc.get("trigger")) != "command" {
+            w.resolve_area(i, enc.get("trigger"))
+        } else {
+            None
+        }
+    };
+    if !enc.is_null() && w.npcs[i].encounter == Some("idle") {
+        let area = trigger_area(w);
+        let any_inside = w.living().into_iter().any(|p| inside_area(w, &area, p));
+        if any_inside || !w.npcs[i].threat.is_empty() {
+            engage(w, i);
+        }
+    }
+    // target
+    let live: Vec<(i64, i64)> = w.npcs[i]
+        .threat
+        .iter()
+        .copied()
+        .filter(|(p, _)| w.live(*p))
+        .collect();
+    w.npcs[i].threat = live;
+    if !w.npcs[i].threat.is_empty() {
+        let top = w.ranked(i)[0];
+        let n = &w.npcs[i];
+        if n.target.is_none() {
+            let n = &mut w.npcs[i];
+            n.target = Some(top);
+            n.target_switch = t;
+            events.push("aggro".into());
+            w.emit("aggro", fields!(npc = i, pid = top));
+            if !w.npcs[i].engaged && enc.is_null() {
+                w.npcs[i].engaged = true;
+                w.npcs[i].engage_tick = Some(t);
+                let c = w.npcs[i].threat.len() as i64;
+                w.rescale(i, c);
+                if !list(d.get("phase")).is_empty() && w.npcs[i].phase == 0 {
+                    enter_phase(w, i, 1);
+                }
+            }
+        } else if Some(top) != n.target
+            && (n.target.is_none_or(|tg| threat_get(n, tg).is_none()) || t - n.target_switch >= 100)
+        {
+            let cur = n.target.and_then(|tg| threat_get(n, tg)).unwrap_or(-1);
+            if threat_get(n, top).unwrap_or(0) > cur {
+                let n = &mut w.npcs[i];
+                n.target = Some(top);
+                n.target_switch = t;
+                w.emit("target", fields!(npc = i, pid = top));
+            }
+        }
+        let sc = d.get("scale");
+        if (sc.truthy() && sv(sc.get("on")) == "engaged") || (w.npcs[i].engaged && enc.is_null()) {
+            let c = w.npcs[i].threat.len() as i64;
+            w.rescale(i, c);
+        }
+    } else if w.npcs[i].target.is_some() {
+        w.npcs[i].target = None;
+        events.push("no_target".into());
+        w.emit("target", fields!(npc = i, pid = Value::Null));
+    }
+    // encounter wipe
+    if !enc.is_null() && w.npcs[i].encounter == Some("engaged") {
+        let area = trigger_area(w);
+        let alive_in = w.npcs[i]
+            .engaged_set
+            .iter()
+            .any(|p| w.live(*p) && (area.is_none() || inside_area(w, &area, *p)));
+        if !alive_in {
+            if w.npcs[i].wipe_since.is_none() {
+                w.npcs[i].wipe_since = Some(t);
+            }
+            if t - w.npcs[i].wipe_since.unwrap_or(t) >= iv(enc.get("reset_after")) * 100 {
+                reset_encounter(w, i);
+                return;
+            }
+        } else {
+            w.npcs[i].wipe_since = None;
+        }
+    }
+    // hp crossings
+    let all_whens = whens(&d, true);
+    if w.npcs[i].hp != w.npcs[i].hp_prev {
+        let n = &w.npcs[i];
+        for when in &all_whens {
+            if let Some((op, frac)) = hp_event(when)
+                && crossed(n.hp_prev, n.hp, n.hp_max, &op, frac)
+                && !events.contains(when)
+            {
+                events.push(when.clone());
+            }
+        }
+        let n = &mut w.npcs[i];
+        n.hp_prev = n.hp;
+    }
+    // player_near / player_far
+    let near_count = |w: &World, r: i64| {
+        let n = &w.npcs[i];
+        w.living()
+            .into_iter()
+            .filter(|p| {
+                let (x, y) = w.ppos(*p);
+                dist2(n.x, n.y, x, y) <= sq(r * 1000)
+            })
+            .count() as i64
+    };
+    for when in &all_whens {
+        let parts: Vec<&str> = when.split_whitespace().collect();
+        if matches!(parts.first(), Some(&"player_near" | &"player_far")) {
+            let r: i64 = parts[1].parse().unwrap_or(0);
+            let count = near_count(w, r);
+            let was = *w.npcs[i].near.get(&r).unwrap_or(&0);
+            let nn = format!("player_near {r}");
+            let nf = format!("player_far {r}");
+            if was == 0 && count > 0 && !events.contains(&nn) {
+                events.push(nn);
+            }
+            if was > 0 && count == 0 && !events.contains(&nf) {
+                events.push(nf);
+            }
+        }
+    }
+    for when in &all_whens {
+        let parts: Vec<&str> = when.split_whitespace().collect();
+        if matches!(parts.first(), Some(&"player_near" | &"player_far")) {
+            let r: i64 = parts[1].parse().unwrap_or(0);
+            let c = near_count(w, r);
+            w.npcs[i].near.insert(r, c);
+        }
+    }
+    // leash
+    let lsh = beh.get("leash");
+    if lsh.truthy() && !in_return {
+        let n = &w.npcs[i];
+        let mut out = false;
+        if !lsh.get("radius").is_null()
+            && dist2(n.x, n.y, n.home.0, n.home.1) > sq(iv(lsh.get("radius")) * 1000)
+        {
+            out = true;
+        }
+        if let Some(area) = w.resolve_area(i, lsh.get("region"))
+            && !w.places.inside(&area, fdiv(n.x, 1000), fdiv(n.y, 1000))
+        {
+            out = true;
+        }
+        if out {
+            events.push("leash".into());
+            w.emit("leash", fields!(npc = i));
+        }
+    }
+    // phases and enrage
+    check_phase(w, i);
+    check_enrage(w, i);
+    // timers
+    for tr in list(beh.get("on")) {
+        let when = sv(tr.get("when"));
+        let parts: Vec<&str> = when.split_whitespace().collect();
+        let from = sv(tr.get("from"));
+        let n = &w.npcs[i];
+        if parts.first() == Some(&"timer")
+            && (from == n.state || from == "*")
+            && t - n.state_tick == fdiv(parts[1].parse::<i64>().unwrap_or(0), 10)
+        {
+            events.push(when.to_string());
+        }
+    }
+    // transitions: the first entry, in order, whose event happened
+    for tr in list(beh.get("on")) {
+        let (from, when, to) = (sv(tr.get("from")), sv(tr.get("when")), sv(tr.get("to")));
+        let n = &w.npcs[i];
+        if (from == n.state || from == "*") && events.iter().any(|e| e == when) && to != n.state {
+            enter_state(w, i, to, when);
+            break;
+        }
+    }
+    barks(w, i, &events);
+    if !w.npcs[i].alive {
+        return;
+    }
+    skills(w, i);
+    if w.npcs[i].alive {
+        movement(w, i);
+    }
+}
+
+fn script_behaviour(w: &mut World, i: usize) {
+    if let Some(st) = w.state_def(i)
+        && sv(st.get("kind")) == "script"
+    {
+        w.emit(
+            "script",
+            fields!(npc = i, r#fn = st.get("fn").clone(), call = "behaviour"),
+        );
+        if let Some(e) = w.events.last_mut() {
+            for f in &mut e.fields {
+                if f.0 == "r#fn" {
+                    f.0 = "fn";
+                }
+            }
+        }
+    }
+}
+
+fn enter_state(w: &mut World, i: usize, to: &str, why: &str) {
+    let from = w.npcs[i].state.clone();
+    w.emit(
+        "state",
+        vec![
+            ("npc", i.v()),
+            ("from", from.v()),
+            ("to", to.v()),
+            ("why", why.v()),
+        ],
+    );
+    let t = w.t;
+    let n = &mut w.npcs[i];
+    n.state = to.to_string();
+    n.state_tick = t;
+    n.patrol = Patrol {
+        i: 0,
+        dir: 1,
+        wait_until: None,
+        done: false,
+    };
+    n.wander_goal = None;
+    n.orbit_k = None;
+    n.dash_done = false;
+    n.state_move = None;
+    script_behaviour(w, i);
+    if w.state_kind(i) == "return" {
+        let n = &mut w.npcs[i];
+        n.threat.clear();
+        n.target = None;
+        n.run = None;
+        n.bg_runs.clear();
+    }
+}
+
+fn engage(w: &mut World, i: usize) {
+    let enc = w.npcs[i].d.get("encounter").clone();
+    let t = w.t;
+    {
+        let n = &mut w.npcs[i];
+        n.encounter = Some("engaged");
+        n.engaged = true;
+        n.engage_tick = Some(t);
+    }
+    let area = if sv(enc.get("trigger")) != "command" {
+        w.resolve_area(i, enc.get("trigger"))
+    } else {
+        None
+    };
+    let mut set: BTreeSet<i64> = w
+        .living()
+        .into_iter()
+        .filter(|p| area.is_none() || inside_area(w, &area, *p))
+        .collect();
+    set.extend(w.npcs[i].threat.iter().map(|(p, _)| *p));
+    for &pid in &set {
+        if threat_get(&w.npcs[i], pid).is_none() {
+            threat_set(&mut w.npcs[i], pid, 1000);
+        }
+    }
+    w.npcs[i].engaged_set = set.clone();
+    let announce = if enc.get("announce").truthy() {
+        sv(enc.get("announce").get("engage")).to_string()
+    } else {
+        String::new()
+    };
+    let players: Vec<Value> = set.iter().map(|p| Value::Int(*p)).collect();
+    w.emit(
+        "encounter",
+        fields!(
+            npc = i,
+            state = "engaged",
+            players = players,
+            lock = enc.get("lock").clone(),
+            announce = announce
+        ),
+    );
+    w.rescale(i, set.len() as i64);
+    if !list(w.npcs[i].d.get("phase")).is_empty() && w.npcs[i].phase == 0 {
+        enter_phase(w, i, 1);
+    }
+}
+
+fn reset_encounter(w: &mut World, i: usize) {
+    let enc = w.npcs[i].d.get("encounter").clone();
+    let announce = if enc.get("announce").truthy() {
+        sv(enc.get("announce").get("reset")).to_string()
+    } else {
+        String::new()
+    };
+    w.emit(
+        "encounter",
+        fields!(npc = i, state = "resetting", announce = announce),
+    );
+    w.reset_npc(i);
+    let n = &mut w.npcs[i];
+    (n.x, n.y) = n.home;
+    n.encounter = Some("idle");
+    let hp = n.hp;
+    w.emit("encounter", fields!(npc = i, state = "idle", hp = hp));
+}
+
+// ---- phases
+
+fn current_phase(n: &Npc) -> Option<Value> {
+    if n.phase == 0 {
+        return None;
+    }
+    list(n.d.get("phase")).get(n.phase - 1).cloned()
+}
+
+fn enter_phase(w: &mut World, i: usize, k: usize) {
+    let d = w.npcs[i].d.clone();
+    let ph = list(d.get("phase"))[k - 1].clone();
+    let old = current_phase(&w.npcs[i]);
+    w.npcs[i].phase = k;
+    w.npcs[i].phase_start = w.t;
+    w.emit(
+        "phase",
+        fields!(
+            npc = i,
+            phase = k,
+            id = ph.get("id").clone(),
+            banner = ph.get("banner").clone()
+        ),
+    );
+    let mut steps: Vec<Value> = old
+        .as_ref()
+        .map(|o| list(o.get("on_exit")).to_vec())
+        .unwrap_or_default();
+    let length = if steps.is_empty() {
+        0
+    } else {
+        steps
+            .iter()
+            .map(|s| iv(s.get("at_ms")))
+            .max()
+            .unwrap_or(0)
+            .max(0)
+            + 10
+    };
+    for s in list(ph.get("on_enter")) {
+        let mut s2 = s.clone();
+        s2.set("at_ms", Value::Int(iv(s.get("at_ms")) + length));
+        steps.push(s2);
+    }
+    w.npcs[i].run = None;
+    w.npcs[i].cycle_i = 0;
+    let st = ph.get("state");
+    if !st.is_null() && sv(st) != w.npcs[i].state {
+        enter_state(w, i, sv(st), &format!("phase {k}"));
+    }
+    if !steps.is_empty() {
+        start_sequence(w, i, &steps);
+    }
+    w.npcs[i].mv = None;
+    let pk = format!("phase {k}");
+    if !w.npcs[i].events_next.contains(&pk) {
+        w.npcs[i].events_next.push(pk);
+    }
+}
+
+fn check_phase(w: &mut World, i: usize) {
+    let n = &w.npcs[i];
+    let Some(ph) = current_phase(n) else { return };
+    if n.phase >= list(n.d.get("phase")).len() {
+        return;
+    }
+    let mut done = false;
+    if !ph.get("until_hp").is_null()
+        && (n.hp as i128 * PPM as i128) <= ppm(ph.get("until_hp")) as i128 * n.hp_max as i128
+    {
+        done = true;
+    }
+    if !ph.get("until_ms").is_null() && (w.t - n.phase_start) * 10 >= iv(ph.get("until_ms")) {
+        done = true;
+    }
+    if !ph.get("until_parts").is_null()
+        && list(ph.get("until_parts"))
+            .iter()
+            .all(|p| n.parts.get(sv(p)).is_some_and(|s| s.destroyed))
+    {
+        done = true;
+    }
+    if done {
+        let k = n.phase + 1;
+        enter_phase(w, i, k);
+    }
+}
+
+fn check_enrage(w: &mut World, i: usize) {
+    let n = &w.npcs[i];
+    let en = n.d.get("enrage").clone();
+    let Some(et) = n.engage_tick else { return };
+    if !en.truthy() || !n.engaged {
+        return;
+    }
+    let el = fdiv(w.t - et, 100);
+    if !en.get("hard_at").is_null() && el >= iv(en.get("hard_at")) && n.enrage != Some("hard") {
+        w.npcs[i].enrage = Some("hard");
+        w.npcs[i].run = None;
+        w.emit("enrage", fields!(npc = i, stage = "hard"));
+    } else if !en.get("soft_at").is_null() && el >= iv(en.get("soft_at")) && n.enrage.is_none() {
+        w.npcs[i].enrage = Some("soft");
+        w.emit("enrage", fields!(npc = i, stage = "soft"));
+    }
+}
+
+// ---- barks
+
+fn barks(w: &mut World, i: usize, events: &[String]) {
+    let d = w.npcs[i].d.clone();
+    let dlg = d.get("dialogue");
+    if !dlg.truthy() {
+        return;
+    }
+    for (k, b) in list(dlg.get("barks")).iter().enumerate() {
+        if !events.iter().any(|e| e == sv(b.get("when"))) {
+            continue;
+        }
+        let n = &w.npcs[i];
+        if w.t - n.last_bark < 2000
+            || w.t - *n.bark_last.get(&k).unwrap_or(&NEVER) < iv(b.get("every_s")) * 100
+        {
+            continue;
+        }
+        let lines = list(b.get("lines"));
+        let line = lines[w.rng.below(&format!("bark:{i}"), lines.len() as i64) as usize].clone();
+        let n = &w.npcs[i];
+        let mut to: Vec<i64> = w
+            .living()
+            .into_iter()
+            .filter(|p| {
+                let (x, y) = w.ppos(*p);
+                dist2(n.x, n.y, x, y) <= sq(BARK_RANGE * 1000)
+            })
+            .collect();
+        to.sort();
+        w.npcs[i].last_bark = w.t;
+        w.npcs[i].bark_last.insert(k, w.t);
+        let to: Vec<Value> = to.into_iter().map(Value::Int).collect();
+        w.emit("bark", fields!(npc = i, text = line, to = to));
+        break;
+    }
+}
+
+// ---- skills
+
+fn skill_def(n: &Npc, sid: &str) -> Option<Value> {
+    list(n.d.get("skill"))
+        .iter()
+        .find(|s| sv(s.get("id")) == sid)
+        .cloned()
+}
+
+fn schedule(steps: &[Value], repeat: i64, gap_ms: i64) -> (Vec<Item>, i64) {
+    let end = |s: &Value| match sv(s.get("do")) {
+        "emit" => iv(s.get("at_ms")) + (iv(s.get("shots")) - 1) * iv(s.get("every_ms")),
+        "telegraph" => iv(s.get("at_ms")) + iv(s.get("ms")),
+        _ => iv(s.get("at_ms")),
+    };
+    let length = steps.iter().map(end).max().unwrap_or(0);
+    let mut items: Vec<(i64, usize, Item)> = Vec::new();
+    for r in 0..repeat {
+        let base = r * (length + gap_ms);
+        for (k, s) in steps.iter().enumerate() {
+            let rc = Rc::new(s.clone());
+            if sv(s.get("do")) == "emit" {
+                for v in 0..iv(s.get("shots")) {
+                    let ms = base + iv(s.get("at_ms")) + v * iv(s.get("every_ms"));
+                    items.push((
+                        ms,
+                        k,
+                        Item {
+                            ms,
+                            step: rc.clone(),
+                            volley: v,
+                        },
+                    ));
+                }
+            } else {
+                let ms = base + iv(s.get("at_ms"));
+                items.push((
+                    ms,
+                    k,
+                    Item {
+                        ms,
+                        step: rc,
+                        volley: 0,
+                    },
+                ));
+            }
+        }
+    }
+    items.sort_by_key(|e| (e.0, e.1));
+    let total = repeat * length + (repeat - 1) * gap_ms;
+    (items.into_iter().map(|e| e.2).collect(), total)
+}
+
+fn start_sequence(w: &mut World, i: usize, steps: &[Value]) {
+    let (items, total) = schedule(steps, 1, 0);
+    w.npcs[i].seq = Some(Run {
+        start: w.t,
+        items,
+        next: 0,
+        end: w.t + fdiv(total, 10),
+        skill: None,
+    });
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Slot {
+    Main,
+    Seq,
+    Bg(usize),
+}
+
+fn start_skill(w: &mut World, i: usize, sk: &Value, background: bool) {
+    let (items, total) = schedule(
+        list(sk.get("steps")),
+        iv(sk.get("repeat")),
+        iv(sk.get("repeat_gap_ms")),
+    );
+    let id = sv(sk.get("id")).to_string();
+    let run = Run {
+        start: w.t,
+        items,
+        next: 0,
+        end: w.t + fdiv(total, 10),
+        skill: Some(id.clone()),
+    };
+    let rate = w.rate(i);
+    let cd = w.t + iv(sk.get("cooldown_ms")) * PPM / rate / 10;
+    w.npcs[i].cooldown.insert(id.clone(), cd);
+    w.emit("skill", fields!(npc = i, skill = id.clone()));
+    if background {
+        let n = &mut w.npcs[i];
+        match n.bg_runs.iter().position(|(k, _)| *k == id) {
+            Some(p) => n.bg_runs[p].1 = run,
+            None => n.bg_runs.push((id.clone(), run)),
+        }
+        let p = w.npcs[i]
+            .bg_runs
+            .iter()
+            .position(|(k, _)| *k == id)
+            .unwrap_or(0);
+        advance(w, i, Slot::Bg(p));
+    } else {
+        w.npcs[i].run = Some(run);
+        advance(w, i, Slot::Main);
+        finish_main(w, i);
+    }
+}
+
+fn finish_main(w: &mut World, i: usize) {
+    let n = &w.npcs[i];
+    let Some(run) = &n.run else { return };
+    if run.next >= run.items.len() && w.t >= run.end {
+        let gap = current_phase(n).map_or(0, |ph| iv(ph.get("gap_ms")));
+        let rate = w.rate(i);
+        let t = w.t;
+        let n = &mut w.npcs[i];
+        n.gap_until = t + 1 + gap * PPM / rate / 10;
+        n.run = None;
+    }
+}
+
+fn slot_run(n: &mut Npc, slot: Slot) -> Option<&mut Run> {
+    match slot {
+        Slot::Main => n.run.as_mut(),
+        Slot::Seq => n.seq.as_mut(),
+        Slot::Bg(p) => n.bg_runs.get_mut(p).map(|r| &mut r.1),
+    }
+}
+
+/// Runs the run's items that are due. The run lives in the NPC, and a step may
+/// replace it (a phase change), so it is looked up again after each step.
+fn advance(w: &mut World, i: usize, slot: Slot) {
+    loop {
+        let t = w.t;
+        let Some(run) = slot_run(&mut w.npcs[i], slot) else {
+            return;
+        };
+        if run.next >= run.items.len() {
+            return;
+        }
+        let item = run.items[run.next].clone();
+        if run.start + fdiv(item.ms, 10) > t {
+            return;
+        }
+        run.next += 1;
+        let skill = run.skill.clone();
+        let start = run.start;
+        do_step(w, i, &item.step, item.volley, skill.as_deref());
+        if !w.npcs[i].alive {
+            return;
+        }
+        // the step replaced this run (a new phase, a hard enrage): it is not advanced further here
+        match slot_run(&mut w.npcs[i], slot) {
+            Some(r) if r.start == start && r.skill == skill => {}
+            _ => return,
+        }
+    }
+}
+
+fn ready(w: &mut World, i: usize, sk: &Value) -> bool {
+    let id = sv(sk.get("id"));
+    if w.t < *w.npcs[i].cooldown.get(id).unwrap_or(&0) {
+        return false;
+    }
+    let Some(tp) = w.target_pos(i) else {
+        return false;
+    };
+    let n = &w.npcs[i];
+    let d = isqrt(dist2(n.x, n.y, tp.0, tp.1)) / 1000;
+    let range = list(sk.get("range"));
+    if !(iv(&range[0]) <= d && d <= iv(&range[1])) {
+        return false;
+    }
+    if !sk.get("when").is_null() && !evaluate(sv(sk.get("when")), &mut npc_ctx(w, i)) {
+        return false;
+    }
+    true
+}
+
+fn npc_ctx(w: &mut World, i: usize) -> impl FnMut(&str, &str) -> Cv + '_ {
+    move |name: &str, arg: &str| {
+        let n = &w.npcs[i];
+        match name {
+            "hp" => Cv::N(n.hp * PPM / n.hp_max),
+            "phase" => Cv::N(n.phase as i64),
+            "players" => Cv::N(n.threat.len() as i64),
+            "elapsed" => Cv::N(n.engage_tick.map_or(0, |e| fdiv(w.t - e, 100))),
+            "part" => Cv::B(n.parts.get(arg).is_some_and(|p| !p.destroyed)),
+            "shielded" => Cv::B(n.shield_until.is_some()),
+            "enraged" => Cv::B(n.enrage.is_some()),
+            "script" => Cv::B(w.scripts.condition(arg)),
+            _ => Cv::B(false),
+        }
+    }
+}
+
+fn skills(w: &mut World, i: usize) {
+    let t = w.t;
+    // a running sequence (phase change, part destroyed) goes first
+    if w.npcs[i].seq.is_some() {
+        advance(w, i, Slot::Seq);
+        let n = &mut w.npcs[i];
+        if let Some(seq) = &n.seq
+            && seq.next >= seq.items.len()
+            && t >= seq.end
+        {
+            n.seq = None;
+            n.gap_until = t + 1;
+        }
+        if w.npcs[i].seq.is_some() {
+            return;
+        }
+    }
+    let ids: Vec<String> = w.npcs[i].bg_runs.iter().map(|(k, _)| k.clone()).collect();
+    for sid in ids {
+        let Some(p) = w.npcs[i].bg_runs.iter().position(|(k, _)| *k == sid) else {
+            continue;
+        };
+        advance(w, i, Slot::Bg(p));
+        let n = &mut w.npcs[i];
+        if let Some(p) = n.bg_runs.iter().position(|(k, _)| *k == sid) {
+            let r = &n.bg_runs[p].1;
+            if r.next >= r.items.len() && t >= r.end {
+                n.bg_runs.remove(p);
+            }
+        }
+    }
+    if w.npcs[i].run.is_some() {
+        advance(w, i, Slot::Main);
+        finish_main(w, i);
+        return;
+    }
+    if w.npcs[i].target.is_none() || matches!(w.state_kind(i).as_str(), "return" | "flee") {
+        return;
+    }
+    let d = w.npcs[i].d.clone();
+    let ph = current_phase(&w.npcs[i]);
+    let hard = d.get("enrage").get("hard_skill").clone();
+    if w.npcs[i].enrage == Some("hard") && hard.truthy() {
+        if let Some(sk) = skill_def(&w.npcs[i], sv(&hard))
+            && w.t >= w.npcs[i].gap_until
+        {
+            start_skill(w, i, &sk, false);
+        }
+        return;
+    }
+    if let Some(ph) = &ph {
+        for sid in list(ph.get("background")) {
+            let Some(sk) = skill_def(&w.npcs[i], sv(sid)) else {
+                continue;
+            };
+            let running = w.npcs[i].bg_runs.iter().any(|(k, _)| k == sv(sid));
+            if !running && ready(w, i, &sk) {
+                start_skill(w, i, &sk, true);
+            }
+        }
+    }
+    if t < w.npcs[i].gap_until {
+        return;
+    }
+    let ids: Vec<String> = match &ph {
+        Some(ph) => list(ph.get("skills"))
+            .iter()
+            .map(|s| sv(s).to_string())
+            .collect(),
+        None => list(d.get("skill"))
+            .iter()
+            .map(|s| sv(s.get("id")).to_string())
+            .filter(|s| hard.as_str() != Some(s.as_str()))
+            .collect(),
+    };
+    let order = ph
+        .as_ref()
+        .map_or("weight".to_string(), |p| sv(p.get("order")).to_string());
+    if ids.is_empty() {
+        return;
+    }
+    if order == "cycle" {
+        let k = w.npcs[i].cycle_i % ids.len();
+        if let Some(sk) = skill_def(&w.npcs[i], &ids[k])
+            && ready(w, i, &sk)
+        {
+            w.npcs[i].cycle_i += 1;
+            start_skill(w, i, &sk, false);
+        }
+        return;
+    }
+    let mut choices = Vec::new();
+    for s in &ids {
+        if let Some(sk) = skill_def(&w.npcs[i], s)
+            && ready(w, i, &sk)
+        {
+            choices.push(sk);
+        }
+    }
+    if choices.is_empty() {
+        return;
+    }
+    let sk = if order == "random" {
+        let k = w.rng.below(&format!("skill:{i}"), choices.len() as i64);
+        choices[k as usize].clone()
+    } else {
+        let total: i64 = choices.iter().map(|s| iv(s.get("weight"))).sum();
+        let mut r = w.rng.below(&format!("skill:{i}"), total);
+        let mut pick = choices[choices.len() - 1].clone();
+        for s in &choices {
+            if r < iv(s.get("weight")) {
+                pick = s.clone();
+                break;
+            }
+            r -= iv(s.get("weight"));
+        }
+        pick
+    };
+    start_skill(w, i, &sk, false);
+}
+
+fn do_step(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>) {
+    let skill_v = Value::from(skill.map(String::from));
+    match sv(s.get("do")) {
+        "telegraph" => {
+            let mut targets = if s.get("target").truthy() {
+                w.select(i, s.get("target"))
+            } else {
+                vec![Who::Me]
+            };
+            targets.truncate(iv(s.get("count")).max(0) as usize);
+            let centre = if !s.get("at").is_null() {
+                w.resolve_point(i, s.get("at"), &[])
+            } else {
+                None
+            };
+            for who in targets {
+                let aim = if who != Who::Me {
+                    w.aim_pos(i, who)
+                } else {
+                    None
+                };
+                let n = &w.npcs[i];
+                let rot = if !s.get("angle_deg").is_null() {
+                    rot_of_mdeg(iv(s.get("angle_deg")) * 1000)
+                } else if let Some(a) = aim {
+                    rot_toward(a.0 - n.x, a.1 - n.y, n.facing)
+                } else {
+                    n.facing
+                };
+                if sv(s.get("tell")) == "face" {
+                    w.npcs[i].facing = rot;
+                }
+                let n = &w.npcs[i];
+                let (mut cx, mut cy) = centre.unwrap_or((n.x, n.y));
+                if sv(s.get("shape")) == "circle"
+                    && let Some(a) = aim
+                    && s.get("at").is_null()
+                {
+                    (cx, cy) = a;
+                }
+                w.npcs[i].last_telegraph = Some(aim.unwrap_or((cx, cy)));
+                let arms = iv(s.get("arms")).max(1);
+                let rots: Vec<Value> = (0..arms)
+                    .map(|a| Value::Int(fmod(rot as i64 + a * 40 / arms, 40)))
+                    .collect();
+                let f = fields!(
+                    npc = i,
+                    skill = skill_v.clone(),
+                    shape = s.get("shape").clone(),
+                    x = fdiv(cx, 1000),
+                    y = fdiv(cy, 1000),
+                    rot = rots,
+                    size = s.get("size").clone(),
+                    size2 = s.get("size2").clone(),
+                    ms = s.get("ms").clone(),
+                    hold_ms = s.get("hold_ms").clone(),
+                    safe = s.get("safe").clone()
+                );
+                w.emit("telegraph", f);
+            }
+        }
+        "emit" => emit(w, i, s, volley, skill),
+        "move" => {
+            w.npcs[i].mv = Some(Move {
+                s: s.clone(),
+                fixed: None,
+            });
+        }
+        d @ ("open" | "close") => {
+            let part = sv(s.get("part")).to_string();
+            if let Some(p) = w.npcs[i].parts.get_mut(&part) {
+                p.active = d == "open";
+            }
+            w.emit(
+                "part",
+                fields!(
+                    npc = i,
+                    part = part,
+                    state = if d == "open" { "open" } else { "closed" }
+                ),
+            );
+        }
+        "shield" => {
+            w.npcs[i].shield_until = Some(w.t + fdiv(iv(s.get("ms")), 10));
+            w.emit(
+                "shield",
+                fields!(npc = i, on = true, ms = s.get("ms").clone()),
+            );
+        }
+        "unshield" => {
+            w.npcs[i].shield_until = None;
+            w.emit("shield", fields!(npc = i, on = false, ms = 0i64));
+        }
+        "bricks" => {
+            let path = w.resolve_path(i, s.get("at")).unwrap_or_default();
+            let p: Vec<Value> = path
+                .iter()
+                .map(|(x, y)| {
+                    Value::List(vec![Value::Int(fdiv(*x, 1000)), Value::Int(fdiv(*y, 1000))])
+                })
+                .collect();
+            w.emit(
+                "bricks",
+                fields!(npc = i, path = p, ms = s.get("ms").clone()),
+            );
+        }
+        "summon" => {
+            let here = (w.npcs[i].x, w.npcs[i].y);
+            let at = if !s.get("at").is_null() {
+                w.resolve_point(i, s.get("at"), &[])
+            } else {
+                Some(here)
+            };
+            let params = s.get("params").as_dict().cloned().unwrap_or_default();
+            for _ in 0..iv(s.get("count")) {
+                w.spawn_full(
+                    sv(s.get("npc")),
+                    at.unwrap_or(here),
+                    params.clone(),
+                    Some(format!("summon{i}")),
+                    Some(i),
+                    None,
+                );
+            }
+        }
+        "say" => w.emit(
+            "say",
+            fields!(
+                npc = i,
+                text = s.get("text").clone(),
+                to = s.get("to").clone()
+            ),
+        ),
+        "signal" => {
+            let name = sv(s.get("name")).to_string();
+            w.signals_next.push((None, name.clone()));
+            w.emit("signal", fields!(npc = i, name = name));
+        }
+        "heal" => {
+            let n = &w.npcs[i];
+            let amt = if !s.get("amount").is_null() {
+                iv(s.get("amount"))
+            } else {
+                ppm(s.get("fraction")) * n.hp_max / PPM
+            };
+            let before = n.hp;
+            let n = &mut w.npcs[i];
+            n.hp = n.hp_max.min(n.hp + amt);
+            let gained = n.hp - before;
+            w.emit("heal", fields!(npc = i, amount = gained));
+        }
+        "restore" => {
+            for pid in list(s.get("parts")) {
+                let pid = sv(pid).to_string();
+                let p = list(w.npcs[i].d.get("part"))
+                    .iter()
+                    .find(|x| sv(x.get("id")) == pid)
+                    .cloned();
+                if let Some(p) = p {
+                    w.npcs[i].parts.insert(
+                        pid.clone(),
+                        PartState {
+                            hp: p.get("hp").as_int(),
+                            active: p.get("active").truthy(),
+                            destroyed: false,
+                        },
+                    );
+                }
+                w.emit("part", fields!(npc = i, part = pid, state = "restored"));
+            }
+        }
+        "script" => {
+            w.emit("script", vec![("npc", i.v()), ("fn", s.get("fn").clone())]);
+        }
+        _ => {}
+    }
+}
+
+fn emit(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>) {
+    let sk = skill.and_then(|id| skill_def(&w.npcs[i], id));
+    let sources: Vec<Option<String>> = match sk.as_ref().map(|sk| list(sk.get("emitters"))) {
+        Some(e) if !e.is_empty() => e.iter().map(|x| Some(sv(x).to_string())).collect(),
+        _ => vec![None],
+    };
+    for src in sources {
+        emit_from(w, i, s, volley, skill, src.as_deref());
+    }
+}
+
+fn emitter_pos(w: &World, i: usize, src: Option<&str>) -> Pt {
+    let n = &w.npcs[i];
+    if let Some(src) = src {
+        for e in list(n.d.get("emitter")) {
+            if sv(e.get("id")) == src {
+                return w.resolve_point(i, e.get("at"), &[]).unwrap_or((n.x, n.y));
+            }
+        }
+    }
+    (n.x, n.y)
+}
+
+fn pt_list(v: Vec<(i64, i64)>) -> Vec<Value> {
+    v.into_iter()
+        .map(|(x, y)| Value::List(vec![Value::Int(x), Value::Int(y)]))
+        .collect()
+}
+
+fn emit_from(
+    w: &mut World,
+    i: usize,
+    s: &Value,
+    volley: i64,
+    skill: Option<&str>,
+    src: Option<&str>,
+) {
+    let pattern = sv(s.get("pattern")).to_string();
+    let pat = if pattern.starts_with("script:") {
+        "script"
+    } else {
+        pattern.as_str()
+    };
+    let who_list = if s.get("target").truthy() {
+        w.select(i, s.get("target"))
+    } else {
+        vec![Who::Me]
+    };
+    if who_list.is_empty() {
+        return;
+    }
+    let gi = |k: &str| iv(s.get(k));
+    for who in who_list {
+        let aim = if who != Who::Me {
+            w.aim_pos(i, who)
+        } else {
+            None
+        };
+        let (ox, oy) = emitter_pos(w, i, src);
+        let facing = w.npcs[i].facing;
+        let base = if !s.get("angle_deg").is_null() {
+            gi("angle_deg") * 1000
+        } else if let Some(a) = aim {
+            rot_toward(a.0 - ox, a.1 - oy, facing) as i64 * 9000
+        } else {
+            facing as i64 * 9000
+        };
+        let mut f: Vec<(&'static str, Value)> = fields!(
+            npc = i,
+            skill = Value::from(skill.map(String::from)),
+            pattern = pattern.clone(),
+            weapon = s.get("weapon").clone(),
+            level = s.get("level").clone()
+        );
+        let mut xy = Some((fdiv(ox, 1000), fdiv(oy, 1000)));
+        if let Some(src) = src {
+            f.push(("from", src.v()));
+        }
+        let mut at: Option<Vec<(i64, i64)>> = None;
+        let mut call: Option<usize> = None;
+        let angles: Vec<i64> = match pat {
+            "aimed" | "bomb" | "thor" => vec![base],
+            "spread" => {
+                let (c, arc) = (gi("count"), gi("arc_deg") * 1000);
+                (0..c)
+                    .map(|k| base - fdiv(arc, 2) + fdiv(arc * k, c - 1))
+                    .collect()
+            }
+            "ring" => (0..gi("count"))
+                .map(|k| base + fdiv(360_000 * k, gi("count")))
+                .collect(),
+            "spiral" => {
+                let a0 = gi("start_deg") * 1000 + volley * gi("step_deg") * 1000;
+                (0..gi("arms"))
+                    .map(|a| a0 + fdiv(360_000 * a, gi("arms")))
+                    .collect()
+            }
+            "sweep" => {
+                let sign = if gi("to_deg") >= gi("from_deg") {
+                    1
+                } else {
+                    -1
+                };
+                vec![gi("from_deg") * 1000 + sign * volley * gi("step_deg") * 1000]
+            }
+            "rain" => {
+                let Some(area) = w.resolve_area(i, s.get("at")) else {
+                    return;
+                };
+                let (x0, y0, x1, _) = w.places.bbox(&area);
+                let cols = gi("columns");
+                let mut gaps: BTreeSet<i64> = BTreeSet::new();
+                while (gaps.len() as i64) < gi("gaps") {
+                    gaps.insert(w.rng.below(&format!("gaps:{i}"), cols));
+                }
+                let xs: Vec<i64> = (0..cols)
+                    .map(|k| x0 + fdiv((x1 - x0) * (2 * k + 1), 2 * cols))
+                    .collect();
+                at = Some(
+                    xs.iter()
+                        .enumerate()
+                        .filter(|(k, _)| !gaps.contains(&(*k as i64)))
+                        .map(|(_, x)| (*x, y0))
+                        .collect(),
+                );
+                xy = None;
+                vec![if s.get("angle_deg").is_null() {
+                    180_000
+                } else {
+                    gi("angle_deg") * 1000
+                }]
+            }
+            "script" => {
+                let name = pattern["script:".len()..].to_string();
+                let key = (i, name.clone());
+                let k = *w.script_calls.get(&key).unwrap_or(&0);
+                w.script_calls.insert(key, k + 1);
+                let shots = w.scripts.pattern(&name, i, k);
+                at = Some(
+                    shots
+                        .iter()
+                        .map(|sh| (fdiv(ox, 1000) + sh.dx, fdiv(oy, 1000) + sh.dy))
+                        .collect(),
+                );
+                call = Some(k);
+                shots.iter().map(|sh| sh.rot * 9000).collect()
+            }
+            "mines" => {
+                let (c, sp) = (gi("count"), gi("spacing"));
+                let n = &w.npcs[i];
+                let (nx, ny) = (fdiv(n.x, 1000), fdiv(n.y, 1000));
+                at = Some(match sv(s.get("layout")) {
+                    "around" => {
+                        if c > 1 {
+                            (0..c)
+                                .map(|k| {
+                                    let r = ROT[(40 * k / c) as usize];
+                                    (nx + fdiv(r.0 * sp, 1000), ny + fdiv(r.1 * sp, 1000))
+                                })
+                                .collect()
+                        } else {
+                            vec![(nx, ny)]
+                        }
+                    }
+                    "trail" => {
+                        let (bx, by) = ROT[(n.facing + 20) % 40];
+                        (0..c)
+                            .map(|k| (nx + fdiv(bx * sp * k, 1000), ny + fdiv(by * sp * k, 1000)))
+                            .collect()
+                    }
+                    _ => {
+                        let tp = aim.unwrap_or((n.x, n.y));
+                        (0..c)
+                            .map(|_| (fdiv(tp.0, 1000), fdiv(tp.1, 1000)))
+                            .collect()
+                    }
+                });
+                vec![]
+            }
+            _ => vec![],
+        };
+        let mut rot: Vec<i64> = angles.iter().map(|a| rot_of_mdeg(*a) as i64).collect();
+        // the budget: count the projectiles, and keep the first ones it allows
+        let count = if pat == "repel" {
+            0
+        } else if let Some(a) = &at {
+            a.len() as i64
+        } else {
+            rot.len() as i64
+        };
+        let ok = w.budget(i, count);
+        let mut dropped = None;
+        if ok < count {
+            if let Some(a) = &mut at {
+                a.truncate(ok as usize);
+                if rot.len() as i64 == count {
+                    rot.truncate(ok as usize);
+                }
+            } else {
+                rot.truncate(ok as usize);
+            }
+            dropped = Some(count - ok);
+        }
+        if let Some((x, y)) = xy {
+            f.push(("x", x.v()));
+            f.push(("y", y.v()));
+        }
+        if let Some(a) = at {
+            f.push(("at", pt_list(a).v()));
+        }
+        if let Some(c) = call {
+            f.push(("call", c.v()));
+        }
+        f.push((
+            "rot",
+            rot.into_iter().map(Value::Int).collect::<Vec<_>>().v(),
+        ));
+        if s.get("lead").truthy() {
+            f.push(("lead", true.v()));
+        }
+        if let Some(dr) = dropped {
+            f.push(("dropped", dr.v()));
+        }
+        w.emit("emit", f);
+    }
+}
+
+// ---- movement
+
+fn movement(w: &mut World, i: usize) {
+    let t = w.t;
+    if let Some(mut mv) = w.npcs[i].mv.take() {
+        let done = move_step(w, i, &mut mv);
+        // a step may have set a new move meanwhile; keep this one only if not done and none was set
+        if !done && w.npcs[i].mv.is_none() {
+            w.npcs[i].mv = Some(mv);
+        }
+        return;
+    }
+    let ph = current_phase(&w.npcs[i]);
+    let st = w.state_def(i);
+    let kind = st
+        .as_ref()
+        .map(|s| sv(s.get("kind")).to_string())
+        .unwrap_or_default();
+    if let Some(ph) = &ph
+        && ph.get("move").truthy()
+        && kind != "return"
+    {
+        move_kind(w, i, ph.get("move"));
+        return;
+    }
+    let Some(st) = st else { return };
+    let sp = w.speed(i, st.get("speed"));
+    match kind.as_str() {
+        "patrol" => {
+            let Some(path) = w.resolve_path(i, st.get("path")) else {
+                return;
+            };
+            if path.is_empty() || w.npcs[i].patrol.done {
+                return;
+            }
+            if let Some(wu) = w.npcs[i].patrol.wait_until {
+                if t < wu {
+                    return;
+                }
+                w.npcs[i].patrol.wait_until = None;
+            }
+            let k = w.npcs[i].patrol.i as usize;
+            let (px, py) = path[k.min(path.len() - 1)];
+            if w.step_toward(i, px, py, sp) {
+                let wait = iv(st.get("wait_ms"));
+                let pt = &mut w.npcs[i].patrol;
+                if wait != 0 {
+                    pt.wait_until = Some(t + fdiv(wait, 10));
+                }
+                let nxt = pt.i + pt.dir;
+                if 0 <= nxt && nxt < path.len() as i64 {
+                    pt.i = nxt;
+                } else if sv(st.get("loop")) == "loop" {
+                    pt.i = 0;
+                } else if sv(st.get("loop")) == "pingpong" {
+                    pt.dir = -pt.dir;
+                    pt.i += pt.dir;
+                } else {
+                    pt.done = true;
+                    w.npcs[i].events_next.push("arrived".into());
+                }
+            }
+        }
+        "wander" => {
+            let Some(area) = w.resolve_area(i, st.get("region")) else {
+                return;
+            };
+            if w.npcs[i].wander_wait.is_some_and(|ww| t < ww) {
+                return;
+            }
+            if w.npcs[i].wander_goal.is_none() {
+                let (x, y) = w
+                    .places
+                    .random_point(&mut w.rng, &format!("wander:{i}"), &area);
+                w.npcs[i].wander_goal = Some((x * 1000, y * 1000));
+            }
+            let g = w.npcs[i].wander_goal.unwrap_or_default();
+            if w.step_toward(i, g.0, g.1, sp) {
+                w.npcs[i].wander_goal = None;
+                w.npcs[i].wander_wait = Some(t + fdiv(iv(st.get("pause_ms")), 10));
+            }
+        }
+        "guard" => {
+            if let Some(at) = w.resolve_point(i, st.get("at"), &[]) {
+                let n = &w.npcs[i];
+                if dist2(n.x, n.y, at.0, at.1) > sq(iv(st.get("radius")) * 1000) {
+                    w.step_toward(i, at.0, at.1, sp);
+                }
+            }
+            if let Some(tp) = w.target_pos(i) {
+                let n = &mut w.npcs[i];
+                n.facing = rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing);
+            }
+        }
+        "chase" => {
+            let sel = w.select(i, st.get("target"));
+            let tp = if sel.is_empty() {
+                None
+            } else {
+                let sel2 = w.select(i, st.get("target"));
+                w.aim_pos(i, sel2[0])
+            };
+            let Some(tp) = tp else { return };
+            let n = &w.npcs[i];
+            let d = isqrt(dist2(n.x, n.y, tp.0, tp.1));
+            let keep = list(st.get("keep"));
+            let (lo, hi) = (iv(&keep[0]) * 1000, iv(&keep[1]) * 1000);
+            if d > hi {
+                w.step_toward(i, tp.0, tp.1, sp);
+            } else if d < lo {
+                w.step_away(i, tp.0, tp.1, sp);
+            }
+            let n = &mut w.npcs[i];
+            n.facing = rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing);
+        }
+        "flee" => {
+            if !st.get("to").is_null()
+                && let Some(to) = w.resolve_point(i, st.get("to"), &["group"])
+            {
+                w.step_toward(i, to.0, to.1, sp);
+                return;
+            }
+            let sel = w.select(i, st.get("from"));
+            let fp = sel.first().and_then(|s| w.aim_pos(i, *s));
+            if let Some(fp) = fp {
+                w.step_away(i, fp.0, fp.1, sp);
+            }
+        }
+        "follow" => {
+            if let Some(m) = w.find_who(i, st.get("who")) {
+                let off = list(st.get("offset"));
+                let (mx, my) = (w.npcs[m].x, w.npcs[m].y);
+                w.step_toward(i, mx + iv(&off[0]) * 1000, my + iv(&off[1]) * 1000, sp);
+            }
+        }
+        "escort" => {
+            let path = if st.get("path").is_null() {
+                None
+            } else {
+                w.resolve_path(i, st.get("path"))
+            };
+            match path {
+                Some(path) if !path.is_empty() && !w.npcs[i].patrol.done => {
+                    let k = (w.npcs[i].patrol.i as usize).min(path.len() - 1);
+                    if w.step_toward(i, path[k].0, path[k].1, sp) {
+                        let pt = &mut w.npcs[i].patrol;
+                        if (pt.i + 1) < path.len() as i64 {
+                            pt.i += 1;
+                        } else {
+                            pt.done = true;
+                        }
+                    }
+                }
+                _ => {
+                    if let Some(m) = w.find_who(i, st.get("who")) {
+                        let (mx, my) = (w.npcs[m].x, w.npcs[m].y);
+                        w.step_toward(i, mx, my, sp);
+                    }
+                }
+            }
+        }
+        "dash" | "warp" => {
+            // once per entry into the state, toward a target fixed when it starts
+            if !w.npcs[i].dash_done {
+                let mut mv = w.npcs[i].state_move.take().unwrap_or(Move {
+                    s: st.clone(),
+                    fixed: None,
+                });
+                let done = move_step(w, i, &mut mv);
+                w.npcs[i].state_move = Some(mv);
+                if done {
+                    w.npcs[i].dash_done = true;
+                }
+            }
+        }
+        "hold" | "orbit" => {
+            move_kind(w, i, &st);
+        }
+        "script" => {
+            let el = t - w.npcs[i].state_tick;
+            if let Some(wp) = w.scripts.behaviour(sv(st.get("fn")), i, el) {
+                let speed = w.speed(i, &Value::from(wp.speed));
+                w.step_toward(i, wp.to.0 * 1000, wp.to.1 * 1000, speed);
+            }
+        }
+        "return" => {
+            let home = w.npcs[i].home;
+            if w.step_toward(i, home.0, home.1, sp) {
+                let n = &mut w.npcs[i];
+                if st.get("heal").truthy() && n.hp < n.hp_max {
+                    n.hp = n.hp_max;
+                    n.hp_prev = n.hp;
+                    w.emit("heal", fields!(npc = i, amount = 0i64, full = true));
+                }
+                if !w.npcs[i].events_next.iter().any(|e| e == "home_reached") {
+                    w.npcs[i].events_next.push("home_reached".into());
+                    w.emit("home", fields!(npc = i));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn overshoot(w: &World, i: usize, m: &Value, to: Pt) -> Pt {
+    if sv(m.get("kind")) == "dash" && m.get("overshoot").truthy() {
+        let n = &w.npcs[i];
+        let (dx, dy) = (to.0 - n.x, to.1 - n.y);
+        let dist = isqrt(dx * dx + dy * dy);
+        if dist != 0 {
+            let o = iv(m.get("overshoot")) * 1000;
+            return (to.0 + tdiv(dx * o, dist), to.1 + tdiv(dy * o, dist));
+        }
+    }
+    to
+}
+
+fn move_kind(w: &mut World, i: usize, m: &Value) -> bool {
+    let k = sv(m.get("kind")).to_string();
+    let sp = w.speed(i, m.get("speed"));
+    match k.as_str() {
+        "hold" => {
+            if let Some(at) = w.resolve_point(i, m.get("at"), &[]) {
+                w.step_toward(i, at.0, at.1, sp);
+            }
+            let face = m.get("face").as_str().unwrap_or("none");
+            if face == "target" {
+                if let Some(tp) = w.target_pos(i) {
+                    let n = &mut w.npcs[i];
+                    n.facing = rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing);
+                }
+            } else if face == "spin" && m.get("spin_dps").truthy() {
+                let n = &mut w.npcs[i];
+                n.spin += iv(m.get("spin_dps")) * 10;
+                n.facing = rot_of_mdeg(n.spin);
+            }
+            false
+        }
+        "orbit" => {
+            let Some(c) = w.resolve_point(i, m.get("center"), &[]) else {
+                return false;
+            };
+            let r = iv(m.get("radius"));
+            let n = &mut w.npcs[i];
+            let ok = *n
+                .orbit_k
+                .get_or_insert_with(|| rot_toward(n.x - c.0, n.y - c.1, 0));
+            let (tx, ty) = (c.0 + ROT[ok].0 * r, c.1 + ROT[ok].1 * r);
+            if w.step_toward(i, tx, ty, sp) {
+                let step = if m.get("dir").as_str().unwrap_or("cw") == "cw" {
+                    1
+                } else {
+                    39
+                };
+                w.npcs[i].orbit_k = Some((ok + step) % 40);
+            }
+            false
+        }
+        "to" | "dash" => {
+            let Some(to) = w.resolve_point(i, m.get("to"), &["target", "telegraph", "home"]) else {
+                return true;
+            };
+            let to = overshoot(w, i, m, to);
+            w.step_toward(i, to.0, to.1, sp)
+        }
+        "warp" => {
+            if let Some(to) = w.resolve_point(i, m.get("to"), &["target", "home"]) {
+                let n = &mut w.npcs[i];
+                (n.x, n.y) = to;
+                let (x, y) = (fdiv(n.x, 1000), fdiv(n.y, 1000));
+                w.emit("warp", fields!(npc = i, x = x, y = y));
+            }
+            true
+        }
+        "path" => {
+            let path = w.resolve_path(i, m.get("path")).unwrap_or_default();
+            let k = w.npcs[i].move_path_i;
+            if k >= path.len() {
+                w.npcs[i].move_path_i = 0;
+                return true;
+            }
+            if w.step_toward(i, path[k].0, path[k].1, sp) {
+                w.npcs[i].move_path_i = k + 1;
+                if k + 1 >= path.len() {
+                    w.npcs[i].move_path_i = 0;
+                    return true;
+                }
+            }
+            false
+        }
+        _ => true,
+    }
+}
+
+fn move_step(w: &mut World, i: usize, mv: &mut Move) -> bool {
+    let s = mv.s.clone();
+    let kind = sv(s.get("kind"));
+    if mv.fixed.is_none() && matches!(kind, "to" | "dash") {
+        let Some(to) = w.resolve_point(i, s.get("to"), &["target", "telegraph", "home"]) else {
+            return true;
+        };
+        mv.fixed = Some(overshoot(w, i, &s, to));
+    }
+    if matches!(kind, "to" | "dash") {
+        let f = mv.fixed.unwrap_or_default();
+        let sp = w.speed(i, s.get("speed"));
+        return w.step_toward(i, f.0, f.1, sp);
+    }
+    move_kind(w, i, &s)
+}
+
+// ---- dialogue
+
+fn player_ctx<'a>(w: &'a mut World, pid: i64) -> impl FnMut(&str, &str) -> Cv + 'a {
+    move |name: &str, arg: &str| {
+        let pack_id = w.pack_id.clone();
+        let Some(p) = w.players.iter().find(|p| p.pid == pid) else {
+            return Cv::B(false);
+        };
+        match name {
+            "level" => Cv::N(p.level),
+            "ship" => Cv::N(p.ship),
+            "items" => Cv::N(*p.items.get(arg).unwrap_or(&0)),
+            "standing" => {
+                let key = if arg.contains('/') {
+                    arg.to_string()
+                } else {
+                    format!("{pack_id}/{arg}")
+                };
+                Cv::N(*p.standing.get(&key).unwrap_or(&0))
+            }
+            "flag" => Cv::B(p.flags.contains(arg)),
+            "title" => Cv::B(p.titles.contains(arg)),
+            "world" => Cv::B(w.world_flags.contains(arg)),
+            "quest" => Cv::S(p.quests.get(arg).cloned().unwrap_or_else(|| "none".into())),
+            "script" => Cv::B(w.scripts.condition(arg)),
+            _ => Cv::B(false),
+        }
+    }
+}
+
+fn subst(w: &World, i: usize, pid: i64, text: &str) -> String {
+    let d = &w.npcs[i].d;
+    let p = w.player(pid);
+    text.replace("$greeting", sv(d.get("dialogue").get("greeting")))
+        .replace("$player", p.map_or("", |p| p.name.as_str()))
+        .replace("$level", &p.map_or(0, |p| p.level).to_string())
+        .replace("$name", sv(d.get("name")))
+}
+
+fn send_node(w: &mut World, i: usize, pid: i64, node_id: &str) {
+    let d = w.npcs[i].d.clone();
+    let nodes = list(d.get("dialogue").get("node"));
+    let Some(k) = nodes.iter().position(|nd| sv(nd.get("id")) == node_id) else {
+        return;
+    };
+    let nd = &nodes[k];
+    let mut opts = Vec::new();
+    for o in list(nd.get("options")) {
+        let ok = o.get("if").is_null() || evaluate(sv(o.get("if")), &mut player_ctx(w, pid));
+        opts.push(Opt {
+            text: subst(w, i, pid, sv(o.get("text"))),
+            enabled: ok,
+            reason: if ok {
+                String::new()
+            } else {
+                sv(o.get("else_text")).to_string()
+            },
+        });
+    }
+    let ov: Vec<Value> = opts
+        .iter()
+        .map(|o| {
+            let mut m = BTreeMap::new();
+            m.insert("text".to_string(), Value::Str(o.text.clone()));
+            m.insert("enabled".to_string(), Value::Bool(o.enabled));
+            m.insert("reason".to_string(), Value::Str(o.reason.clone()));
+            Value::Dict(m)
+        })
+        .collect();
+    w.npcs[i].dialog.insert(pid, Some(k));
+    w.npcs[i].dialog_opts.insert(pid, opts);
+    let text = subst(w, i, pid, sv(nd.get("text")));
+    w.emit(
+        "dialog",
+        fields!(npc = i, pid = pid, node = k, text = text, options = ov),
+    );
+}
+
+fn dialog_open(w: &mut World, i: usize, pid: i64) {
+    let Some(n) = w.npcs.get(i) else { return };
+    let d = n.d.clone();
+    let dlg = d.get("dialogue");
+    let alive = w.player(pid).is_some_and(|p| p.alive);
+    if !n.alive
+        || !dlg.truthy()
+        || !dlg.get("node").truthy()
+        || sv(d.get("attitude")) == "hostile"
+        || !alive
+    {
+        return;
+    }
+    let (x, y) = w.ppos(pid);
+    if dist2(n.x, n.y, x, y) > sq(iv(dlg.get("talk_range")) * 1000) || threat_get(n, pid).is_some()
+    {
+        return;
+    }
+    send_node(w, i, pid, sv(dlg.get("start")));
+}
+
+fn dialog_pick(w: &mut World, i: usize, pid: i64, node: i64, option: i64) {
+    let Some(n) = w.npcs.get(i) else { return };
+    let held = n.dialog.get(&pid).copied().flatten();
+    if !n.alive || held.is_none() || held.map(|h| h as i64) != Some(node) {
+        return;
+    }
+    if option == 255 {
+        w.npcs[i].dialog.insert(pid, None);
+        return;
+    }
+    let opts = n.dialog_opts.get(&pid).cloned().unwrap_or_default();
+    let d = n.d.clone();
+    let nd = list(d.get("dialogue").get("node"))[node as usize].clone();
+    if !(0 <= option && (option as usize) < opts.len()) || !opts[option as usize].enabled {
+        return;
+    }
+    let o = list(nd.get("options"))[option as usize].clone();
+    w.npcs[i].dialog.insert(pid, None);
+    let doing = o.get("do").as_str().map(String::from);
+    if let Some(doing) = &doing {
+        let mut act = fields!(npc = i, pid = pid, r#do = doing.clone());
+        act[2].0 = "do";
+        if !o.get("arg").is_null() {
+            act.push(("arg", o.get("arg").clone()));
+        }
+        if !o.get("amount").is_null() {
+            act.push(("amount", o.get("amount").clone()));
+        }
+        if doing == "give_item" || doing == "take_item" {
+            act.push(("count", o.get("count").clone()));
+        }
+        w.emit("action", act);
+        let arg = sv(o.get("arg")).to_string();
+        let count = iv(o.get("count"));
+        let amount = iv(o.get("amount"));
+        let pack_id = w.pack_id.clone();
+        let xs = ppm(&w.std("XpScale"));
+        match doing.as_str() {
+            "give_xp" => {
+                w.emit(
+                    "xp",
+                    fields!(
+                        pid = pid,
+                        npc = i,
+                        amount = fdiv(amount * xs, PPM),
+                        reason = "dialogue"
+                    ),
+                );
+            }
+            "signal" => w.signals_next.push((Some(i), arg.clone())),
+            _ => {
+                if let Some(p) = w.player_mut(pid) {
+                    match doing.as_str() {
+                        "set_flag" => {
+                            p.flags.insert(arg.clone());
+                        }
+                        "clear_flag" => {
+                            p.flags.remove(&arg);
+                        }
+                        "give_item" => *p.items.entry(arg.clone()).or_insert(0) += count,
+                        "take_item" => {
+                            let e = p.items.entry(arg.clone()).or_insert(0);
+                            *e = 0.max(*e - count);
+                        }
+                        "standing" => {
+                            let e = p.standing.entry(format!("{pack_id}/{arg}")).or_insert(0);
+                            *e = (-1000i64).max(1000i64.min(*e + amount));
+                        }
+                        "start_quest" => {
+                            p.quests.insert(arg.clone(), "active".into());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    if !o.get("go").is_null() {
+        send_node(w, i, pid, sv(o.get("go")));
+    } else {
+        w.emit("dialog_close", fields!(npc = i, pid = pid));
+    }
+}
