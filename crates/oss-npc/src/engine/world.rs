@@ -4,9 +4,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+use super::host::*;
 use super::num::*;
+use super::region::Region;
 use crate::check::fields::{is_pack_id, tok_find};
-use crate::check::{CheckContext, Pack, check_pack, parse_pack, standard_settings};
+use crate::check::{CheckContext, NpcPack, Pack, check_pack, parse_pack, standard_settings};
 use crate::value::Value;
 
 const DIFFICULTY: [(&str, i64, i64); 4] = [
@@ -51,74 +53,177 @@ fn sq(x: i64) -> i64 {
 /// One projectile a `script:` pattern fires: a rotation, and an offset from the emitter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Shot {
-    /// Rotation, 0–39.
+    /// Rotation, 0–39; other values wrap.
     pub rot: i64,
-    /// Offset from the emitter in pixels.
+    /// Offset from the emitter in pixels, clamped to ±[`MAX_SHOT_OFFSET`].
     pub dx: i64,
-    /// Offset from the emitter in pixels.
+    /// Offset from the emitter in pixels, clamped to ±[`MAX_SHOT_OFFSET`].
     pub dy: i64,
 }
 
 /// Where a `kind = "script"` behaviour moves the NPC now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Waypoint {
-    /// The point, in pixels.
+    /// The point, in pixels (clamped to the map).
     pub to: (i64, i64),
     /// The speed, or `None` for the NPC's own.
     pub speed: Option<i64>,
 }
 
+/// Why a script call gave no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScriptError {
+    /// The script raised an error.
+    Failed(String),
+    /// The script ran past its per-call budget and was stopped.
+    Timeout,
+}
+
+/// Where a `script:` pattern puts its shots. It keeps only as many as the
+/// emit budget allows this tick ([`ShotSink::room`]) but counts every shot
+/// pushed, so the `emit` event's `dropped` is exact while a pattern that
+/// makes too many shots costs no memory. A script should stop once
+/// [`ShotSink::push`] returns false.
+#[derive(Debug)]
+pub struct ShotSink {
+    kept: Vec<Shot>,
+    room: usize,
+    total: usize,
+}
+
+impl ShotSink {
+    /// A sink that keeps up to `room` shots.
+    pub fn new(room: usize) -> ShotSink {
+        ShotSink {
+            kept: Vec::new(),
+            room,
+            total: 0,
+        }
+    }
+
+    /// Adds a shot; false once the budget is used up (later shots are
+    /// counted as dropped).
+    pub fn push(&mut self, shot: Shot) -> bool {
+        self.total = self.total.saturating_add(1);
+        if self.kept.len() < self.room {
+            self.kept.push(Shot {
+                rot: shot.rot,
+                dx: shot.dx.clamp(-MAX_SHOT_OFFSET, MAX_SHOT_OFFSET),
+                dy: shot.dy.clamp(-MAX_SHOT_OFFSET, MAX_SHOT_OFFSET),
+            });
+        }
+        self.kept.len() < self.room
+    }
+
+    /// How many more shots the budget keeps.
+    pub fn room(&self) -> usize {
+        self.room - self.kept.len()
+    }
+
+    /// The shots kept.
+    pub fn shots(&self) -> &[Shot] {
+        &self.kept
+    }
+
+    /// Every shot pushed, kept or not.
+    pub fn total(&self) -> usize {
+        self.total
+    }
+}
+
 /// The engine's calls into the zone's scripts: `script:` conditions and
 /// patterns, and `kind = "script"` behaviours. The host supplies Lua; tests and
 /// the conformance adapter supply fixed answers ([`JsonScripts`]).
+///
+/// The contract:
+/// - **Determinism.** An answer may depend only on the arguments, the state
+///   the host gave the scripts, and earlier calls. Logs are bit-identical only
+///   if the scripts are.
+/// - **When it is called.** A condition each time a skill, transition, phase
+///   or dialogue option that names it is checked, possibly several times a
+///   tick; a pattern once per firing; a behaviour once per tick while an NPC
+///   is in that state. Within a tick the calls come in a fixed order.
+/// - **Ranges.** A shot's `rot` wraps into 0–39 and its offsets are clamped
+///   to ±[`MAX_SHOT_OFFSET`]; a waypoint is clamped to the map.
+/// - **Budget.** Each call must return quickly. The engine cannot stop a call,
+///   so the implementation enforces its own per-call budget (a Lua
+///   instruction limit, say) and returns [`ScriptError::Timeout`] when it runs
+///   out. A pattern stops pushing once [`ShotSink::push`] returns false.
+/// - **Failure.** An error is logged as a `script_error` event (`npc`, or
+///   null for a dialogue condition; `name`; `error`, `failed` or `timeout`).
+///   The condition is false, the pattern fires nothing, and the behaviour
+///   leaves the NPC where it is.
 pub trait Scripts {
     /// A `script:<name>` condition.
-    fn condition(&mut self, name: &str) -> bool;
-    /// The projectiles of the `call`-th firing (from 0) of `script:<name>` by NPC `npc`.
-    fn pattern(&mut self, name: &str, npc: usize, call: usize) -> Vec<Shot>;
+    fn condition(&mut self, name: &str) -> Result<bool, ScriptError>;
+    /// The projectiles of the `call`-th firing (from 0) of `script:<name>` by
+    /// NPC `npc`, pushed into `out`.
+    fn pattern(
+        &mut self,
+        name: &str,
+        npc: usize,
+        call: usize,
+        out: &mut ShotSink,
+    ) -> Result<(), ScriptError>;
     /// Where behaviour `name` moves NPC `npc`, `elapsed` ticks after it entered the state.
-    fn behaviour(&mut self, name: &str, npc: usize, elapsed: i64) -> Option<Waypoint>;
+    fn behaviour(
+        &mut self,
+        name: &str,
+        npc: usize,
+        elapsed: i64,
+    ) -> Result<Option<Waypoint>, ScriptError>;
 }
 
 /// Script answers given as the `scripts` object of a `run_npc` input: a
 /// condition's value, a pattern's list of firings (each a list of shots), or a
-/// behaviour's list of `{ tick, to, speed? }` waypoints.
+/// behaviour's list of `{ tick, to, speed? }` waypoints. It never fails.
 #[derive(Debug, Clone, Default)]
 pub struct JsonScripts(pub BTreeMap<String, Value>);
 
 impl Scripts for JsonScripts {
-    fn condition(&mut self, name: &str) -> bool {
-        self.0.get(name).is_some_and(Value::truthy)
+    fn condition(&mut self, name: &str) -> Result<bool, ScriptError> {
+        Ok(self.0.get(name).is_some_and(Value::truthy))
     }
 
-    fn pattern(&mut self, name: &str, _npc: usize, call: usize) -> Vec<Shot> {
+    fn pattern(
+        &mut self,
+        name: &str,
+        _npc: usize,
+        call: usize,
+        out: &mut ShotSink,
+    ) -> Result<(), ScriptError> {
         let Some(Value::List(calls)) = self.0.get(name) else {
-            return Vec::new();
+            return Ok(());
         };
-        list(calls.get(call).unwrap_or(&Value::Null))
-            .iter()
-            .map(|s| Shot {
+        for s in list(calls.get(call).unwrap_or(&Value::Null)) {
+            out.push(Shot {
                 rot: iv(s.get("rot")),
                 dx: iv(s.get("dx")),
                 dy: iv(s.get("dy")),
-            })
-            .collect()
+            });
+        }
+        Ok(())
     }
 
-    fn behaviour(&mut self, name: &str, _npc: usize, elapsed: i64) -> Option<Waypoint> {
+    fn behaviour(
+        &mut self,
+        name: &str,
+        _npc: usize,
+        elapsed: i64,
+    ) -> Result<Option<Waypoint>, ScriptError> {
         let mut cur = None;
         for mv in list(self.0.get(name).unwrap_or(&Value::Null)) {
             if iv(mv.get("tick")) <= elapsed {
                 cur = Some(mv);
             }
         }
-        cur.map(|mv| Waypoint {
+        Ok(cur.map(|mv| Waypoint {
             to: (
                 iv(&list(mv.get("to")).first().cloned().unwrap_or_default()),
                 iv(&list(mv.get("to")).get(1).cloned().unwrap_or_default()),
             ),
             speed: mv.get("speed").as_int(),
-        })
+        }))
     }
 }
 
@@ -209,14 +314,56 @@ macro_rules! fields {
     };
 }
 
+/// Logs a script's failure.
+fn script_error(w: &mut World, npc: Option<usize>, name: &str, e: ScriptError) {
+    let error = match e {
+        ScriptError::Failed(_) => "failed",
+        ScriptError::Timeout => "timeout",
+    };
+    let npc = Value::from(npc.map(|i| i as i64));
+    w.emit(
+        "script_error",
+        fields!(npc = npc, name = name, error = error),
+    );
+}
+
+/// A `script:` condition; false if the script fails.
+fn script_condition(w: &mut World, npc: Option<usize>, name: &str) -> bool {
+    match w.scripts.condition(name) {
+        Ok(b) => b,
+        Err(e) => {
+            script_error(w, npc, name, e);
+            false
+        }
+    }
+}
+
 // ---------------------------------------------------------------- places
 
 struct Places {
+    /// The pack's places (places.toml): name → (kind, value).
     geo: BTreeMap<String, (String, Value)>,
+    /// The map's regions. A place of the pack with the same name wins.
+    regions: BTreeMap<String, Region>,
 }
 
 impl Places {
+    /// The map region `name`, unless a place of the pack has that name.
+    fn region(&self, name: &str) -> Option<&Region> {
+        if self.geo.contains_key(name) {
+            return None;
+        }
+        self.regions.get(name)
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.geo.contains_key(name) || self.regions.contains_key(name)
+    }
+
     fn point(&self, name: &str) -> Option<Pt> {
+        if let Some(r) = self.region(name) {
+            return Some(r.centre());
+        }
         let (kind, v) = self.geo.get(name)?;
         Some(match kind.as_str() {
             "point" => (iv(&list(v)[0]), iv(&list(v)[1])),
@@ -250,10 +397,16 @@ impl Places {
     }
 
     fn kind(&self, name: &str) -> Option<&str> {
+        if self.region(name).is_some() {
+            return Some("region");
+        }
         self.geo.get(name).map(|(k, _)| k.as_str())
     }
 
     fn bbox(&self, name: &str) -> (i64, i64, i64, i64) {
+        if let Some(r) = self.region(name) {
+            return r.bbox();
+        }
         let Some((kind, v)) = self.geo.get(name) else {
             return (0, 0, 0, 0);
         };
@@ -277,6 +430,9 @@ impl Places {
     }
 
     fn inside(&self, name: &str, x: i64, y: i64) -> bool {
+        if let Some(r) = self.region(name) {
+            return r.contains(x, y);
+        }
         let Some((kind, v)) = self.geo.get(name) else {
             return false;
         };
@@ -673,6 +829,87 @@ fn threat_remove(n: &mut Npc, pid: i64) {
     n.threat.retain(|(p, _)| *p != pid);
 }
 
+/// The NPCs by spawn index. An index is never reused: removing a dead NPC
+/// (see `reap`) takes it out, and the next spawn takes the next index. The
+/// NPCs held are kept in index order, so a lookup is a direct hit while no
+/// NPC before it has been removed, and a binary search after.
+#[derive(Default)]
+struct Npcs {
+    held: Vec<Npc>,
+    next: usize,
+}
+
+impl Npcs {
+    /// Where index `i` is in `held`.
+    fn pos(&self, i: usize) -> Option<usize> {
+        let first = self.held.first()?.index;
+        let k = i.checked_sub(first)?;
+        if self.held.get(k).is_some_and(|n| n.index == i) {
+            return Some(k);
+        }
+        self.held.binary_search_by_key(&i, |n| n.index).ok()
+    }
+
+    fn get(&self, i: usize) -> Option<&Npc> {
+        self.pos(i).map(|k| &self.held[k])
+    }
+
+    fn get_mut(&mut self, i: usize) -> Option<&mut Npc> {
+        self.pos(i).map(|k| &mut self.held[k])
+    }
+
+    /// The index the next spawn takes.
+    fn next_index(&self) -> usize {
+        self.next
+    }
+
+    fn push(&mut self, n: Npc) {
+        self.held.push(n);
+        self.next += 1;
+    }
+
+    fn pop(&mut self) {
+        self.held.pop();
+        self.next -= 1;
+    }
+
+    fn remove(&mut self, i: usize) {
+        if let Some(k) = self.pos(i) {
+            self.held.remove(k);
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Npc> {
+        self.held.iter()
+    }
+
+    /// The indexes held, in spawn order.
+    fn indexes(&self) -> Vec<usize> {
+        self.held.iter().map(|n| n.index).collect()
+    }
+}
+
+impl std::ops::Index<usize> for Npcs {
+    type Output = Npc;
+    fn index(&self, i: usize) -> &Npc {
+        self.get(i).expect("an NPC index the world holds")
+    }
+}
+
+impl std::ops::IndexMut<usize> for Npcs {
+    fn index_mut(&mut self, i: usize) -> &mut Npc {
+        self.get_mut(i).expect("an NPC index the world holds")
+    }
+}
+
+impl<'a> IntoIterator for &'a mut Npcs {
+    type Item = &'a mut Npc;
+    type IntoIter = std::slice::IterMut<'a, Npc>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.held.iter_mut()
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Spawner {
     i: usize,
@@ -680,6 +917,8 @@ struct Spawner {
     alive: Vec<usize>,
     started: bool,
     short_since: Option<i64>,
+    /// Its last spawn was refused for the limit, and was logged.
+    refused: bool,
 }
 
 // ---------------------------------------------------------------- the world
@@ -700,7 +939,7 @@ pub struct World {
     world_flags: BTreeSet<String>,
     scripts: Box<dyn Scripts>,
     players: Vec<Player>,
-    npcs: Vec<Npc>,
+    npcs: Npcs,
     events: Vec<Event>,
     /// The current tick.
     pub t: i64,
@@ -709,12 +948,97 @@ pub struct World {
     script: Vec<Value>,
     sample: i64,
     spawners: Vec<Spawner>,
+    inputs: Vec<HostInput>,
+    dropped_events: u64,
+    max_events: usize,
+    dropped_inputs: u64,
+    max_inputs: usize,
+    reap: bool,
 }
 
 impl World {
+    /// A world of the NPCs of `pack`, checked against `cx`, with no players
+    /// yet. Fails with the checker's report if the pack has an error.
+    ///
+    /// If `cx` names no regions or values, the checker is given those of
+    /// `opts`, so spawners and settings are checked against the same arena
+    /// the world runs in.
+    pub fn new(pack: &NpcPack, cx: &CheckContext, opts: WorldOptions) -> Result<World, WorldError> {
+        if !is_pack_id(&opts.pack_id) {
+            return Err(WorldError::BadPackId);
+        }
+        let mut cx = cx.clone();
+        if cx.regions.is_none() && !opts.regions.is_empty() {
+            cx.regions = Some(opts.regions.keys().cloned().collect());
+        }
+        if cx.values.is_empty() {
+            cx.values = opts.values.clone().into_iter().collect();
+        }
+        let (report, pack) = check_pack(pack, &cx);
+        if !report.valid {
+            return Err(WorldError::InvalidPack(Box::new(report)));
+        }
+        let spawners = list(&pack.borrow().spawner_data)
+            .iter()
+            .enumerate()
+            .map(|(i, d)| Spawner {
+                i,
+                d: d.clone(),
+                alive: Vec::new(),
+                started: false,
+                short_since: None,
+                refused: false,
+            })
+            .collect();
+        let z = opts.zone;
+        let geo = pack.borrow().place_geo.clone();
+        Ok(World {
+            places: Places {
+                geo,
+                regions: opts.regions,
+            },
+            rng: Rng::new(opts.seed),
+            pack_id: opts.pack_id,
+            max_npcs: z.max_per_arena.min(64).min(z.max_per_zone.min(256)),
+            emits_npc: z.emits_per_npc,
+            emits_arena: z.emits_per_arena,
+            emit_second: -1,
+            emit_counts: HashMap::new(),
+            script_calls: HashMap::new(),
+            values: opts
+                .values
+                .into_iter()
+                .map(|(k, v)| (k.to_lowercase(), v))
+                .collect(),
+            world_flags: opts.world_flags,
+            scripts: opts
+                .scripts
+                .unwrap_or_else(|| Box::new(JsonScripts::default())),
+            players: Vec::new(),
+            npcs: Npcs::default(),
+            events: Vec::new(),
+            t: 0,
+            signals_next: Vec::new(),
+            spawns: Vec::new(),
+            script: Vec::new(),
+            sample: opts.sample_every,
+            spawners,
+            pack,
+            inputs: Vec::new(),
+            dropped_events: 0,
+            max_events: opts.max_events,
+            dropped_inputs: 0,
+            max_inputs: opts.max_inputs,
+            reap: opts.reap,
+        })
+    }
+
     /// A world from a `run_npc` input (the pack's files and settings, the
-    /// arena's players, spawns and scripted events). Fails if the pack has an
-    /// error or the seed or pack id is invalid.
+    /// arena's players, spawns and scripted events): [`World::new`] with the
+    /// input's options, its players added with their tracks, and its spawns
+    /// and `script` entries run on their ticks. Fails if the pack has an error
+    /// or the seed, pack id or a region is invalid. Dead NPCs are kept, as
+    /// `run_npc` reports every NPC at the end.
     pub fn from_json(inp: &serde_json::Value) -> Result<World, String> {
         let files = inp
             .get("files")
@@ -722,10 +1046,6 @@ impl World {
             .into_iter()
             .flatten()
             .filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_string())));
-        let (report, pack) = check_pack(&parse_pack(files), &CheckContext::from_json(inp));
-        if !report.valid {
-            return Err("invalid pack".into());
-        }
         let seed = match inp.get("seed") {
             None | Some(serde_json::Value::Null) => 0,
             Some(s) => s
@@ -743,71 +1063,54 @@ impl World {
         };
         let zone = get("zone");
         let zget = |k: &str, d: i64| if zone.has(k) { iv(zone.get(k)) } else { d };
-        let mut geo = pack.borrow().place_geo.clone();
+        let mut regions = BTreeMap::new();
         if let Some(r) = get("regions").as_dict() {
             for (name, v) in r {
-                geo.entry(name.clone())
-                    .or_insert_with(|| ("region".to_string(), v.clone()));
+                let region = Region::from_value(v).map_err(|e| format!("region {name}: {e}"))?;
+                regions.insert(name.clone(), region);
             }
         }
-        let scripts = JsonScripts(get("scripts").as_dict().cloned().unwrap_or_default());
+        let opts = WorldOptions {
+            seed,
+            pack_id,
+            zone: ZoneLimits {
+                max_per_arena: zget("MaxPerArena", 24),
+                max_per_zone: zget("MaxPerZone", 64),
+                emits_per_npc: zget("EmitsPerNpc", 60),
+                emits_per_arena: zget("EmitsPerArena", 160),
+            },
+            values: get("values").as_dict().cloned().unwrap_or_default(),
+            world_flags: list(&get("world"))
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect(),
+            regions,
+            scripts: Some(Box::new(JsonScripts(
+                get("scripts").as_dict().cloned().unwrap_or_default(),
+            ))),
+            sample_every: iv(&get("sample_every")),
+            reap: false,
+            max_events: MAX_EVENTS,
+            max_inputs: MAX_INPUTS,
+        };
+        let mut w = match World::new(&parse_pack(files), &CheckContext::from_json(inp), opts) {
+            Ok(w) => w,
+            Err(WorldError::InvalidPack(_)) => return Err("invalid pack".into()),
+            Err(e) => return Err(e.to_string()),
+        };
         let mut spawns: Vec<(usize, Value)> =
             list(&get("spawns")).iter().cloned().enumerate().collect();
         spawns.sort_by_key(|(i, s)| (iv(s.get("tick")), *i));
         let mut script: Vec<(usize, Value)> =
             list(&get("script")).iter().cloned().enumerate().collect();
         script.sort_by_key(|(i, s)| (iv(s.get("tick")), *i));
-        let spawners = list(&pack.borrow().spawner_data)
+        w.spawns = spawns.into_iter().map(|(_, s)| s).collect();
+        w.script = script.into_iter().map(|(_, s)| s).collect();
+        w.players = list(&get("players"))
             .iter()
-            .enumerate()
-            .map(|(i, d)| Spawner {
-                i,
-                d: d.clone(),
-                alive: Vec::new(),
-                started: false,
-                short_since: None,
-            })
+            .map(Player::from_json)
             .collect();
-        let values = get("values")
-            .as_dict()
-            .map(|m| {
-                m.iter()
-                    .map(|(k, v)| (k.to_lowercase(), v.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        Ok(World {
-            places: Places { geo },
-            rng: Rng::new(seed),
-            pack_id,
-            max_npcs: zget("MaxPerArena", 24)
-                .min(64)
-                .min(zget("MaxPerZone", 64).min(256)),
-            emits_npc: zget("EmitsPerNpc", 60),
-            emits_arena: zget("EmitsPerArena", 160),
-            emit_second: -1,
-            emit_counts: HashMap::new(),
-            script_calls: HashMap::new(),
-            values,
-            world_flags: list(&get("world"))
-                .iter()
-                .filter_map(|x| x.as_str().map(String::from))
-                .collect(),
-            scripts: Box::new(scripts),
-            players: list(&get("players"))
-                .iter()
-                .map(Player::from_json)
-                .collect(),
-            npcs: Vec::new(),
-            events: Vec::new(),
-            t: 0,
-            signals_next: Vec::new(),
-            spawns: spawns.into_iter().map(|(_, s)| s).collect(),
-            script: script.into_iter().map(|(_, s)| s).collect(),
-            sample: iv(&get("sample_every")),
-            spawners,
-            pack,
-        })
+        Ok(w)
     }
 
     /// Replaces the script answers (by default those of the input's `scripts`).
@@ -820,9 +1123,125 @@ impl World {
         &self.events
     }
 
-    /// Takes the events logged so far.
+    /// Takes the events logged so far. A host must call this regularly (after
+    /// each [`World::step`], say): the log holds at most
+    /// [`WorldOptions::max_events`], and
+    /// events past that are counted in [`World::dropped_events`] and lost.
     pub fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
+    }
+
+    /// How many events were lost because the log was full.
+    pub fn dropped_events(&self) -> u64 {
+        self.dropped_events
+    }
+
+    /// Adds player `pid`, or updates them, with their state on this tick.
+    /// Applied at the start of the next [`World::step`], in call order with
+    /// the other host calls; until then nothing changes. Positions are clamped
+    /// to the map.
+    ///
+    /// The player's position replaces any keyframe track. A change of `alive`
+    /// or `present` takes effect exactly as the `death`, `respawn`, `leave` and
+    /// `enter` script entries do: a death or leave clears every NPC's threat
+    /// on the player.
+    pub fn set_player(&mut self, pid: i64, state: PlayerState) {
+        self.queue(HostInput::Player(pid, state));
+    }
+
+    /// Sets the flags, items, standings, titles and quests that dialogue
+    /// conditions read for a player that [`World::set_player`] added (applied
+    /// at the next step, after the calls before it). Dialogue actions change
+    /// the world's copy and log an `action` event for the host to mirror.
+    pub fn set_player_data(&mut self, pid: i64, data: PlayerData) {
+        self.queue(HostInput::Data(pid, data));
+    }
+
+    /// Removes player `pid`, as a leave that is final: every NPC's threat on
+    /// them is cleared and their open dialogues are closed (at the next step).
+    pub fn remove_player(&mut self, pid: i64) {
+        self.queue(HostInput::Remove(pid));
+    }
+
+    /// A resolved hit on NPC `npc` by player `pid`: on `part` (or the body),
+    /// with `weapon` (bullet, bomb, shrapnel, burst or thor) for `damage`.
+    /// Applied at the next step, as a `hit` script entry. `damage` above
+    /// [`MAX_HIT_DAMAGE`] is clamped to it; a hit with negative damage is
+    /// refused (nothing happens), so it can never raise health, threat or a
+    /// player's share of the rewards. To restore health, use [`World::heal`].
+    pub fn hit(&mut self, npc: usize, pid: i64, part: Option<&str>, weapon: &str, damage: i64) {
+        self.queue(HostInput::Hit {
+            npc,
+            pid,
+            part: part.map(String::from),
+            weapon: weapon.to_string(),
+            damage,
+        });
+    }
+
+    /// Restores up to `amount` of NPC `npc`'s health (at the next step),
+    /// never above its maximum, and logs a `heal` event with the amount
+    /// gained, as a skill's `heal` step does. It adds no threat and counts
+    /// toward no player's rewards. `amount` is clamped to
+    /// 0–[`MAX_HIT_DAMAGE`].
+    pub fn heal(&mut self, npc: usize, amount: i64) {
+        self.queue(HostInput::Heal(npc, amount));
+    }
+
+    /// How many host calls were dropped because the queue was full.
+    pub fn dropped_inputs(&self) -> u64 {
+        self.dropped_inputs
+    }
+
+    /// Queues a host call for the next step, unless the queue is full.
+    fn queue(&mut self, inp: HostInput) {
+        if self.inputs.len() >= self.max_inputs {
+            self.dropped_inputs += 1;
+        } else {
+            self.inputs.push(inp);
+        }
+    }
+
+    /// Kills NPC `npc` (at the next step) through the path of a killing hit:
+    /// a `death` event with `killer` `by` (or null), an encounter's defeat and
+    /// respawn timer, and, with [`KillMode::Rewards`], XP and loot for the
+    /// players who damaged it.
+    pub fn kill(&mut self, npc: usize, by: Option<i64>, mode: KillMode) {
+        self.queue(HostInput::Kill(npc, by, mode));
+    }
+
+    /// Returns NPC `npc` to its spawn state at home (at the next step). An
+    /// encounter resets as it does when its players wipe, logging `encounter`
+    /// `resetting` and `idle`; any other NPC logs a `reset` event.
+    pub fn reset(&mut self, npc: usize) {
+        self.queue(HostInput::Reset(npc));
+    }
+
+    /// Sends signal `name` to NPC `npc`, or to every NPC (at the next step,
+    /// read on the step after, as a `signal` script entry).
+    pub fn signal(&mut self, npc: Option<usize>, name: &str) {
+        self.queue(HostInput::Signal(npc, name.to_string()));
+    }
+
+    /// Starts NPC `npc`'s encounter if it is idle (at the next step).
+    pub fn engage(&mut self, npc: usize) {
+        self.queue(HostInput::Engage(npc));
+    }
+
+    /// Player `pid` opens NPC `npc`'s dialogue (at the next step).
+    pub fn open_dialog(&mut self, npc: usize, pid: i64) {
+        self.queue(HostInput::Open(npc, pid));
+    }
+
+    /// Player `pid` picks `option` of dialogue node `node` (at the next step).
+    pub fn pick(&mut self, npc: usize, pid: i64, node: i64, option: i64) {
+        self.queue(HostInput::Pick(npc, pid, node, option));
+    }
+
+    /// Player `pid` closes NPC `npc`'s dialogue, if it is at `node` (or any
+    /// node), at the next step.
+    pub fn close_dialog(&mut self, npc: usize, pid: i64, node: Option<i64>) {
+        self.queue(HostInput::Close(npc, pid, node));
     }
 
     /// The players.
@@ -856,15 +1275,9 @@ impl World {
         }
     }
 
-    /// A resolved hit on NPC `npc` by player `pid`: on `part` (or the body),
-    /// with `weapon` (bullet, bomb, shrapnel, burst or thor) for `damage`.
-    pub fn hit(&mut self, npc: usize, pid: i64, part: Option<&str>, weapon: &str, damage: i64) {
-        if self.npcs.get(npc).is_some_and(|n| n.alive) {
-            hit(self, npc, pid, part.map(String::from), weapon, damage);
-        }
-    }
-
-    /// The final state of each NPC, as `run_npc` reports it.
+    /// The state of each NPC the world holds, as `run_npc` reports it at the
+    /// end. A world made by [`World::new`] drops NPCs that died with no
+    /// respawn at the end of their tick, so it lists only those.
     pub fn summary(&self) -> serde_json::Value {
         self.npcs
             .iter()
@@ -956,12 +1369,24 @@ impl World {
     }
 
     /// How many of `count` projectiles NPC `i` may fire now.
-    fn budget(&mut self, i: usize, count: i64) -> i64 {
+    /// How many projectiles NPC `i` may still fire this second.
+    fn budget_left(&mut self, i: usize) -> i64 {
+        self.roll_budget();
+        let mine = *self.emit_counts.get(&Some(i)).unwrap_or(&0);
+        let arena = *self.emit_counts.get(&None).unwrap_or(&0);
+        0.max((self.emits_npc - mine).min(self.emits_arena - arena))
+    }
+
+    fn roll_budget(&mut self) {
         let sec = fdiv(self.t, 100);
         if sec != self.emit_second {
             self.emit_second = sec;
             self.emit_counts.clear();
         }
+    }
+
+    fn budget(&mut self, i: usize, count: i64) -> i64 {
+        self.roll_budget();
         let mine = *self.emit_counts.get(&Some(i)).unwrap_or(&0);
         let arena = *self.emit_counts.get(&None).unwrap_or(&0);
         let ok = 0.max(
@@ -975,6 +1400,10 @@ impl World {
     }
 
     fn emit(&mut self, ev: &'static str, fields: Vec<(&'static str, Value)>) {
+        if self.events.len() >= self.max_events {
+            self.dropped_events += 1;
+            return;
+        }
         self.events.push(Event {
             tick: self.t,
             ev,
@@ -1004,7 +1433,7 @@ impl World {
             Value::List(l) => Some((iv(&l[0]) * 1000, iv(&l[1]) * 1000)),
             Value::Dict(_) => match self.setting_value(v) {
                 Value::List(l) if l.len() == 2 => Some((iv(&l[0]) * 1000, iv(&l[1]) * 1000)),
-                Value::Str(s) if self.places.geo.contains_key(&s) => {
+                Value::Str(s) if self.places.has(&s) => {
                     self.places.point(&s).map(|(x, y)| (x * 1000, y * 1000))
                 }
                 _ => None,
@@ -1029,7 +1458,7 @@ impl World {
                         ));
                     }
                 }
-                if self.places.geo.contains_key(&name) {
+                if self.places.has(&name) {
                     return self.places.point(&name).map(|(x, y)| (x * 1000, y * 1000));
                 }
                 None
@@ -1100,17 +1529,25 @@ impl World {
         params: BTreeMap<String, Value>,
         group: Option<String>,
         by: Option<usize>,
-        _spawner: Option<usize>,
+        spawner: Option<usize>,
     ) -> Option<usize> {
         let d = Rc::new(self.pack.borrow().npc_data.get(nid)?.clone());
         if !self.npc_enabled(nid) {
             return None;
         }
         if self.npcs.iter().filter(|m| m.alive).count() as i64 >= self.max_npcs {
-            self.emit("spawn_refused", fields!(id = nid, why = "limit"));
+            // a spawner logs a refusal once, until one of its spawns succeeds
+            let logged =
+                spawner.is_some_and(|k| std::mem::replace(&mut self.spawners[k].refused, true));
+            if !logged {
+                self.emit("spawn_refused", fields!(id = nid, why = "limit"));
+            }
             return None;
         }
-        let index = self.npcs.len();
+        if let Some(k) = spawner {
+            self.spawners[k].refused = false;
+        }
+        let index = self.npcs.next_index();
         let mut n = Npc {
             index,
             id: nid.to_string(),
@@ -1357,7 +1794,7 @@ impl World {
         let n = &self.npcs[i];
         let mine = n.d.get("behaviour").get("social");
         let mut best: Option<(i64, Pt)> = None;
-        for m in &self.npcs {
+        for m in self.npcs.iter() {
             let theirs = m.d.get("behaviour").get("social");
             if m.index == i || !m.alive || theirs.is_null() || mine.is_null() {
                 continue;
@@ -1566,6 +2003,10 @@ pub fn run_npc_json(inp: &serde_json::Value) -> Result<serde_json::Value, String
 
 fn tick(w: &mut World) {
     let signals = std::mem::take(&mut w.signals_next);
+    // 0. the host's calls since the last step
+    for inp in std::mem::take(&mut w.inputs) {
+        apply(w, inp);
+    }
     // 1. the script
     let due: Vec<Value> = w
         .script
@@ -1593,13 +2034,13 @@ fn tick(w: &mut World) {
     spawners(w);
     respawns(w);
     // 3. each NPC in spawn order
-    for i in 0..w.npcs.len() {
+    for i in w.npcs.indexes() {
         if w.npcs[i].alive {
             update(w, i, &signals);
         }
     }
     if w.sample != 0 && fmod(w.t, w.sample) == 0 {
-        for i in 0..w.npcs.len() {
+        for i in w.npcs.indexes() {
             let n = &w.npcs[i];
             if n.alive {
                 let f = fields!(
@@ -1613,6 +2054,181 @@ fn tick(w: &mut World) {
             }
         }
     }
+    if w.reap {
+        reap(w);
+    }
+}
+
+/// Drops the NPCs that are dead with no respawn coming, and what the world
+/// keeps by their index.
+fn reap(w: &mut World) {
+    let gone: Vec<usize> = w
+        .npcs
+        .iter()
+        .filter(|n| !n.alive && n.respawn_at.is_none())
+        .map(|n| n.index)
+        .collect();
+    if gone.is_empty() {
+        return;
+    }
+    for &i in &gone {
+        w.npcs.remove(i);
+        w.emit_counts.remove(&Some(i));
+    }
+    w.script_calls.retain(|(i, _), _| !gone.contains(i));
+    w.signals_next
+        .retain(|(i, _)| !i.is_some_and(|i| gone.contains(&i)));
+}
+
+/// A player's death (`alive` false): NPCs drop their threat on them.
+fn player_death(w: &mut World, pid: i64) {
+    if let Some(p) = w.player_mut(pid) {
+        p.alive = false;
+    }
+    for n in &mut w.npcs {
+        threat_remove(n, pid);
+    }
+}
+
+/// A player leaving (`present` false): NPCs drop their threat on them.
+fn player_leave(w: &mut World, pid: i64) {
+    if let Some(p) = w.player_mut(pid) {
+        p.present = false;
+    }
+    for n in &mut w.npcs {
+        threat_remove(n, pid);
+    }
+}
+
+/// One host call, at the start of a tick.
+fn apply(w: &mut World, inp: HostInput) {
+    match inp {
+        HostInput::Player(pid, st) => {
+            let x = st.x.clamp(0, MAP_PX - 1);
+            let y = st.y.clamp(0, MAP_PX - 1);
+            let t = w.t;
+            let Some(p) = w.player_mut(pid) else {
+                w.players.push(Player {
+                    pid,
+                    name: st.name,
+                    level: st.level,
+                    ship: st.ship,
+                    freq: st.freq,
+                    flags: BTreeSet::new(),
+                    items: BTreeMap::new(),
+                    standing: BTreeMap::new(),
+                    titles: BTreeSet::new(),
+                    quests: BTreeMap::new(),
+                    track: vec![(t, x, y)],
+                    alive: st.alive,
+                    present: st.present,
+                });
+                return;
+            };
+            p.name = st.name;
+            p.level = st.level;
+            p.ship = st.ship;
+            p.freq = st.freq;
+            p.track = vec![(t, x, y)];
+            let (was_alive, was_present) = (p.alive, p.present);
+            if was_alive && !st.alive {
+                player_death(w, pid);
+            } else if !was_alive && st.alive {
+                w.player_mut(pid).expect("the player").alive = true;
+            }
+            if was_present && !st.present {
+                player_leave(w, pid);
+            } else if !was_present && st.present {
+                w.player_mut(pid).expect("the player").present = true;
+            }
+        }
+        HostInput::Data(pid, d) => {
+            if let Some(p) = w.player_mut(pid) {
+                p.flags = d.flags;
+                p.items = d.items;
+                p.standing = d.standing;
+                p.titles = d.titles;
+                p.quests = d.quests;
+            }
+        }
+        HostInput::Remove(pid) => {
+            for n in &mut w.npcs {
+                threat_remove(n, pid);
+                n.dialog.remove(&pid);
+                n.dialog_opts.remove(&pid);
+                n.near.remove(&pid);
+            }
+            w.players.retain(|p| p.pid != pid);
+        }
+        HostInput::Hit {
+            npc,
+            pid,
+            part,
+            weapon,
+            damage,
+        } => {
+            if damage >= 0 && w.npcs.get(npc).is_some_and(|n| n.alive) {
+                hit(w, npc, pid, part, &weapon, damage.min(MAX_HIT_DAMAGE));
+            }
+        }
+        HostInput::Heal(npc, amount) => {
+            if let Some(n) = w.npcs.get_mut(npc).filter(|n| n.alive) {
+                let before = n.hp;
+                n.hp = n
+                    .hp_max
+                    .min(n.hp + amount.clamp(0, MAX_HIT_DAMAGE))
+                    .max(before);
+                let gained = n.hp - before;
+                w.emit("heal", fields!(npc = npc, amount = gained));
+            }
+        }
+        HostInput::Kill(npc, by, mode) => {
+            if w.npcs.get(npc).is_some_and(|n| n.alive) {
+                w.npcs[npc].hp = 0;
+                die(w, npc, by, mode == KillMode::Rewards);
+            }
+        }
+        HostInput::Reset(npc) => {
+            if !w.npcs.get(npc).is_some_and(|n| n.alive) {
+                return;
+            }
+            if w.npcs[npc].encounter.is_some() {
+                reset_encounter(w, npc);
+            } else {
+                w.reset_npc(npc);
+                let n = &mut w.npcs[npc];
+                (n.x, n.y) = n.home;
+                let f = fields!(
+                    npc = npc,
+                    x = fdiv(n.x, 1000),
+                    y = fdiv(n.y, 1000),
+                    hp = n.hp
+                );
+                w.emit("reset", f);
+            }
+        }
+        HostInput::Signal(npc, name) => w.signals_next.push((npc, name)),
+        HostInput::Engage(i) => {
+            if w.npcs
+                .get(i)
+                .is_some_and(|n| n.alive && n.encounter == Some("idle"))
+            {
+                engage(w, i);
+            }
+        }
+        HostInput::Open(i, pid) => dialog_open(w, i, pid),
+        HostInput::Pick(i, pid, node, option) => dialog_pick(w, i, pid, node, option),
+        HostInput::Close(i, pid, node) => {
+            if let Some(n) = w.npcs.get_mut(i) {
+                let held = n.dialog.get(&pid).copied().flatten();
+                if let Some(h) = held
+                    && node.is_none_or(|node| h as i64 == node)
+                {
+                    n.dialog.insert(pid, None);
+                }
+            }
+        }
+    }
 }
 
 fn spawners(w: &mut World) {
@@ -1622,7 +2238,7 @@ fn spawners(w: &mut World) {
             .alive
             .iter()
             .copied()
-            .filter(|m| w.npcs[*m].alive)
+            .filter(|m| w.npcs.get(*m).is_some_and(|n| n.alive))
             .collect();
         w.spawners[k].alive = alive;
         let sp = w.spawners[k].clone();
@@ -1655,7 +2271,7 @@ fn spawners(w: &mut World) {
             let count = iv(d.get("group_size")).min(cap - before as i64);
             let group = format!("spawner{}:{}:{}", sp.i, w.t, before);
             for _ in 0..count {
-                if !w.places.geo.contains_key(&region) {
+                if !w.places.has(&region) {
                     break;
                 }
                 let (x, y) = w
@@ -1683,7 +2299,7 @@ fn spawners(w: &mut World) {
 }
 
 fn respawns(w: &mut World) {
-    for i in 0..w.npcs.len() {
+    for i in w.npcs.indexes() {
         let n = &w.npcs[i];
         if !n.alive && n.respawn_at.is_some_and(|r| w.t >= r) {
             w.npcs[i].respawn_at = None;
@@ -1705,77 +2321,41 @@ fn respawns(w: &mut World) {
 }
 
 fn script_entry(w: &mut World, s: &Value) {
-    let npc = |s: &Value| iv(s.get("npc")) as usize;
+    let npc = iv(s.get("npc")) as usize;
     let pid = iv(s.get("pid"));
-    match sv(s.get("do")) {
-        "hit" => {
-            let i = npc(s);
-            if w.npcs.get(i).is_some_and(|n| n.alive) {
-                let weapon = s.get("weapon").as_str().unwrap_or("bullet").to_string();
-                hit(
-                    w,
-                    i,
-                    pid,
-                    s.get("part").as_str().map(String::from),
-                    &weapon,
-                    iv(s.get("damage")),
-                );
-            }
-        }
-        "death" | "leave" => {
-            if let Some(p) = w.player_mut(pid) {
-                if sv(s.get("do")) == "death" {
-                    p.alive = false;
-                } else {
-                    p.present = false;
-                }
-            }
-            for n in &mut w.npcs {
-                threat_remove(n, pid);
-            }
-        }
+    let inp = match sv(s.get("do")) {
+        "hit" => HostInput::Hit {
+            npc,
+            pid,
+            part: s.get("part").as_str().map(String::from),
+            weapon: s.get("weapon").as_str().unwrap_or("bullet").to_string(),
+            damage: iv(s.get("damage")),
+        },
+        "death" => return player_death(w, pid),
+        "leave" => return player_leave(w, pid),
         "respawn" => {
             if let Some(p) = w.player_mut(pid) {
                 p.alive = true;
             }
+            return;
         }
         "enter" => {
             if let Some(p) = w.player_mut(pid) {
                 p.present = true;
             }
+            return;
         }
-        "signal" => {
-            let target = s.get("npc").as_int().map(|x| x as usize);
-            w.signals_next.push((target, sv(s.get("name")).to_string()));
-        }
-        "engage" => {
-            let i = npc(s);
-            if w.npcs
-                .get(i)
-                .is_some_and(|n| n.alive && n.encounter == Some("idle"))
-            {
-                engage(w, i);
-            }
-        }
-        "open" => dialog_open(w, npc(s), pid),
-        "pick" => dialog_pick(w, npc(s), pid, iv(s.get("node")), iv(s.get("option"))),
-        "close" => {
-            if let Some(n) = w.npcs.get_mut(npc(s)) {
-                let held = n.dialog.get(&pid).copied().flatten();
-                if let Some(h) = held {
-                    let node = if s.has("node") {
-                        iv(s.get("node"))
-                    } else {
-                        h as i64
-                    };
-                    if h as i64 == node {
-                        n.dialog.insert(pid, None);
-                    }
-                }
-            }
-        }
-        _ => {}
-    }
+        "signal" => HostInput::Signal(
+            s.get("npc").as_int().map(|x| x as usize),
+            sv(s.get("name")).to_string(),
+        ),
+        "engage" => HostInput::Engage(npc),
+        "open" => HostInput::Open(npc, pid),
+        "pick" => HostInput::Pick(npc, pid, iv(s.get("node")), iv(s.get("option"))),
+        "close" => HostInput::Close(npc, pid, s.get("node").as_int()),
+        _ => return,
+    };
+    apply(w, inp);
 }
 
 // ---- damage
@@ -1887,7 +2467,7 @@ fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, da
                 kind = "kill"
             ),
         );
-        die(w, i, pid);
+        die(w, i, Some(pid), true);
         return;
     }
     w.emit(
@@ -1936,8 +2516,9 @@ fn social(w: &mut World, i: usize, pid: i64) {
     }
 }
 
-fn die(w: &mut World, i: usize, killer: i64) {
+fn die(w: &mut World, i: usize, killer: Option<i64>, pay: bool) {
     w.npcs[i].alive = false;
+    let killer = Value::from(killer);
     let contributors: Vec<Value> = w.npcs[i].damage.keys().map(|p| Value::Int(*p)).collect();
     w.emit(
         "death",
@@ -1960,7 +2541,9 @@ fn die(w: &mut World, i: usize, killer: i64) {
             w.npcs[i].respawn_at = Some(w.t + fdiv(iv(enc.get("respawn")) * 100 * rs, PPM));
         }
     }
-    rewards(w, i);
+    if pay {
+        rewards(w, i);
+    }
 }
 
 fn rewards(w: &mut World, i: usize) {
@@ -2797,7 +3380,7 @@ fn npc_ctx(w: &mut World, i: usize) -> impl FnMut(&str, &str) -> Cv + '_ {
             "part" => Cv::B(n.parts.get(arg).is_some_and(|p| !p.destroyed)),
             "shielded" => Cv::B(n.shield_until.is_some()),
             "enraged" => Cv::B(n.enrage.is_some()),
-            "script" => Cv::B(w.scripts.condition(arg)),
+            "script" => Cv::B(script_condition(w, Some(i), arg)),
             _ => Cv::B(false),
         }
     }
@@ -3182,6 +3765,8 @@ fn emit_from(
         }
         let mut at: Option<Vec<(i64, i64)>> = None;
         let mut call: Option<usize> = None;
+        // the number of shots a script pattern made, kept or not
+        let mut made: Option<i64> = None;
         let angles: Vec<i64> = match pat {
             "aimed" | "bomb" | "thor" => vec![base],
             "spread" => {
@@ -3239,7 +3824,13 @@ fn emit_from(
                 let key = (i, name.clone());
                 let k = *w.script_calls.get(&key).unwrap_or(&0);
                 w.script_calls.insert(key, k + 1);
-                let shots = w.scripts.pattern(&name, i, k);
+                let mut sink = ShotSink::new(w.budget_left(i) as usize);
+                if let Err(e) = w.scripts.pattern(&name, i, k, &mut sink) {
+                    script_error(w, Some(i), &name, e);
+                    continue;
+                }
+                made = Some(sink.total as i64);
+                let shots = sink.kept;
                 at = Some(
                     shots
                         .iter()
@@ -3287,6 +3878,8 @@ fn emit_from(
         // the budget: count the projectiles, and keep the first ones it allows
         let count = if pat == "repel" {
             0
+        } else if let Some(m) = made {
+            m
         } else if let Some(a) = &at {
             a.len() as i64
         } else {
@@ -3509,9 +4102,15 @@ fn movement(w: &mut World, i: usize) {
         }
         "script" => {
             let el = t - w.npcs[i].state_tick;
-            if let Some(wp) = w.scripts.behaviour(sv(st.get("fn")), i, el) {
-                let speed = w.speed(i, &Value::from(wp.speed));
-                w.step_toward(i, wp.to.0 * 1000, wp.to.1 * 1000, speed);
+            let name = sv(st.get("fn"));
+            match w.scripts.behaviour(name, i, el) {
+                Ok(Some(wp)) => {
+                    let speed = w.speed(i, &Value::from(wp.speed));
+                    let (x, y) = (wp.to.0.clamp(0, MAP_PX - 1), wp.to.1.clamp(0, MAP_PX - 1));
+                    w.step_toward(i, x * 1000, y * 1000, speed);
+                }
+                Ok(None) => {}
+                Err(e) => script_error(w, Some(i), name, e),
             }
         }
         "return" => {
@@ -3664,7 +4263,7 @@ fn player_ctx<'a>(w: &'a mut World, pid: i64) -> impl FnMut(&str, &str) -> Cv + 
             "title" => Cv::B(p.titles.contains(arg)),
             "world" => Cv::B(w.world_flags.contains(arg)),
             "quest" => Cv::S(p.quests.get(arg).cloned().unwrap_or_else(|| "none".into())),
-            "script" => Cv::B(w.scripts.condition(arg)),
+            "script" => Cv::B(script_condition(w, None, arg)),
             _ => Cv::B(false),
         }
     }

@@ -1,0 +1,1071 @@
+//! The host API: a world built from typed values and driven by host calls
+//! gives the same log as the matching `run_npc` input, and staff actions,
+//! limits and tile-set regions behave as documented.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use oss_npc::engine::{
+    Event, KillMode, PlayerData, PlayerState, Region, ScriptError, Scripts, Shot, ShotSink,
+    Waypoint, WorldError, WorldOptions, ZoneLimits, map_regions,
+};
+use oss_npc::{CheckContext, World, parse_pack, run_npc_json};
+use serde_json::{Value, json};
+
+fn vectors() -> Vec<(String, Value)> {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../oss-conformance/vectors/npc"
+    );
+    let mut out = Vec::new();
+    let mut names: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("run-"))
+        .collect();
+    names.sort();
+    for p in names {
+        let file: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        for c in file["cases"].as_array().unwrap() {
+            out.push((c["id"].as_str().unwrap().to_string(), c["input"].clone()));
+        }
+    }
+    out
+}
+
+fn data_of(p: &Value) -> PlayerData {
+    let strs = |k: &str| -> BTreeSet<String> {
+        p[k].as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect()
+    };
+    let ints = |k: &str| -> BTreeMap<String, i64> {
+        p[k].as_object()
+            .into_iter()
+            .flatten()
+            .map(|(a, b)| (a.clone(), b.as_i64().unwrap()))
+            .collect()
+    };
+    PlayerData {
+        flags: strs("flags"),
+        items: ints("items"),
+        standing: ints("standing"),
+        titles: strs("titles"),
+        quests: p["quests"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(a, b)| (a.clone(), b.as_str().unwrap().to_string()))
+            .collect(),
+    }
+}
+
+/// Runs `inp` with its players and script entries replaced by host calls:
+/// `set_player` before each tick with the track's position, and each script
+/// entry as the matching call, in order.
+fn replay(inp: &Value) -> Value {
+    let tracks = World::from_json(inp).unwrap();
+    let mut stripped = inp.clone();
+    stripped["players"] = json!([]);
+    stripped["script"] = json!([]);
+    let mut w = World::from_json(&stripped).unwrap();
+    let mut script: Vec<(usize, Value)> = inp["script"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .collect();
+    script.sort_by_key(|(i, s)| (s["tick"].as_i64().unwrap_or(0), *i));
+    let mut flags: BTreeMap<i64, (bool, bool)> = tracks
+        .players()
+        .iter()
+        .map(|p| (p.pid, (p.alive, p.present)))
+        .collect();
+    let state = |t: i64, k: usize, flags: &BTreeMap<i64, (bool, bool)>| {
+        let p = &tracks.players()[k];
+        let (x, y) = p.pos(t);
+        let (alive, present) = flags[&p.pid];
+        PlayerState {
+            name: p.name.clone(),
+            x,
+            y,
+            ship: p.ship,
+            freq: p.freq,
+            level: p.level,
+            alive,
+            present,
+        }
+    };
+    let ticks = inp["ticks"].as_i64().unwrap();
+    for t in 0..=ticks {
+        for (k, p) in tracks.players().iter().enumerate() {
+            w.set_player(p.pid, state(t, k, &flags));
+            if t == 0 {
+                w.set_player_data(p.pid, data_of(&inp["players"][k]));
+            }
+        }
+        for (_, s) in script
+            .iter()
+            .filter(|(_, s)| s["tick"].as_i64().unwrap_or(0) == t)
+        {
+            let npc = s["npc"].as_u64().unwrap_or(0) as usize;
+            let pid = s["pid"].as_i64().unwrap_or(0);
+            match s["do"].as_str().unwrap() {
+                "hit" => w.hit(
+                    npc,
+                    pid,
+                    s["part"].as_str(),
+                    s["weapon"].as_str().unwrap_or("bullet"),
+                    s["damage"].as_i64().unwrap_or(0),
+                ),
+                d @ ("death" | "respawn" | "leave" | "enter") => {
+                    let Some(k) = tracks.players().iter().position(|p| p.pid == pid) else {
+                        continue;
+                    };
+                    let f = flags.get_mut(&pid).unwrap();
+                    match d {
+                        "death" => f.0 = false,
+                        "respawn" => f.0 = true,
+                        "leave" => f.1 = false,
+                        _ => f.1 = true,
+                    }
+                    w.set_player(pid, state(t, k, &flags));
+                }
+                "signal" => w.signal(
+                    s["npc"].as_u64().map(|n| n as usize),
+                    s["name"].as_str().unwrap(),
+                ),
+                "engage" => w.engage(npc),
+                "open" => w.open_dialog(npc, pid),
+                "pick" => w.pick(
+                    npc,
+                    pid,
+                    s["node"].as_i64().unwrap(),
+                    s["option"].as_i64().unwrap(),
+                ),
+                "close" => w.close_dialog(npc, pid, s["node"].as_i64()),
+                other => panic!("unknown script entry {other}"),
+            }
+        }
+        w.step(t);
+    }
+    json!({
+        "events": w.events().iter().map(Event::to_json).collect::<Vec<_>>(),
+        "npcs": w.summary(),
+    })
+}
+
+#[test]
+fn every_run_vector_replays_bit_identically_through_host_calls() {
+    let all = vectors();
+    assert_eq!(all.len(), 36);
+    for (id, inp) in &all {
+        assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
+    }
+}
+
+#[test]
+fn player_data_set_by_the_host_matches_the_input() {
+    // every vector again, with dialogue state on its players
+    for (id, mut inp) in vectors() {
+        for p in inp["players"].as_array_mut().into_iter().flatten() {
+            p["flags"] = json!(["met-warden", "scout"]);
+            p["items"] = json!({ "rift-shard": 3 });
+            p["standing"] = json!({ "example.pack/rift": 40 });
+            p["titles"] = json!(["Wayfarer"]);
+            p["quests"] = json!({ "first-light": "active" });
+        }
+        assert_eq!(replay(&inp), run_npc_json(&inp).unwrap(), "{id}");
+    }
+}
+
+fn rift_input() -> Value {
+    let mut inp: Value = serde_json::from_str(include_str!("data/rift-pack.json")).unwrap();
+    inp["regions"] = json!({
+        "drone_field": { "x": 2000, "y": 2000, "w": 1200, "h": 900 },
+        "rift": { "x": 4000, "y": 4000, "w": 1600, "h": 1600 },
+        "rift_centre": { "x": 4700, "y": 4700, "w": 200, "h": 200 },
+        "rift_exit": { "x": 5600, "y": 4700, "w": 100, "h": 200 },
+        "rift_gate": { "x": 4700, "y": 3900, "w": 200, "h": 100 },
+        "rift_north_wall": { "x": 4000, "y": 3950, "w": 1600, "h": 50 },
+    });
+    inp
+}
+
+/// The rift pack without its drone spawner, so only the NPCs a test spawns exist.
+fn quiet() -> Value {
+    let mut inp = rift_input();
+    inp["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("server/spawners.toml");
+    inp
+}
+
+fn files_of(inp: &Value) -> oss_npc::NpcPack {
+    parse_pack(
+        inp["files"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())),
+    )
+}
+
+fn pixel_regions(inp: &Value) -> BTreeMap<String, Region> {
+    inp["regions"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| {
+            let n = |f: &str| v[f].as_i64().unwrap();
+            (
+                k.clone(),
+                Region::from_pixel_rect(n("x"), n("y"), n("w"), n("h")).unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn options(inp: &Value, seed: u64) -> WorldOptions {
+    WorldOptions {
+        seed,
+        regions: pixel_regions(inp),
+        sample_every: 25,
+        reap: false,
+        ..WorldOptions::default()
+    }
+}
+
+fn pilot(x: i64, y: i64) -> PlayerState {
+    PlayerState {
+        name: "Pilot".into(),
+        x,
+        y,
+        ship: 1,
+        freq: 0,
+        level: 10,
+        alive: true,
+        present: true,
+    }
+}
+
+fn log(w: &World) -> Vec<Value> {
+    w.events().iter().map(Event::to_json).collect()
+}
+
+fn evs<'a>(log: &'a [Value], ev: &str) -> Vec<&'a Value> {
+    log.iter().filter(|e| e["ev"] == ev).collect()
+}
+
+#[test]
+fn a_world_from_typed_values_matches_from_json() {
+    let mut inp = rift_input();
+    inp["seed"] = json!(11);
+    inp["ticks"] = json!(400);
+    inp["sample_every"] = json!(25);
+    inp["players"] = json!([
+        { "pid": 1, "name": "Pilot", "level": 10, "track": [{ "tick": 0, "x": 4800, "y": 4600 }, { "tick": 400, "x": 4500, "y": 4900 }] },
+        { "pid": 2, "name": "Pilot", "level": 10, "track": [{ "tick": 0, "x": 2500, "y": 2400 }] },
+    ]);
+    inp["spawns"] = json!([{ "npc": "vesper", "at": [4800, 4800] }]);
+    let hits: Vec<Value> = (0..30)
+        .map(|k| json!({ "tick": 60 + 10 * k, "do": "hit", "npc": 0, "pid": 1, "damage": 250 }))
+        .collect();
+    inp["script"] = json!(hits);
+    let want = run_npc_json(&inp).unwrap();
+
+    let tracks = World::from_json(&inp).unwrap();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 11)).unwrap();
+    assert_eq!(w.spawn("vesper", (4800, 4800), BTreeMap::new()), Some(0));
+    for t in 0..=400 {
+        for p in tracks.players() {
+            let (x, y) = p.pos(t);
+            w.set_player(p.pid, pilot(x, y));
+        }
+        if (60..360).contains(&t) && (t - 60) % 10 == 0 {
+            w.hit(0, 1, None, "bullet", 250);
+        }
+        w.step(t);
+    }
+    assert_eq!(json!(log(&w)), want["events"]);
+    assert_eq!(w.summary(), want["npcs"]);
+}
+
+#[test]
+fn an_invalid_pack_or_pack_id_is_refused_with_the_report() {
+    let bad = parse_pack([(
+        "server/npcs/x.npc.toml".to_string(),
+        "format = 1\nid = \"x\"\n".to_string(),
+    )]);
+    match World::new(&bad, &CheckContext::default(), WorldOptions::default()) {
+        Err(WorldError::InvalidPack(r)) => assert!(!r.problems.is_empty()),
+        other => panic!("{:?}", other.err()),
+    }
+    let inp = rift_input();
+    let opts = WorldOptions {
+        pack_id: "Not A Pack".into(),
+        ..options(&inp, 0)
+    };
+    assert!(matches!(
+        World::new(&files_of(&inp), &CheckContext::default(), opts),
+        Err(WorldError::BadPackId)
+    ));
+}
+
+/// A rift-sentinel at home with a pilot beside it, hit for half its health.
+fn wounded_sentinel(seed: u64) -> World {
+    let inp = quiet();
+    let mut w = World::new(
+        &files_of(&inp),
+        &CheckContext::default(),
+        options(&inp, seed),
+    )
+    .unwrap();
+    w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+        .unwrap();
+    w.set_player(1, pilot(4850, 4800));
+    w.step(0);
+    let hp = w.summary()[0]["hp"].as_i64().unwrap();
+    w.hit(0, 1, None, "bullet", hp / 2);
+    w.step(1);
+    w
+}
+
+#[test]
+fn kill_pays_rewards_unless_asked_not_to() {
+    for (mode, paid) in [(KillMode::Rewards, true), (KillMode::NoRewards, false)] {
+        let mut w = wounded_sentinel(3);
+        w.kill(0, Some(7), mode);
+        w.step(2);
+        let l = log(&w);
+        let deaths = evs(&l, "death");
+        assert_eq!(deaths.len(), 1);
+        assert_eq!(deaths[0]["tick"], json!(2));
+        assert_eq!(deaths[0]["killer"], json!(7));
+        assert_eq!(deaths[0]["contributors"], json!([1]));
+        assert_eq!(!evs(&l, "xp").is_empty(), paid, "{mode:?}");
+        assert_eq!(w.summary()[0]["alive"], json!(false));
+        assert_eq!(w.summary()[0]["hp"], json!(0));
+    }
+    // a kill with no one to credit
+    let mut w = wounded_sentinel(3);
+    w.kill(0, None, KillMode::Rewards);
+    w.step(2);
+    assert_eq!(evs(&log(&w), "death")[0]["killer"], Value::Null);
+}
+
+#[test]
+fn a_killed_encounter_respawns_as_after_a_killing_hit() {
+    let inp = quiet();
+    let run = |kill: bool| {
+        let mut w =
+            World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 5)).unwrap();
+        w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+        w.set_player(1, pilot(4800, 4600));
+        // the encounter respawns 600 s (60,000 ticks) after its defeat
+        for t in 0..=60_400 {
+            if t == 300 {
+                if kill {
+                    w.kill(0, Some(1), KillMode::Rewards);
+                } else {
+                    w.hit(0, 1, None, "thor", 1_000_000);
+                }
+            }
+            w.step(t);
+        }
+        let l = log(&w);
+        let pick = |ev: &str| -> Vec<Value> {
+            evs(&l, ev)
+                .into_iter()
+                .map(|e| json!([e["tick"], e["npc"], e["state"]]))
+                .collect()
+        };
+        (pick("death"), pick("encounter"), pick("spawn"))
+    };
+    let (deaths, enc, spawns) = run(true);
+    assert_eq!(deaths.len(), 1);
+    assert!(enc.iter().any(|e| e[2] == "defeated"));
+    assert_eq!(spawns.len(), 2, "spawned, then respawned");
+    assert_eq!(run(false), (deaths, enc, spawns));
+}
+
+#[test]
+fn reset_returns_an_npc_to_its_spawn_state() {
+    let mut w = wounded_sentinel(4);
+    let before = w.summary()[0].clone();
+    assert!(before["hp"].as_i64() < before["hp_max"].as_i64());
+    w.reset(0);
+    w.step(2);
+    let after = &w.summary()[0];
+    assert_eq!(after["hp"], after["hp_max"]);
+    let l = log(&w);
+    let r = evs(&l, "reset");
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0]["tick"], json!(2));
+    // at home when reset, before it moves again that tick
+    assert_eq!(
+        (r[0]["x"].clone(), r[0]["y"].clone()),
+        (json!(4800), json!(4800))
+    );
+    assert_eq!(r[0]["hp"], after["hp_max"]);
+}
+
+#[test]
+fn reset_mid_encounter_resets_the_encounter() {
+    let inp = quiet();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 6)).unwrap();
+    w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+    w.set_player(1, pilot(4800, 4600));
+    for t in 0..=200 {
+        if t == 50 {
+            w.hit(0, 1, None, "bullet", 2000);
+        }
+        w.step(t);
+    }
+    let engaged = |w: &World| {
+        evs(&log(w), "encounter")
+            .iter()
+            .filter(|e| e["state"] == "engaged")
+            .count()
+    };
+    assert_eq!(engaged(&w), 1);
+    w.reset(0);
+    w.step(201);
+    let l = log(&w);
+    let states: Vec<&Value> = evs(&l, "encounter")
+        .into_iter()
+        .filter(|e| e["tick"] == json!(201))
+        .map(|e| &e["state"])
+        .collect();
+    // the pilot is still in the trigger, so it engages again at once
+    assert_eq!(states[..2], [&json!("resetting"), &json!("idle")]);
+    let s = &w.summary()[0];
+    assert_eq!(s["hp"], s["hp_max"]);
+}
+
+#[test]
+fn positions_and_damage_are_clamped() {
+    let inp = quiet();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 0)).unwrap();
+    w.set_player(1, pilot(-500, 99_999));
+    w.step(0);
+    assert_eq!(w.players()[0].pos(0), (0, 16383));
+
+    // damage past the limit is the limit
+    let mut a = wounded_sentinel(8);
+    let mut b = wounded_sentinel(8);
+    a.hit(0, 1, None, "bullet", i64::MAX);
+    b.hit(0, 1, None, "bullet", oss_npc::engine::MAX_HIT_DAMAGE);
+    a.step(2);
+    b.step(2);
+    assert_eq!(log(&a), log(&b));
+    assert!(evs(&log(&a), "death").len() == 1);
+}
+
+#[test]
+fn a_negative_hit_is_refused() {
+    let mut w = wounded_sentinel(9);
+    // pilot 2 joins, beside the sentinel, and only ever hits for less than nothing
+    w.set_player(2, pilot(4750, 4800));
+    w.step(2);
+    let before = w.summary()[0].clone();
+    let events = w.events().len();
+    w.hit(0, 2, None, "thor", -100);
+    w.hit(0, 2, None, "thor", i64::MIN);
+    w.step(3);
+    assert_eq!(w.summary()[0]["hp"], before["hp"]);
+    assert!(evs(&log(&w)[events..], "hit").is_empty());
+    // pilot 2 gained no threat and no share: a kill credits pilot 1 alone
+    assert_eq!(w.summary()[0]["target"], json!(1));
+    w.kill(0, None, KillMode::Rewards);
+    w.step(4);
+    let l = log(&w);
+    assert_eq!(evs(&l, "death")[0]["contributors"], json!([1]));
+    let xp: Vec<&Value> = evs(&l, "xp").iter().map(|e| &e["pid"]).collect();
+    assert_eq!(xp, [&json!(1)]);
+}
+
+#[test]
+fn a_heal_is_capped_at_full_health() {
+    let mut w = wounded_sentinel(9);
+    let s = w.summary()[0].clone();
+    let (hp, max) = (s["hp"].as_i64().unwrap(), s["hp_max"].as_i64().unwrap());
+    w.heal(0, 100);
+    w.step(2);
+    assert_eq!(w.summary()[0]["hp"].as_i64().unwrap(), hp + 100);
+    w.heal(0, i64::MAX);
+    w.heal(0, -5000);
+    w.step(3);
+    assert_eq!(w.summary()[0]["hp"].as_i64().unwrap(), max);
+    let l = log(&w);
+    let heals: Vec<(Value, Value)> = evs(&l, "heal")
+        .iter()
+        .map(|e| (e["tick"].clone(), e["amount"].clone()))
+        .collect();
+    assert_eq!(
+        heals,
+        [
+            (json!(2), json!(100)),
+            (json!(3), json!(max - hp - 100)),
+            (json!(3), json!(0))
+        ]
+    );
+    // a heal is no contribution
+    w.kill(0, None, KillMode::Rewards);
+    w.step(4);
+    assert_eq!(evs(&log(&w), "death")[0]["contributors"], json!([1]));
+}
+
+#[test]
+fn host_calls_past_the_queue_limit_are_dropped_and_counted() {
+    let inp = quiet();
+    let opts = WorldOptions {
+        max_inputs: 3,
+        ..options(&inp, 2)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+        .unwrap();
+    w.set_player(1, pilot(4850, 4800));
+    for _ in 0..5 {
+        w.hit(0, 1, None, "thor", 1);
+    }
+    assert_eq!(w.dropped_inputs(), 3);
+    w.step(0);
+    assert_eq!(evs(&log(&w), "hit").len(), 2);
+    // the queue is empty again after a step
+    w.hit(0, 1, None, "thor", 1);
+    w.step(1);
+    assert_eq!(evs(&log(&w), "hit").len(), 3);
+    assert_eq!(w.dropped_inputs(), 3);
+}
+
+#[test]
+fn death_and_leave_clear_threat_as_script_entries_do() {
+    // pilot 1 out-threats pilot 2, then dies (or leaves, or is removed) and
+    // is back before the next step: its threat is gone all the same, so the
+    // sentinel turns to pilot 2. (Each NPC update also drops threat on
+    // players who are not alive and present, so only a return within the
+    // same step shows the removal.)
+    let inp = quiet();
+    for change in ["death", "leave", "remove"] {
+        let mut w =
+            World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 1)).unwrap();
+        w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+            .unwrap();
+        w.set_player(1, pilot(4850, 4800));
+        w.set_player(2, pilot(4750, 4800));
+        for t in 0..=300 {
+            match t {
+                10 => w.hit(0, 1, None, "thor", 1000),
+                12 => w.hit(0, 2, None, "thor", 10),
+                100 => match change {
+                    "death" => w.set_player(
+                        1,
+                        PlayerState {
+                            alive: false,
+                            ..pilot(4850, 4800)
+                        },
+                    ),
+                    "leave" => w.set_player(
+                        1,
+                        PlayerState {
+                            present: false,
+                            ..pilot(4850, 4800)
+                        },
+                    ),
+                    _ => w.remove_player(1),
+                },
+                _ => {}
+            }
+            if t == 100 {
+                w.set_player(1, pilot(4850, 4800));
+            }
+            w.step(t);
+            if t == 50 {
+                assert_eq!(w.summary()[0]["target"], json!(1), "{change}");
+            }
+        }
+        assert_eq!(w.summary()[0]["target"], json!(2), "{change}");
+    }
+}
+
+#[test]
+fn dead_npcs_are_dropped_and_indexes_never_reused() {
+    let inp = quiet();
+    let opts = WorldOptions {
+        reap: true,
+        ..options(&inp, 2)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    w.set_player(1, pilot(100, 100));
+    for k in 0..200 {
+        let i = w
+            .spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+            .unwrap();
+        assert_eq!(i, k);
+        w.kill(i, None, KillMode::NoRewards);
+        w.step(k as i64);
+        // a call on a dropped NPC is ignored
+        w.hit(i, 1, None, "bullet", 10);
+        w.reset(i);
+        w.kill(i, None, KillMode::Rewards);
+        w.despawn(i);
+    }
+    w.step(200);
+    assert_eq!(w.summary(), json!([]));
+    // without reaping every NPC is kept
+    let mut keep = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 2)).unwrap();
+    for k in 0..5 {
+        let i = keep
+            .spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+            .unwrap();
+        keep.kill(i, None, KillMode::NoRewards);
+        keep.step(k);
+    }
+    assert_eq!(keep.summary().as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn a_full_log_counts_what_it_drops() {
+    let inp = quiet();
+    let opts = WorldOptions {
+        max_events: 10,
+        ..options(&inp, 2)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    w.set_player(1, pilot(4850, 4800));
+    w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+        .unwrap();
+    for t in 0..100 {
+        w.hit(0, 1, None, "bullet", 1);
+        w.step(t);
+    }
+    assert_eq!(w.events().len(), 10);
+    let dropped = w.dropped_events();
+    assert!(dropped >= 90, "{dropped}");
+    assert_eq!(w.take_events().len(), 10);
+    w.hit(0, 1, None, "bullet", 1);
+    w.step(100);
+    assert!(!w.events().is_empty());
+    assert_eq!(w.dropped_events(), dropped);
+}
+
+#[test]
+fn a_spawner_logs_one_refusal_until_a_spawn_succeeds() {
+    let inp = rift_input();
+    let opts = WorldOptions {
+        zone: ZoneLimits {
+            max_per_arena: 1,
+            ..ZoneLimits::default()
+        },
+        ..options(&inp, 3)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    for t in 0..=10_000 {
+        w.step(t);
+    }
+    let l = log(&w);
+    // the drone spawner places one of its three, then is refused, again at
+    // every respawn period, but logs it once
+    assert_eq!(evs(&l, "spawn").len(), 1);
+    assert_eq!(evs(&l, "spawn_refused").len(), 1);
+    // once the drone dies, a spawn succeeds and a new refusal is logged
+    w.kill(0, None, KillMode::NoRewards);
+    for t in 10_001..=20_000 {
+        w.step(t);
+    }
+    let l = log(&w);
+    assert_eq!(evs(&l, "spawn").len(), 2);
+    assert_eq!(evs(&l, "spawn_refused").len(), 2);
+    // direct spawns are each logged
+    for _ in 0..3 {
+        assert_eq!(w.spawn("scrap-drone", (2100, 2100), BTreeMap::new()), None);
+    }
+    assert_eq!(evs(&log(&w), "spawn_refused").len(), 5);
+}
+
+/// A pattern of 1000 shots, a failing condition and behaviour.
+struct Noisy;
+
+impl Scripts for Noisy {
+    fn condition(&mut self, _name: &str) -> Result<bool, ScriptError> {
+        Err(ScriptError::Timeout)
+    }
+    fn pattern(
+        &mut self,
+        name: &str,
+        _npc: usize,
+        _call: usize,
+        out: &mut ShotSink,
+    ) -> Result<(), ScriptError> {
+        if name == "broken" {
+            return Err(ScriptError::Failed("attempt to index a nil value".into()));
+        }
+        for k in 0..1000 {
+            out.push(Shot {
+                rot: k,
+                dx: 1_000_000,
+                dy: -1_000_000,
+            });
+        }
+        Ok(())
+    }
+    fn behaviour(&mut self, _: &str, _: usize, _: i64) -> Result<Option<Waypoint>, ScriptError> {
+        Err(ScriptError::Failed("boom".into()))
+    }
+}
+
+fn scripted(pattern: &str) -> World {
+    let npc = format!(
+        "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nhooks = \"scripts/s.lua\"\n\
+         [stats]\nhp = 1000\nship = 3\nspeed = 200\n\
+         [behaviour]\ninitial = \"drift\"\naggro_radius = 2000\n\
+         states = [ {{ id = \"drift\", kind = \"script\", fn = \"drift\" }} ]\n\
+         [[skill]]\nid = \"gated\"\ncooldown_ms = 1000\nunfair_ok = true\nwhen = \"script:ready\"\n\
+         steps = [ {{ do = \"emit\", pattern = \"script:{pattern}\", shots = 1 }} ]\n\
+         [[skill]]\nid = \"always\"\ncooldown_ms = 1000\nunfair_ok = true\n\
+         steps = [ {{ do = \"emit\", pattern = \"script:{pattern}\", shots = 1 }} ]\n"
+    );
+    let pack = parse_pack([
+        ("server/npcs/s.npc.toml".to_string(), npc),
+        ("server/scripts/s.lua".to_string(), "-- hooks\n".to_string()),
+    ]);
+    let opts = WorldOptions {
+        scripts: Some(Box::new(Noisy)),
+        ..WorldOptions::default()
+    };
+    let mut w = World::new(&pack, &CheckContext::default(), opts).unwrap_or_else(|e| panic!("{e}"));
+    w.set_player(1, pilot(1100, 1000));
+    w.spawn("s", (1000, 1000), BTreeMap::new()).unwrap();
+    for t in 0..=150 {
+        w.step(t);
+    }
+    w
+}
+
+#[test]
+fn a_pattern_keeps_only_its_budget_and_counts_the_rest() {
+    let w = scripted("fan");
+    let l = log(&w);
+    let emits = evs(&l, "emit");
+    assert!(!emits.is_empty());
+    let first = emits[0];
+    // EmitsPerNpc is 60 a second
+    assert_eq!(first["rot"].as_array().unwrap().len(), 60);
+    assert_eq!(first["at"].as_array().unwrap().len(), 60);
+    assert_eq!(first["dropped"], json!(940));
+    // offsets are clamped to 4096 px
+    assert_eq!(first["at"][0], json!([1000 + 4096, 1000 - 4096]));
+}
+
+#[test]
+fn script_failures_are_logged_and_answer_nothing() {
+    let w = scripted("broken");
+    let l = log(&w);
+    let errors = evs(&l, "script_error");
+    let has = |name: &str, error: &str| {
+        errors
+            .iter()
+            .any(|e| e["name"] == name && e["error"] == error && e["npc"] == json!(0))
+    };
+    assert!(has("ready", "timeout"), "{errors:?}");
+    assert!(has("drift", "failed"));
+    assert!(has("broken", "failed"));
+    // the failing pattern fires nothing, and the NPC stays put
+    assert!(evs(&l, "emit").is_empty());
+    assert_eq!(w.summary()[0]["x"], json!(1000));
+}
+
+// ---------------------------------------------------------------- regions
+
+/// A 4×4-tile L (its top-right quarter missing) and a 5×5 ring around a
+/// one-tile hole, at the rift pack's places.
+fn tile_regions(inp: &Value) -> BTreeMap<String, Region> {
+    let mut r = pixel_regions(inp);
+    // drone field: 2000..3200 × 2000..2900 as tiles 125..200 × 125..181, minus its top-right quarter
+    r.insert(
+        "drone_field".into(),
+        Region::from_tile_rects(&[(125, 125, 37, 28), (125, 153, 75, 28)]).unwrap(),
+    );
+    // rift: tiles 250..350 square, minus the hole 290..310 around rift_centre
+    r.insert(
+        "rift".into(),
+        Region::from_tile_rects(&[
+            (250, 250, 100, 40),
+            (250, 310, 100, 40),
+            (250, 290, 40, 20),
+            (310, 290, 40, 20),
+        ])
+        .unwrap(),
+    );
+    r
+}
+
+#[test]
+fn spawner_points_land_in_the_shape_not_its_notch() {
+    let inp = rift_input();
+    let l_shape = &tile_regions(&inp)["drone_field"];
+    for seed in 0..200 {
+        let opts = WorldOptions {
+            regions: tile_regions(&inp),
+            ..options(&inp, seed)
+        };
+        let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+        w.step(0);
+        let l = log(&w);
+        let spawns = evs(&l, "spawn");
+        // max_alive 9: three groups of three
+        assert_eq!(spawns.len(), 9);
+        for s in spawns {
+            let (x, y) = (s["x"].as_i64().unwrap(), s["y"].as_i64().unwrap());
+            assert!(l_shape.contains(x, y), "seed {seed}: ({x}, {y})");
+        }
+    }
+}
+
+#[test]
+fn wandering_drones_pause_only_inside_the_shape() {
+    // a drone at rest is at a wander point; over a long run with samples every
+    // tick, every position where it stood still is inside the L
+    let inp = rift_input();
+    let l_shape = &tile_regions(&inp)["drone_field"];
+    for seed in 0..10 {
+        let opts = WorldOptions {
+            regions: tile_regions(&inp),
+            sample_every: 1,
+            ..options(&inp, seed)
+        };
+        let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+        for t in 0..=6000 {
+            w.step(t);
+        }
+        let l = log(&w);
+        // a drone that stays on one pixel for 10 ticks is pausing at a wander
+        // point (moving at 1.2 px a tick, it never stays on one for 2)
+        let mut last: BTreeMap<i64, ((i64, i64), u32)> = BTreeMap::new();
+        let mut rests = 0;
+        for p in evs(&l, "pos") {
+            let n = p["npc"].as_i64().unwrap();
+            let at = (p["x"].as_i64().unwrap(), p["y"].as_i64().unwrap());
+            let e = last.entry(n).or_insert((at, 0));
+            *e = if e.0 == at { (at, e.1 + 1) } else { (at, 0) };
+            if e.1 == 10 {
+                rests += 1;
+                assert!(l_shape.contains(at.0, at.1), "seed {seed}: {at:?}");
+            }
+        }
+        assert!(rests > 20, "{rests}");
+    }
+}
+
+#[test]
+fn a_leash_region_with_a_hole_pulls_back_from_the_hole() {
+    // Vesper holds at rift_centre, which is in the ring's hole: outside the
+    // region though inside its box
+    let inp = rift_input();
+    let run = |regions: BTreeMap<String, Region>| {
+        let opts = WorldOptions {
+            regions,
+            ..options(&inp, 1)
+        };
+        let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+        w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+        for t in 0..=100 {
+            w.step(t);
+        }
+        evs(&log(&w), "leash").len()
+    };
+    assert_eq!(run(pixel_regions(&inp)), 0);
+    assert!(run(tile_regions(&inp)) > 0);
+}
+
+#[test]
+fn the_json_tile_form_matches_typed_regions() {
+    let mut inp = rift_input();
+    inp["regions"]["drone_field"] = json!({ "tiles": [[125, 125, 37, 28], [125, 153, 75, 28]] });
+    inp["seed"] = json!(4);
+    inp["ticks"] = json!(3000);
+    inp["sample_every"] = json!(25);
+    let want = run_npc_json(&inp).unwrap();
+    let mut w = World::new(
+        &files_of(&inp),
+        &CheckContext::default(),
+        WorldOptions {
+            regions: tile_regions(&rift_input())
+                .into_iter()
+                .filter(|(k, _)| k != "rift")
+                .chain([(
+                    "rift".to_string(),
+                    pixel_regions(&rift_input())["rift"].clone(),
+                )])
+                .collect(),
+            ..options(&rift_input(), 4)
+        },
+    )
+    .unwrap();
+    for t in 0..=3000 {
+        w.step(t);
+    }
+    assert_eq!(json!(log(&w)), want["events"]);
+
+    // and a bad tile form is refused
+    inp["regions"]["drone_field"] = json!({ "tiles": [[0, 0, 0, 1]] });
+    assert!(run_npc_json(&inp).is_err());
+}
+
+#[test]
+fn a_region_from_an_elvl_map_has_the_same_tiles() {
+    use oss_formats::elvl::{Chunk, Metadata};
+    use oss_formats::{Level, RegionBitmap};
+    // an L and a ring, as tiles
+    let l_rects = [(10, 10, 3, 2), (10, 12, 6, 3)];
+    let ring_rects = [
+        (40, 40, 5, 1),
+        (40, 44, 5, 1),
+        (40, 41, 1, 3),
+        (44, 41, 1, 3),
+    ];
+    let mut level = Level {
+        tileset: None,
+        metadata: None,
+        tiles: Vec::new(),
+        trailing: Vec::new(),
+    };
+    let mut chunks = Vec::new();
+    for (name, rects) in [("l", &l_rects[..]), ("ring", &ring_rects[..])] {
+        let mut bmp = RegionBitmap::new();
+        for &(x, y, w, h) in rects {
+            for ty in y..y + h {
+                for tx in x..x + w {
+                    bmp.set(tx, ty, true);
+                }
+            }
+        }
+        chunks.push(Chunk::Region(oss_formats::Region::new(name, &bmp)));
+    }
+    level.metadata = Some(Metadata {
+        reserved: 0,
+        chunks,
+    });
+    let parsed = Level::parse(&level.to_bytes()).unwrap();
+    let regions = map_regions(&parsed).unwrap();
+    let as_i64 = |r: &[(u32, u32, u32, u32)]| -> Vec<(i64, i64, i64, i64)> {
+        r.iter()
+            .map(|&(a, b, c, d)| (a.into(), b.into(), c.into(), d.into()))
+            .collect()
+    };
+    assert_eq!(
+        regions["l"],
+        Region::from_tile_rects(&as_i64(&l_rects)).unwrap()
+    );
+    assert_eq!(
+        regions["ring"],
+        Region::from_tile_rects(&as_i64(&ring_rects)).unwrap()
+    );
+    assert!(!regions["ring"].contains(42 * 16, 42 * 16));
+}
+
+#[test]
+fn a_shot_sink_keeps_its_room_and_counts_every_shot() {
+    let mut sink = ShotSink::new(3);
+    let pushed: Vec<bool> = (0..10)
+        .map(|k| {
+            sink.push(Shot {
+                rot: k,
+                dx: 0,
+                dy: 0,
+            })
+        })
+        .collect();
+    assert_eq!(pushed[..3], [true, true, false]);
+    assert_eq!(sink.shots().len(), 3);
+    assert_eq!(sink.total(), 10);
+    assert_eq!(sink.room(), 0);
+}
+
+#[test]
+fn npcs_after_a_dropped_one_are_still_found() {
+    let inp = quiet();
+    let opts = WorldOptions {
+        reap: true,
+        ..options(&inp, 2)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    w.set_player(1, pilot(100, 100));
+    for _ in 0..6 {
+        w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new())
+            .unwrap();
+    }
+    w.kill(1, None, KillMode::NoRewards);
+    w.kill(4, None, KillMode::NoRewards);
+    w.step(0);
+    let held: Vec<Value> = w
+        .summary()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["npc"].clone())
+        .collect();
+    assert_eq!(held, [json!(0), json!(2), json!(3), json!(5)]);
+    for i in [0, 2, 3, 5] {
+        w.hit(i, 1, None, "thor", 7);
+    }
+    w.step(1);
+    let l = log(&w);
+    let hit: Vec<Value> = evs(&l, "hit").iter().map(|e| e["npc"].clone()).collect();
+    assert_eq!(hit, [json!(0), json!(2), json!(3), json!(5)]);
+    assert_eq!(
+        w.spawn("rift-sentinel", (4800, 4800), BTreeMap::new()),
+        Some(6)
+    );
+}
+
+/// A behaviour that heads far off the map's right edge.
+struct OffMap;
+
+impl Scripts for OffMap {
+    fn condition(&mut self, _: &str) -> Result<bool, ScriptError> {
+        Ok(false)
+    }
+    fn pattern(
+        &mut self,
+        _: &str,
+        _: usize,
+        _: usize,
+        _: &mut ShotSink,
+    ) -> Result<(), ScriptError> {
+        Ok(())
+    }
+    fn behaviour(&mut self, _: &str, _: usize, _: i64) -> Result<Option<Waypoint>, ScriptError> {
+        Ok(Some(Waypoint {
+            to: (1_000_000, -1_000_000),
+            speed: Some(400),
+        }))
+    }
+}
+
+#[test]
+fn a_script_waypoint_off_the_map_stops_at_its_edge() {
+    let npc = "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"neutral\"\nhooks = \"scripts/w.lua\"\n\
+               [stats]\nhp = 100\nship = 1\nspeed = 200\n\
+               [behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"script\", fn = \"away\" } ]\n";
+    let pack = parse_pack([
+        ("server/npcs/w.npc.toml".to_string(), npc.to_string()),
+        ("server/scripts/w.lua".to_string(), "-- hooks\n".to_string()),
+    ]);
+    let opts = WorldOptions {
+        scripts: Some(Box::new(OffMap)),
+        ..WorldOptions::default()
+    };
+    let mut w = World::new(&pack, &CheckContext::default(), opts).unwrap();
+    w.spawn("w", (16300, 80), BTreeMap::new()).unwrap();
+    for t in 0..=300 {
+        w.step(t);
+    }
+    assert_eq!(w.summary()[0]["x"], json!(16383));
+    assert_eq!(w.summary()[0]["y"], json!(0));
+}

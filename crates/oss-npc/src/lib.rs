@@ -11,7 +11,9 @@
 //! - [`mod@check`]: `check_npc_pack`, the pack checker. It reads a pack's NPC,
 //!   places, rewards, loot, spawner and quest files and reports their problems,
 //!   the NPCs and quests that passed, and the settings the pack adds.
-//! - [`mod@engine`]: `run_npc`, the NPC engine: a [`World`] stepped in 10 ms ticks.
+//! - [`mod@engine`]: `run_npc`, the NPC engine: a [`World`] stepped in 10 ms ticks,
+//!   built from a `run_npc` input or, in a game server, from typed values and
+//!   driven by host calls.
 //! - [`mod@quest`]: reserved for the quest engine.
 //!
 //! ```
