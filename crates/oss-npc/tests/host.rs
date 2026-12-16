@@ -1091,14 +1091,15 @@ fn a_room_of_0_holds_a_spawner_until_room_is_given() {
     }
     assert_eq!(spawned(&w, "scrap-drone"), 0);
     assert_eq!(refusals(&w), 1, "logged once for the spawner");
-    let waiting = w.take_waiting();
-    assert!(!waiting.is_empty());
-    assert!(waiting.iter().all(|x| *x
-        == Waiting {
+    // its group of three, refused: one entry
+    assert_eq!(
+        w.take_waiting(),
+        vec![Waiting {
             id: "scrap-drone".into(),
             prominence: 0,
             from: SpawnFrom::Spawner(0),
-        }));
+        }]
+    );
     // room for two of its group of three: at its next try, 45 s
     // (respawn_s) on, two come and the third waits
     w.set_room(Some(2));
@@ -1140,13 +1141,15 @@ fn summon_with_room(room: Option<usize>) -> (usize, Vec<Waiting>) {
 fn a_room_of_0_refuses_a_summon_and_room_lets_it_happen() {
     let (drones, waiting) = summon_with_room(Some(0));
     assert_eq!(drones, 0);
-    assert_eq!(waiting.len(), 3, "{waiting:?}");
-    assert!(waiting.iter().all(|x| *x
-        == Waiting {
+    // three refused in one step: one entry
+    assert_eq!(
+        waiting,
+        vec![Waiting {
             id: "scrap-drone".into(),
             prominence: 0,
             from: SpawnFrom::Summon(0),
-        }));
+        }]
+    );
     assert_eq!(summon_with_room(Some(3)), (3, Vec::new()));
     assert_eq!(summon_with_room(None), (3, Vec::new()));
 }
@@ -1159,7 +1162,8 @@ fn a_room_of_0_holds_an_encounter_respawn_until_room_is_given() {
     w.set_player(1, pilot(4800, 4600));
     w.set_room(Some(0));
     // it respawns 600 s (60,000 ticks) after its defeat
-    for t in 0..=60_400 {
+    // due at about tick 60,300; it waits 300 ticks
+    for t in 0..=60_600 {
         if t == 300 {
             w.kill(0, Some(1), KillMode::Rewards);
         }
@@ -1167,16 +1171,17 @@ fn a_room_of_0_holds_an_encounter_respawn_until_room_is_given() {
     }
     assert_eq!(spawned(&w, "vesper"), 1, "the host's spawn only");
     assert_eq!(refusals(&w), 1, "logged once while it waits");
-    let waiting = w.take_waiting();
-    assert!(waiting.len() > 100, "tried each tick: {}", waiting.len());
-    assert!(waiting.iter().all(|x| *x
-        == Waiting {
+    // tried each tick for 300 ticks, never drained: one entry
+    assert_eq!(
+        w.take_waiting(),
+        vec![Waiting {
             id: "vesper".into(),
             prominence: 4,
             from: SpawnFrom::Respawn(0),
-        }));
+        }]
+    );
     w.set_room(Some(1));
-    w.step(60_401);
+    w.step(60_601);
     assert_eq!(spawned(&w, "vesper"), 2);
     let l = log(&w);
     let last = evs(&l, "spawn").last().cloned().cloned().unwrap();

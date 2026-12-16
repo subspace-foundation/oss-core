@@ -1314,7 +1314,9 @@ impl World {
     /// next call: at most `room` more (`None`: no bound beyond its limit,
     /// the default). A spawn past it is refused as one past the limit is
     /// (`spawn_refused`, `why = "limit"`, logged once per spawner, and once
-    /// per waiting respawn), and is reported by [`World::take_waiting`].
+    /// per waiting respawn), and is reported by [`World::take_waiting`]. A
+    /// spawn refused for the world's own limit (`ZoneLimits`) is not
+    /// reported there: only the room's refusals are.
     ///
     /// A host applying a limit across several worlds sets each one's room
     /// before its step.
@@ -1322,9 +1324,11 @@ impl World {
         self.room = room;
     }
 
-    /// The spawns the room refused since the last call, in the order they
-    /// were tried. A spawner short of NPCs, and a waiting respawn, try again
-    /// at their next chance, and are reported again if refused.
+    /// The spawns the room refused since the last call, once each per source
+    /// and NPC id, in the order first refused. A spawner short of NPCs, and a
+    /// waiting respawn, try again at their next chance; one refused again
+    /// before this call is not listed twice, so the list is bounded by the
+    /// pack's spawners, NPCs and ids however long the host waits to call.
     pub fn take_waiting(&mut self) -> Vec<Waiting> {
         std::mem::take(&mut self.waiting)
     }
@@ -1349,6 +1353,15 @@ impl World {
             .get(nid)
             .map(|d| iv(d.get("prominence")));
         let prominence = self.npc_prominence(nid).or(d).unwrap_or(0);
+        if let Some(w) = self
+            .waiting
+            .iter_mut()
+            .find(|w| w.from == from && w.id == nid)
+        {
+            // its prominence may have changed meanwhile
+            w.prominence = prominence;
+            return;
+        }
         self.waiting.push(Waiting {
             id: nid.to_string(),
             prominence,
