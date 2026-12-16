@@ -16,7 +16,9 @@
 //! ([`World::set_player`]) and passes its calls ([`World::hit`],
 //! [`World::kill`], [`World::reset`], ...); they apply at the start of the
 //! step, in call order, as `run_npc`'s script entries do. After it, the host
-//! takes the step's events ([`World::take_events`]).
+//! takes the step's events ([`World::take_events`]). A host running several
+//! worlds under one limit bounds each one's spawns with [`World::set_room`],
+//! and reads the spawns it refused with [`World::take_waiting`].
 //!
 //! ```
 //! use std::collections::BTreeMap;
@@ -65,5 +67,6 @@ pub use host::{
 pub use num::{PPM, ROT, Rng, fdiv, isqrt, ppm, rot_of_mdeg, rot_toward, tdiv};
 pub use region::{MAP_TILES, MAX_REGION_RECTS, Region, RegionError, TILE_PX, map_regions};
 pub use world::{
-    Event, JsonScripts, Player, ScriptError, Scripts, Shot, ShotSink, Waypoint, World, run_npc_json,
+    Event, JsonScripts, Player, ScriptError, Scripts, Shot, ShotSink, SpawnFrom, Waiting, Waypoint,
+    World, run_npc_json,
 };

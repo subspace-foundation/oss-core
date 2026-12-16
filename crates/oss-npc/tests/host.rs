@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use oss_npc::engine::{
     Event, KillMode, PlayerData, PlayerState, Region, ScriptError, Scripts, Shot, ShotSink,
-    Waypoint, WorldError, WorldOptions, ZoneLimits, map_regions,
+    SpawnFrom, Waiting, Waypoint, WorldError, WorldOptions, ZoneLimits, map_regions,
 };
 use oss_npc::{CheckContext, World, parse_pack, run_npc_json};
 use serde_json::{Value, json};
@@ -1068,4 +1068,121 @@ fn a_script_waypoint_off_the_map_stops_at_its_edge() {
     }
     assert_eq!(w.summary()[0]["x"], json!(16383));
     assert_eq!(w.summary()[0]["y"], json!(0));
+}
+
+fn spawned(w: &World, id: &str) -> usize {
+    evs(&log(w), "spawn")
+        .iter()
+        .filter(|e| e["id"] == id)
+        .count()
+}
+
+fn refusals(w: &World) -> usize {
+    evs(&log(w), "spawn_refused").len()
+}
+
+#[test]
+fn a_room_of_0_holds_a_spawner_until_room_is_given() {
+    let inp = rift_input();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 3)).unwrap();
+    w.set_room(Some(0));
+    for t in 0..50 {
+        w.step(t);
+    }
+    assert_eq!(spawned(&w, "scrap-drone"), 0);
+    assert_eq!(refusals(&w), 1, "logged once for the spawner");
+    let waiting = w.take_waiting();
+    assert!(!waiting.is_empty());
+    assert!(waiting.iter().all(|x| *x
+        == Waiting {
+            id: "scrap-drone".into(),
+            prominence: 0,
+            from: SpawnFrom::Spawner(0),
+        }));
+    // room for two of its group of three: at its next try, 45 s
+    // (respawn_s) on, two come and the third waits
+    w.set_room(Some(2));
+    for t in 50..4600 {
+        w.step(t);
+    }
+    assert_eq!(spawned(&w, "scrap-drone"), 2);
+    assert_eq!(w.take_waiting().len(), 1);
+    // no bound: it fills up
+    w.set_room(None);
+    for t in 4600..20_000 {
+        w.step(t);
+    }
+    assert_eq!(spawned(&w, "scrap-drone"), 9);
+    assert!(w.take_waiting().is_empty());
+}
+
+/// Vesper wounded below a third of its health with room `room` from the
+/// start of the fight: its phase II exit summons three scrap drones. The
+/// drones spawned, and what waited.
+fn summon_with_room(room: Option<usize>) -> (usize, Vec<Waiting>) {
+    let inp = quiet();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 5)).unwrap();
+    w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+    w.set_room(room);
+    let mut waiting = Vec::new();
+    for t in 0..6000 {
+        w.set_player(1, pilot(4800, 4600));
+        if t >= 100 && t % 100 == 0 {
+            w.hit(0, 1, None, "bullet", 1000);
+        }
+        w.step(t);
+        waiting.extend(w.take_waiting());
+    }
+    (spawned(&w, "scrap-drone"), waiting)
+}
+
+#[test]
+fn a_room_of_0_refuses_a_summon_and_room_lets_it_happen() {
+    let (drones, waiting) = summon_with_room(Some(0));
+    assert_eq!(drones, 0);
+    assert_eq!(waiting.len(), 3, "{waiting:?}");
+    assert!(waiting.iter().all(|x| *x
+        == Waiting {
+            id: "scrap-drone".into(),
+            prominence: 0,
+            from: SpawnFrom::Summon(0),
+        }));
+    assert_eq!(summon_with_room(Some(3)), (3, Vec::new()));
+    assert_eq!(summon_with_room(None), (3, Vec::new()));
+}
+
+#[test]
+fn a_room_of_0_holds_an_encounter_respawn_until_room_is_given() {
+    let inp = quiet();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 5)).unwrap();
+    w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+    w.set_player(1, pilot(4800, 4600));
+    w.set_room(Some(0));
+    // it respawns 600 s (60,000 ticks) after its defeat
+    for t in 0..=60_400 {
+        if t == 300 {
+            w.kill(0, Some(1), KillMode::Rewards);
+        }
+        w.step(t);
+    }
+    assert_eq!(spawned(&w, "vesper"), 1, "the host's spawn only");
+    assert_eq!(refusals(&w), 1, "logged once while it waits");
+    let waiting = w.take_waiting();
+    assert!(waiting.len() > 100, "tried each tick: {}", waiting.len());
+    assert!(waiting.iter().all(|x| *x
+        == Waiting {
+            id: "vesper".into(),
+            prominence: 4,
+            from: SpawnFrom::Respawn(0),
+        }));
+    w.set_room(Some(1));
+    w.step(60_401);
+    assert_eq!(spawned(&w, "vesper"), 2);
+    let l = log(&w);
+    let last = evs(&l, "spawn").last().cloned().cloned().unwrap();
+    assert_eq!(
+        (last["npc"].clone(), last["respawn"].clone()),
+        (json!(0), json!(true))
+    );
+    assert!(w.take_waiting().is_empty());
 }
