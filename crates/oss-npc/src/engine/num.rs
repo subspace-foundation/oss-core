@@ -137,17 +137,20 @@ fn ppm_text(s: &str) -> i64 {
         .filter(char::is_ascii_digit)
         .collect();
     let digits = digits.trim_start_matches('0');
-    // More significant digits than i128 holds: keep 38 of them, round with
-    // the next digit, and add the discarded count to the exponent, so a long
-    // digit string saturates or rounds like the exact value instead of 0.
-    let (d, exp) = if digits.len() > 38 {
-        let mut d = digits[..38].parse::<i128>().unwrap_or(0);
-        if digits.as_bytes()[38] >= b'5' {
-            d += 1;
+    // A digit string that fits i128 is used exactly. Longer ones keep 38
+    // significant digits, round with the next digit, and add the discarded
+    // count to the exponent, so they saturate or round like the exact value
+    // instead of becoming 0.
+    let (d, exp) = match digits.parse::<i128>() {
+        Ok(d) => (d, exp),
+        Err(_) if digits.len() > 38 => {
+            let mut d = digits[..38].parse::<i128>().unwrap_or(0);
+            if digits.as_bytes()[38] >= b'5' {
+                d += 1;
+            }
+            (d, exp.saturating_add((digits.len() - 38) as i32))
         }
-        (d, exp.saturating_add((digits.len() - 38) as i32))
-    } else {
-        (digits.parse::<i128>().unwrap_or(0), exp)
+        Err(_) => (0, exp),
     };
     // value = d × 10^(exp − frac.len()); times 10^6. The shift is taken in i64
     // so that an exponent at either end of i32 cannot overflow it.
@@ -270,6 +273,10 @@ mod tests {
             ppm_text("12345678901234567890123456789012345678901234567890e-45"),
             12_345_678_901
         );
+        // 39 digits that still fit i128 are used exactly. Cut to 38 and rounded
+        // with the 39th, the tail 4999…95 would become 5000…0 and round up.
+        let d39 = format!("1{}4{}5e-26", "0".repeat(18), "9".repeat(18));
+        assert_eq!(ppm_text(&d39), 1_000_000_000_000_000_000);
     }
 
     #[test]
