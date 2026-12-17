@@ -7,6 +7,13 @@
 //!
 //! A goal's optional `sustain` duration counts consecutive qualifying seconds
 //! (1–86400) per player, resetting when a tick is missed.
+//!
+//! The NPCs, balls and flags an attempt spawns are forgotten at the end of the
+//! tick in which the attempt ends, and an NPC also at the end of the tick in
+//! which a `despawn` names it by `@ref`. Until then they behave as before.
+//! Spawn indices are never reused, so a later host event about a forgotten
+//! spawn is ignored, and a trigger or condition no longer sees it.
+//! Positions and distances use widened arithmetic, so no coordinate overflows.
 use crate::{
     CheckContext, Problem, Severity, Value,
     engine::{JsonScripts, Rng, Scripts, ppm},
@@ -16,7 +23,7 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set, VecDeque};
 use std::rc::Rc;
 mod actions;
 mod arena;
-pub use arena::run_quest_json;
+pub use arena::{MAX_TICKS, run_quest_json};
 mod conditions;
 #[cfg(test)]
 mod tests;
@@ -42,8 +49,12 @@ fn fields(v: &J) -> impl Iterator<Item = (&String, &J)> {
 fn fixed(v: &J) -> i64 {
     ppm(&Value::from_json(v))
 }
+// Distances are compared in i128. A square that saturates is beyond any i64 radius.
 fn close(a: Point, b: Point, r: i64) -> bool {
-    (a.0 - b.0).pow(2) + (a.1 - b.1).pow(2) <= r * r
+    let dx = i128::from(a.0) - i128::from(b.0);
+    let dy = i128::from(a.1) - i128::from(b.1);
+    let r = i128::from(r);
+    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy)) <= r * r
 }
 
 mod host;
@@ -155,6 +166,8 @@ struct Spawn {
     id: String,
     pos: Point,
     hp: i64,
+    /// The attempt that spawned it, if any.
+    inst: Option<usize>,
 }
 /// An arena with its own random streams, attempts, timers and player ledgers.
 pub struct Engine {
@@ -170,9 +183,18 @@ pub struct Engine {
     places: Map<String, (String, J)>,
     areas: Set<String>,
     inside: Set<(Pid, String)>,
-    npcs: Vec<Spawn>,
+    // Live quest spawns by index; `spawned` and `balls_made` count every index handed out.
+    npcs: Map<usize, Spawn>,
+    spawned: usize,
+    // Host-reported pack NPCs, limited to the ids in `known_npcs`.
     named_npcs: Map<String, Spawn>,
-    balls: Vec<Option<Pid>>,
+    known_npcs: Set<String>,
+    // Live balls and flags by index: the attempt that spawned it, and its carrier.
+    balls: Map<usize, (usize, Option<Pid>)>,
+    balls_made: usize,
+    // Attempts that ended and NPCs despawned this tick, freed when the tick ends.
+    ended: Vec<usize>,
+    despawned: Vec<usize>,
     schedule: Map<String, i64>,
     world: Map<String, Option<i64>>,
     until: Map<String, Vec<String>>,
@@ -209,8 +231,12 @@ impl Engine {
             _ => Event::Change(v),
         })
     }
+    // Seconds since the Unix epoch; a hostile clock saturates.
+    fn now(&self) -> i64 {
+        self.clock.saturating_add(self.tick / 100)
+    }
     fn day(&self) -> i64 {
-        (self.clock + self.tick / 100).div_euclid(86400)
+        self.now().div_euclid(86400)
     }
     fn schedule(&mut self, id: &str, start: &J) {
         let dt = n(&start["every_s"])
@@ -235,14 +261,21 @@ impl Engine {
         let why = if event {
             active.next().map(|_| "running")
         } else {
-            let Some(p) = pid.and_then(|m| self.players.get(&m)).filter(|p| p.present) else {
+            let Some((m, p)) = pid
+                .and_then(|m| self.players.get(&m).map(|p| (m, p)))
+                .filter(|(_, p)| p.present)
+            else {
                 return;
             };
-            if active.clone().any(|b| b.members.contains(&pid.unwrap())) {
+            if active.clone().any(|b| b.members.contains(&m)) {
                 Some("active")
             } else if active.count() >= 2 {
+                let waiting = (id.to_owned(), m);
+                if self.queue.contains(&waiting) {
+                    return;
+                }
                 if self.queue.len() < self.queue_limit {
-                    self.queue.push_back((id.into(), pid.unwrap()));
+                    self.queue.push_back(waiting);
                     return;
                 }
                 Some("limit")
@@ -368,6 +401,19 @@ impl Engine {
                 p.day.insert(a.name().into(), day);
             }
             p.last.insert(a.name().into(), self.tick);
+        }
+        self.ended.push(a.id);
+    }
+    // Forget what ended or was despawned this tick.
+    fn free(&mut self) {
+        let ended = std::mem::take(&mut self.ended);
+        for i in std::mem::take(&mut self.despawned) {
+            self.npcs.remove(&i);
+        }
+        if !ended.is_empty() {
+            self.npcs
+                .retain(|_, x| x.inst.is_none_or(|inst| !ended.contains(&inst)));
+            self.balls.retain(|_, (inst, _)| !ended.contains(inst));
         }
     }
 }

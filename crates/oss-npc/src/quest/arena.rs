@@ -1,16 +1,40 @@
 use super::*;
 
+/// The longest `run_quest` accepted: one day of ticks.
+pub const MAX_TICKS: i64 = 8_640_000;
+
+// Interpolate from a to b at step/span of the way, rounding down, without overflow.
+// 0 < step <= span, so the result lies between a and b.
+pub(super) fn lerp(a: i64, b: i64, step: i128, span: i128) -> i64 {
+    let d = i128::from(b) - i128::from(a);
+    let (mag, span) = (d.unsigned_abs() * step as u128, span as u128);
+    let q = if d >= 0 {
+        (mag / span) as i128
+    } else {
+        -(mag.div_ceil(span) as i128)
+    };
+    (i128::from(a) + q) as i64
+}
+
 impl Player {
-    fn new(mut data: J) -> Self {
+    fn new(pid: Pid, mut data: J) -> Self {
+        if !data.is_object() {
+            data = json!({ "pid": pid });
+        }
         let mut track: Vec<_> = list(&data["track"])
             .iter()
             .map(|v| (n(&v["tick"]), (n(&v["x"]), n(&v["y"]))))
             .collect();
         track.sort_by_key(|x| x.0);
+        // A ledger of the wrong shape is replaced by its default.
         for (k, v) in fields(
             &json!({"level":1,"ship":1,"xp":0,"credits":0,"flags":[],"titles":[],"looks":[],"banners":[],"wearing":"still","quests":{},"standing":{},"items":{},"records":{},"name":format!("pilot{}",data["pid"])}),
         ) {
-            if data[k].is_null() {
+            let have = &data[k];
+            if have.is_null()
+                || (v.is_array() && !have.is_array())
+                || (v.is_object() && !have.is_object())
+            {
                 data[k] = v.clone()
             }
         }
@@ -31,16 +55,20 @@ impl Player {
             return;
         };
         self.pos = match self.track.get(i) {
-            Some(&(end, b)) if end > start => (
-                a.0 + ((b.0 - a.0) * (t - start)).div_euclid(end - start),
-                a.1 + ((b.1 - a.1) * (t - start)).div_euclid(end - start),
-            ),
+            Some(&(end, b)) if end > start => {
+                let step = i128::from(t) - i128::from(start);
+                let span = i128::from(end) - i128::from(start);
+                (lerp(a.0, b.0, step, span), lerp(a.1, b.1, step, span))
+            }
             _ => a,
         };
     }
     fn summary(&self) -> J {
         let mut v = self.data.clone();
-        v.as_object_mut().unwrap().retain(|k, _| {
+        let Some(fields) = v.as_object_mut() else {
+            return v;
+        };
+        fields.retain(|k, _| {
             matches!(
                 k.as_str(),
                 "pid"
@@ -59,11 +87,14 @@ impl Player {
             )
         });
         for key in ["flags", "titles", "looks", "banners"] {
-            let arr = v[key].as_array_mut().unwrap();
-            arr.sort_by(|a, b| s(a).cmp(s(b)));
-            arr.dedup()
+            if let Some(arr) = v[key].as_array_mut() {
+                arr.sort_by(|a, b| s(a).cmp(s(b)));
+                arr.dedup()
+            }
         }
-        v["items"].as_object_mut().unwrap().retain(|_, v| n(v) != 0);
+        if let Some(items) = v["items"].as_object_mut() {
+            items.retain(|_, v| n(v) != 0);
+        }
         v
     }
 }
@@ -80,6 +111,7 @@ impl Engine {
             return Err(report.problems);
         }
         let pack = pack.borrow();
+        let mut known_npcs: Set<String> = report.npcs.iter().map(|x| x.id.clone()).collect();
         let mut banners = Map::new();
         for id in pack.uses_banners.iter().flatten() {
             if let Some(keys) = pack.banner_packs.as_ref().and_then(|b| b.get(id)) {
@@ -110,7 +142,7 @@ impl Engine {
             )),
             players: list(&input["players"])
                 .iter()
-                .map(|p| (n(&p["pid"]), Player::new(p.clone())))
+                .map(|p| (n(&p["pid"]), Player::new(n(&p["pid"]), p.clone())))
                 .collect(),
             world: list(&input["world"])
                 .iter()
@@ -132,9 +164,14 @@ impl Engine {
             serial: 0,
             areas: Set::new(),
             inside: Set::new(),
-            npcs: vec![],
+            npcs: Map::new(),
+            spawned: 0,
             named_npcs: Map::new(),
-            balls: vec![],
+            known_npcs: Set::new(),
+            balls: Map::new(),
+            balls_made: 0,
+            ended: vec![],
+            despawned: vec![],
             schedule: Map::new(),
             until: Map::new(),
             next: vec![],
@@ -159,6 +196,9 @@ impl Engine {
                     .iter()
                     .flat_map(|st| list(&st["goals"]).iter().chain(list(&st["rules"]))),
             ) {
+                if let Some(id) = trig["npc"].as_str().filter(|id| !id.starts_with('@')) {
+                    known_npcs.insert(id.into());
+                }
                 match s(&trig["on"]) {
                     "enter" | "leave" => {
                         engine.areas.insert(s(&trig["region"]).into());
@@ -206,6 +246,7 @@ impl Engine {
             }
             engine.quests.insert(id.clone(), Rc::new(q));
         }
+        engine.known_npcs = known_npcs;
         Ok(engine)
     }
 
@@ -227,9 +268,10 @@ impl Engine {
                         let mut a = std::mem::take(&mut self.running[i]);
                         a.members.retain(|&m| m != pid);
                         self.emit("leave", json!({"inst":a.id,"pid":pid,"why":"left"}));
-                        let p = self.players.get_mut(&pid).unwrap();
-                        p.data["quests"][a.name()] = "failed".into();
-                        p.last.insert(a.name().into(), self.tick);
+                        if let Some(p) = self.players.get_mut(&pid) {
+                            p.data["quests"][a.name()] = "failed".into();
+                            p.last.insert(a.name().into(), self.tick);
+                        }
                         if a.members.is_empty() && a.q["kind"] == "quest" {
                             self.end(&mut a, false, json!({"silent":true}))
                         }
@@ -245,15 +287,25 @@ impl Engine {
                 return false;
             }
             "npc_move" | "npc_hp" => {
+                // Only NPC ids the pack defines or its quests name are tracked.
+                let mut other = Spawn {
+                    id: String::new(),
+                    pos: (0, 0),
+                    hp: crate::engine::PPM,
+                    inst: None,
+                };
                 let x = if let Some(id) = e["npc"].as_str() {
-                    self.named_npcs.entry(id.into()).or_insert_with(|| Spawn {
-                        id: id.into(),
-                        pos: (0, 0),
-                        hp: crate::engine::PPM,
-                    })
+                    if self.known_npcs.contains(id) {
+                        self.named_npcs.entry(id.into()).or_insert_with(|| Spawn {
+                            id: id.into(),
+                            ..other
+                        })
+                    } else {
+                        &mut other
+                    }
                 } else if let Some(x) = e["npc"]
                     .as_u64()
-                    .and_then(|i| self.npcs.get_mut(i as usize))
+                    .and_then(|i| self.npcs.get_mut(&(i as usize)))
                 {
                     x
                 } else {
@@ -268,10 +320,10 @@ impl Engine {
                 e["new"] = x.hp.into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
-                if let Some(b) = e["ball"]
+                if let Some((_, b)) = e["ball"]
                     .as_u64()
                     .or_else(|| e["flag"].as_u64())
-                    .and_then(|i| self.balls.get_mut(i as usize))
+                    .and_then(|i| self.balls.get_mut(&(i as usize)))
                 {
                     *b = matches!(kind, "ball_carry" | "flag_pickup").then_some(pid);
                 }
@@ -351,8 +403,11 @@ impl Engine {
             }
         }
         for _ in 0..self.queue.len() {
-            let (id, m) = self.queue.pop_front().unwrap();
-            self.start(self.quests[&id].clone(), Some(m))
+            if let Some((id, m)) = self.queue.pop_front()
+                && let Some(q) = self.quests.get(&id).cloned()
+            {
+                self.start(q, Some(m))
+            }
         }
         let quests: Vec<_> = self.quests.values().cloned().collect();
         for q in quests {
@@ -403,12 +458,32 @@ impl Engine {
             self.running[i] = a;
         }
         self.running.retain(|a| !a.done);
+        self.free();
         self.tick += 1;
     }
 }
 
 /// Run a checked pack through the inclusive final tick.
+///
+/// `ticks` must be a whole number no more than [MAX_TICKS]; a negative one
+/// runs no ticks. Any other value is refused with a `bad_ticks` problem.
 pub fn run_quest_json(input: &J) -> J {
+    let ticks = match input.get("ticks").filter(|t| !t.is_null()) {
+        None => 0,
+        Some(t) => match t.as_i64().filter(|&t| t <= MAX_TICKS) {
+            Some(t) => t,
+            None => {
+                let problem = Problem {
+                    code: "bad_ticks",
+                    severity: Severity::Error,
+                    file: None,
+                    field: Some("ticks".into()),
+                    message: format!("ticks must be a whole number no more than {MAX_TICKS}"),
+                };
+                return json!({ "problems": [problem.to_json()] });
+            }
+        },
+    };
     let mut engine = match Engine::new(input) {
         Ok(x) => x,
         Err(errors) => {
@@ -418,7 +493,7 @@ pub fn run_quest_json(input: &J) -> J {
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));
     let mut entries = script.into_iter().peekable();
-    for t in 0..=n(&input["ticks"]) {
+    for t in 0..=ticks {
         engine.step_rows(std::iter::from_fn(|| {
             entries.next_if(|e| n(&e["tick"]) == t)
         }));

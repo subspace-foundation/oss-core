@@ -100,20 +100,17 @@ impl Engine {
                             (data["quests"][arg].as_str().unwrap_or("none") == *rhs) == (*op == "=")
                         } else {
                             let lhs = match name {
-                                "level" | "ship" => n(&data[name]) * PPM,
-                                "items" => n(&data["items"][arg]) * PPM,
-                                "standing" => n(&data["standing"][self.faction(arg)]) * PPM,
+                                "level" | "ship" => n(&data[name]).saturating_mul(PPM),
+                                "items" => n(&data["items"][arg]).saturating_mul(PPM),
+                                "standing" => {
+                                    n(&data["standing"][self.faction(arg)]).saturating_mul(PPM)
+                                }
                                 "hits_taken" => stats[0] * PPM,
                                 "deaths" => stats[1] * PPM,
                                 "carried" => stats[2] * 10000,
                                 "elapsed" => (self.tick - a.since) * 10000,
                                 "party" => a.members.len() as i64 * PPM,
-                                "hour" => {
-                                    (self.clock + self.tick / 100)
-                                        .div_euclid(3600)
-                                        .rem_euclid(24)
-                                        * PPM
-                                }
+                                "hour" => self.now().div_euclid(3600).rem_euclid(24) * PPM,
                                 "team_count" => {
                                     self.players
                                         .values()
@@ -129,7 +126,7 @@ impl Engine {
                                 "npc_hp" => a
                                     .refs
                                     .get(arg)
-                                    .and_then(|&i| self.npcs.get(i))
+                                    .and_then(|i| self.npcs.get(i))
                                     .map_or(0, |x| x.hp),
                                 _ => return false,
                             };

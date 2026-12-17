@@ -47,10 +47,17 @@ impl Engine {
             "point" => (n(&v[0]), n(&v[1])),
             "polygon" => {
                 let pts = list(v);
-                let avg = |i: usize| pts.iter().map(|p| n(&p[i])).sum::<i64>() / pts.len() as i64;
+                // The mean of i64 values fits in i64; the sum is taken in i128.
+                let avg = |i: usize| {
+                    let sum: i128 = pts.iter().map(|p| i128::from(n(&p[i]))).sum();
+                    (sum / pts.len().max(1) as i128) as i64
+                };
                 (avg(0), avg(1))
             }
-            _ => (n(&v["x"]) + n(&v["w"]) / 2, n(&v["y"]) + n(&v["h"]) / 2),
+            _ => (
+                n(&v["x"]).saturating_add(n(&v["w"]) / 2),
+                n(&v["y"]).saturating_add(n(&v["h"]) / 2),
+            ),
         })
     }
     pub(super) fn contains(&self, name: &str, pos: Point) -> bool {
@@ -64,8 +71,16 @@ impl Engine {
             "polygon" => {
                 let pts = list(v);
                 let mut inside = false;
+                // Clamped to ±2^61, a cross product fits in i128. Map coordinates are far smaller.
+                let wide = |v: i64| i128::from(v.clamp(-(1 << 61), 1 << 61));
+                let (x, y) = (wide(x), wide(y));
                 for (a, b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
-                    let (ax, ay, bx, by) = (n(&a[0]), n(&a[1]), n(&b[0]), n(&b[1]));
+                    let (ax, ay, bx, by) = (
+                        wide(n(&a[0])),
+                        wide(n(&a[1])),
+                        wide(n(&b[0])),
+                        wide(n(&b[1])),
+                    );
                     if (ay > y) != (by > y) {
                         let cross = (x - ax) * (by - ay) - (y - ay) * (bx - ax);
                         if (by > ay && cross < 0) || (by < ay && cross > 0) {
@@ -76,10 +91,11 @@ impl Engine {
                 inside
             }
             _ => {
+                let offset = |p: i64, o: i64| i128::from(p) - i128::from(o);
                 x >= origin.0
                     && y >= origin.1
-                    && x - origin.0 < n(&v["w"])
-                    && y - origin.1 < n(&v["h"])
+                    && offset(x, origin.0) < i128::from(n(&v["w"]))
+                    && offset(y, origin.1) < i128::from(n(&v["h"]))
             }
         }
     }
@@ -106,7 +122,7 @@ impl Engine {
                 e["npc"] == id
                     || e["npc"]
                         .as_u64()
-                        .and_then(|i| self.npcs.get(i as usize))
+                        .and_then(|i| self.npcs.get(&(i as usize)))
                         .is_some_and(|x| x.id == id)
             };
             if !ok {
@@ -199,9 +215,9 @@ impl Engine {
                 let centre = if let Some(id) = t["npc"].as_str() {
                     a.refs
                         .get(id)
-                        .and_then(|&i| self.npcs.get(i))
+                        .and_then(|i| self.npcs.get(i))
                         .or_else(|| self.named_npcs.get(id))
-                        .or_else(|| self.npcs.iter().find(|x| x.id == id))
+                        .or_else(|| self.npcs.values().find(|x| x.id == id))
                         .map(|x| x.pos)
                 } else {
                     self.point(a, &t["at"])
@@ -222,7 +238,7 @@ impl Engine {
             "ball_carry" if !t["to"].is_null() => {
                 let mut out = vec![];
                 if tick {
-                    for (b, c) in self.balls.iter().enumerate() {
+                    for (&b, (_, c)) in &self.balls {
                         if !t["ball"].is_null() && a.refs.get(s(&t["ball"])) != Some(&b) {
                             continue;
                         }
@@ -341,7 +357,7 @@ impl Engine {
                 self.emit("join", json!({"inst":a.id,"pid":m}))
             }
         }
-        for &m in self.balls.iter().flatten() {
+        for &m in self.balls.values().filter_map(|(_, c)| c.as_ref()) {
             if a.members.contains(&m) {
                 a.stats.entry(m).or_default()[2] += 1
             }
