@@ -1,0 +1,92 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.13.0",
+  "description": "The HUD_POLICY in force after the frames a client receives in one arena.",
+  "cases": [
+    {
+      "id": "hud-policy-not-granted",
+      "description": "Without the hud_layout grant a HUD_POLICY is ignored: no policy is in force.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "hud_policy",
+      "input": {
+        "granted": false,
+        "frames": [
+          "40011e00ffff040000bf0301"
+        ]
+      },
+      "expect": {
+        "ok": null
+      }
+    },
+    {
+      "id": "hud-policy-granted",
+      "description": "With the grant, the HUD_POLICY received is in force.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "hud_policy",
+      "input": {
+        "granted": true,
+        "frames": [
+          "40011e00ffff040000bf0301"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "pack_slots": 959,
+          "personal_styles": true
+        }
+      }
+    },
+    {
+      "id": "hud-policy-none",
+      "description": "With the grant but no HUD_POLICY in the arena, no policy is in force.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "hud_policy",
+      "input": {
+        "granted": true,
+        "frames": []
+      },
+      "expect": {
+        "ok": null
+      }
+    },
+    {
+      "id": "hud-policy-later-replaces",
+      "description": "A later HUD_POLICY replaces the one before.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "hud_policy",
+      "input": {
+        "granted": true,
+        "frames": [
+          "40011e00ffff040000bf0301",
+          "40011e00ffff040000ff0300"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "pack_slots": 1023,
+          "personal_styles": false
+        }
+      }
+    },
+    {
+      "id": "hud-policy-bad-frame-ignored",
+      "description": "A HUD_POLICY that does not decode changes nothing.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "hud_policy",
+      "input": {
+        "granted": true,
+        "frames": [
+          "40011e00ffff040000bf0301",
+          "40011e00ffff040001bf0301"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "pack_slots": 959,
+          "personal_styles": true
+        }
+      }
+    }
+  ]
+}

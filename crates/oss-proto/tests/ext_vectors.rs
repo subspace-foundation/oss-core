@@ -24,8 +24,8 @@ use oss_proto::ext::shop::{
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
-    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, Message, PackEntry, PackList,
-    PackListAdd, PackListBuilder, ShipSprite, ShipVisual, Via, check_ack, compression,
+    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, HudPolicy, Message, PackEntry, PackList,
+    PackListAdd, PackListBuilder, ShipSprite, ShipVisual, Via, check_ack, compression, hud_policy,
     personal_scope, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
@@ -85,6 +85,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.pack_settings, "pack_settings"),
         (c.own_graphics, "own_graphics"),
         (c.animated_banners, "animated_banners"),
+        (c.hud_layout, "hud_layout"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -130,7 +131,8 @@ fn caps_from(v: &Value) -> Capabilities {
                 "pack_list",
                 "pack_settings",
                 "own_graphics",
-                "animated_banners"
+                "animated_banners",
+                "hud_layout",
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -157,6 +159,7 @@ fn caps_from(v: &Value) -> Capabilities {
         pack_settings: flag("pack_settings"),
         own_graphics: flag("own_graphics"),
         animated_banners: flag("animated_banners"),
+        hud_layout: flag("hud_layout"),
     }
 }
 
@@ -326,6 +329,14 @@ fn frame_json(f: &Frame) -> Value {
         Message::SettingsResult(d) => ("settings_result", json!({ "body_hex": to_hex(d) })),
         Message::BannerSeq(d) => ("banner_seq", json!({ "body_hex": to_hex(d) })),
         Message::BannerSeqSet(d) => ("banner_seq_set", json!({ "body_hex": to_hex(d) })),
+        Message::HudPolicy(p) => (
+            "hud_policy",
+            json!({
+                "version": p.version,
+                "pack_slots": p.pack_slots,
+                "personal_styles": p.personal_styles,
+            }),
+        ),
         Message::ShipVisual(s) => (
             "ship_visual",
             json!({
@@ -389,6 +400,11 @@ fn frame_from(v: &Value) -> Frame {
         "settings_result" => Message::SettingsResult(hex(b["body_hex"].as_str().unwrap())),
         "banner_seq" => Message::BannerSeq(hex(b["body_hex"].as_str().unwrap())),
         "banner_seq_set" => Message::BannerSeqSet(hex(b["body_hex"].as_str().unwrap())),
+        "hud_policy" => Message::HudPolicy(HudPolicy {
+            version: num(&b["version"]),
+            pack_slots: num(&b["pack_slots"]),
+            personal_styles: b["personal_styles"].as_bool().unwrap(),
+        }),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
             radius_px: num(&b["radius_px"]),
@@ -969,6 +985,19 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
                 "reliable_window": l.reliable_window,
             })
         }
+        ("extension-packet", "hud_policy") => {
+            let frames = input["frames"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| hex(f.as_str().unwrap()));
+            hud_policy(input["granted"].as_bool().unwrap(), frames).map_or(Value::Null, |p| {
+                json!({
+                    "pack_slots": p.pack_slots,
+                    "personal_styles": p.personal_styles,
+                })
+            })
+        }
         ("extension-packet", "assemble_pack_list") => {
             let via = Via::Datagram {
                 max_frame: input.get("max_frame").map_or(480, num),
@@ -1312,6 +1341,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &[
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
+            "0.13.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2.", "0.3."],
@@ -1375,12 +1405,63 @@ fn compression_may_compress() {
 }
 
 #[test]
+fn extension_packet_hud_policy() {
+    let vectors =
+        std::fs::read_to_string("tests/vectors/extensions/extension-packet/hud-policy.json")
+            .unwrap();
+    assert_eq!(run_file(&vectors, "extension-packet"), 5);
+}
+
+#[test]
+fn hud_policy_datagrams() {
+    let first = hex("40011e00ffff040000ffffff");
+    let second = hex("40011e00ffff0500000200feff");
+    let bad = hex("40011e00ffff010001");
+    let other = hex("40011c00ffff0000");
+    let policy = HudPolicy {
+        version: 0,
+        pack_slots: 1023,
+        personal_styles: true,
+    };
+    assert_eq!(hud_policy(false, [&first]), None);
+    assert_eq!(hud_policy(true, [&bad, &other]), None);
+    assert_eq!(hud_policy(true, [&first, &bad, &other]), Some(policy));
+    assert_eq!(
+        hud_policy(true, [&first, &second]),
+        Some(HudPolicy {
+            version: 0,
+            pack_slots: 2,
+            personal_styles: false
+        })
+    );
+    assert!(matches!(
+        Frame::decode(&bad, Via::DATAGRAM),
+        Err(ExtError::Malformed(_))
+    ));
+    assert_eq!(
+        Frame::control(Message::HudPolicy(HudPolicy {
+            pack_slots: u16::MAX,
+            ..policy
+        }))
+        .encode(Via::DATAGRAM)
+        .unwrap(),
+        hex("40011e00ffff040000ff0301")
+    );
+    assert_eq!(
+        Frame::decode(&hex("40011f00ffff0000"), Via::DATAGRAM)
+            .unwrap_err()
+            .code(),
+        "unknown_msg"
+    );
+}
+
+#[test]
 fn extension_packet_decode() {
     let n = run_file(
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 123);
+    assert_eq!(n, 134);
 }
 
 #[test]
@@ -1389,7 +1470,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 41);
+    assert_eq!(n, 44);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.12.0",
+  "spec_version": "0.13.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -1123,6 +1123,81 @@
       "expect": {
         "ok": {
           "bytes_hex": "40011c00ffff070005000402020100"
+        }
+      }
+    },
+    {
+      "id": "encode-hud-policy",
+      "description": "HUD_POLICY keeping packs off the radar, personal styles allowed: the worked example.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "hud_policy",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "pack_slots": 959,
+            "personal_styles": true
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011e00ffff040000bf0301"
+        }
+      }
+    },
+    {
+      "id": "encode-hud-policy-reserved-zero",
+      "description": "Reserved bits are written as 0: pack_slots 0xFFFF is sent as 0x03FF.",
+      "section": "hud_policy-s2c-0x1e",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "hud_policy",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "pack_slots": 65535,
+            "personal_styles": false
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011e00ffff040000ff0300"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-hud-layout",
+      "description": "CAPS offering hud_layout.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "hud_layout": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff06000101010f0000"
         }
       }
     }
