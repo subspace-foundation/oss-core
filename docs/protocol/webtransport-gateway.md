@@ -48,11 +48,12 @@ that talks to it. It documents what they do; it is not yet a versioned protocol.
    socket, so this is the endpoint to report. A record of any other length is an error.
 
    The gateway's limit:
-   - **6-byte record:** the gateway states no limit. The client takes it to carry 1024 bytes, the
-     limit every gateway had before the record grew.
+   - **6-byte record:** the gateway states no limit. The client takes it to carry 1024 bytes, what
+     gateways carried before 1152 (one that carries more just gets smaller datagrams than it could).
    - **8-byte record:** the client takes the gateway at its word. A stated limit below 512 (the
      least `max_datagram` of the extension spec), 0 included, is an error the player is shown: below
-     it the client would fall back to the classic 512-byte datagrams, which this gateway drops.
+     it the client would fall back to the classic 512-byte datagrams, which a gateway with that limit
+     would drop.
    - **Compatibility:** a client must accept both sizes. A client that accepts only 6 bytes rejects
      the 8-byte record, so a gateway sends 8 bytes only once every client it serves accepts them.
 
@@ -72,7 +73,9 @@ that talks to it. It documents what they do; it is not yet a versioned protocol.
     limit (from the record above) and `datagrams.maxDatagramSize`, read once the session is ready.
     Browsers report a smaller size before the handshake, and one that reports nothing usable is
     taken to carry 1024. So the zone never sends a datagram the gateway or the browser would drop,
-    and the client never sends one either.
+    and the client never sends one either. When the smallest of these is below 512, from the
+    gateway's record or from the browser, the client refuses the session with an error the player
+    is shown, for the reason above.
 - **Rate:** browser to zone is limited per session by a token bucket, 250 datagrams a second with a
   burst of 64; datagrams over the limit are dropped. Zone to browser is not limited.
 - The browser client keeps at most 16 datagram writes in flight and drops further sends until they
