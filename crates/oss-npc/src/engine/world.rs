@@ -7,7 +7,7 @@ use std::rc::Rc;
 use super::host::*;
 use super::num::*;
 use super::region::Region;
-use super::shots::{Circle, Fire, Shots, turn};
+use super::shots::{Circle, Fire, Hit, Shots, Targets, turn};
 use crate::check::fields::{is_pack_id, tok_find};
 use crate::check::{CheckContext, NpcPack, Pack, check_pack, parse_pack, standard_settings};
 use crate::value::Value;
@@ -794,6 +794,9 @@ struct Npc {
     facing: usize,
     alive: bool,
     born: i64,
+    /// Counts its respawns: players' shots replayed from an earlier life
+    /// must not hit it.
+    life: u64,
     base_hp: i64,
     diff_hp: i64,
     diff_rate: i64,
@@ -1743,6 +1746,7 @@ impl World {
             facing: 20,
             alive: true,
             born: self.t,
+            life: 0,
             base_hp: 0,
             diff_hp: 0,
             diff_rate: 0,
@@ -2270,7 +2274,7 @@ fn shots(w: &mut World) {
             let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), n.facing);
             circles.push(Circle {
                 npc: i,
-                born: n.born,
+                life: n.life,
                 freq,
                 part: Some(k),
                 x: n.x + dx,
@@ -2280,7 +2284,7 @@ fn shots(w: &mut World) {
         }
         circles.push(Circle {
             npc: i,
-            born: n.born,
+            life: n.life,
             freq,
             part: None,
             x: n.x,
@@ -2292,29 +2296,36 @@ fn shots(w: &mut World) {
     if w.shots.live() == 0 {
         return;
     }
-    let players = &w.players;
-    let t = w.t;
-    let hits = w.shots.step(t, &|pid| {
-        players
-            .iter()
-            .find(|p| p.pid == pid)
-            .map(|p| (p.pos(t).0 * 1000, p.pos(t).1 * 1000))
-    });
-    for h in hits {
-        let Some(n) = w.npcs.get(h.npc).filter(|n| n.alive && n.born == h.born) else {
-            continue;
+    let mut shots = std::mem::replace(&mut w.shots, Shots::new());
+    shots.step(w.t, &mut ShotTargets(w));
+    w.shots = shots;
+}
+
+/// The world as players' projectiles see it: hits apply at once.
+struct ShotTargets<'a>(&'a mut World);
+
+impl Targets for ShotTargets<'_> {
+    fn open(&self, npc: usize, life: u64, part: Option<usize>) -> bool {
+        let Some(n) = self.0.npcs.get(npc).filter(|n| n.alive && n.life == life) else {
+            return false;
         };
+        part.is_none_or(|k| {
+            let st = &n.parts[sv(list(n.d.get("part"))[k].get("id"))];
+            st.active && !st.destroyed
+        })
+    }
+
+    fn shooter(&self, pid: i64, t: i64) -> Option<(i64, i64)> {
+        let (x, y) = self.0.player(pid)?.pos(t);
+        Some((x * 1000, y * 1000))
+    }
+
+    fn hit(&mut self, h: Hit) {
+        let w = &mut *self.0;
         let part = h
             .part
-            .map(|k| sv(list(n.d.get("part"))[k].get("id")).to_string());
-        hit(
-            w,
-            h.npc,
-            h.pid,
-            part,
-            h.weapon,
-            h.damage.min(MAX_HIT_DAMAGE),
-        );
+            .map(|k| sv(list(w.npcs[h.npc].d.get("part"))[k].get("id")).to_string());
+        hit(w, h.npc, h.pid, part, h.weapon, h.damage.min(MAX_HIT_DAMAGE));
     }
 }
 
@@ -2574,6 +2585,7 @@ fn respawns(w: &mut World) {
             w.npcs[i].respawn_refused = false;
             w.npcs[i].respawn_at = None;
             w.npcs[i].alive = true;
+            w.npcs[i].life += 1;
             w.reset_npc(i);
             let n = &mut w.npcs[i];
             (n.x, n.y) = n.home;

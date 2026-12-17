@@ -72,8 +72,9 @@ impl Default for Fire {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Circle {
     pub npc: usize,
-    /// The NPC's spawn tick, so a reused index is not taken for it.
-    pub born: i64,
+    /// The NPC's life (it counts respawns), so a hit recorded in an earlier
+    /// life does not land on the respawned NPC.
+    pub life: u64,
     pub freq: i64,
     /// The part's index in the NPC's part list, or `None` for the body.
     pub part: Option<usize>,
@@ -86,11 +87,23 @@ pub(crate) struct Circle {
 #[derive(Debug, Clone)]
 pub(crate) struct Hit {
     pub npc: usize,
-    pub born: i64,
     pub pid: i64,
     pub part: Option<usize>,
     pub weapon: &'static str,
     pub damage: i64,
+}
+
+/// The world, as the projectiles see it while they step: each hit applies at
+/// once, so a later projectile of the same step meets its result.
+pub(crate) trait Targets {
+    /// Whether NPC `npc` is alive now in life `life` and, for a part, that
+    /// part is active and not destroyed now. A circle of a recorded frame
+    /// counts only if it is.
+    fn open(&self, npc: usize, life: u64, part: Option<usize>) -> bool;
+    /// Player `pid`'s position on tick `t`, in milli-pixels, if known.
+    fn shooter(&self, pid: i64, t: i64) -> Option<(i64, i64)>;
+    /// Applies a hit.
+    fn hit(&mut self, h: Hit);
 }
 
 /// A part's offset (pixels, written for an NPC facing rotation 0, up) turned
@@ -265,19 +278,20 @@ impl Shots {
     }
 
     /// Steps every projectile up to tick `now` (a new one from its fire
-    /// tick), against the frames recorded for each tick, and returns the hits.
-    /// `shooter` gives a player's position in milli-pixels, if known.
-    pub fn step(&mut self, now: i64, shooter: &dyn Fn(i64) -> Option<(i64, i64)>) -> Vec<Hit> {
-        let mut hits = Vec::new();
+    /// tick), against the frames recorded for each tick, applying each hit
+    /// to `to` as it is made. A step after a gap (ticks never stepped)
+    /// replays at most [`MAX_LAG_TICKS`] ticks, and a tick with no frame has
+    /// no NPCs.
+    pub fn step(&mut self, now: i64, to: &mut dyn Targets) {
         let Some(from) = self.meta.iter().map(|m| m.at + 1).min() else {
-            return hits;
+            return;
         };
         let mut scratch = Vec::new();
-        for k in from..=now {
+        for k in from.max(now - MAX_LAG_TICKS)..=now {
             let frame = self.history.iter().rev().find(|f| f.tick == k);
             let circles: &[Circle] = frame.map_or(&[], |f| &f.circles);
-            let Some(sim) = self.sim.as_mut() else {
-                return hits;
+            let Some(sim) = self.sim.as_mut().filter(|s| !s.projectiles.is_empty()) else {
+                break;
             };
             sim.tick = k as u32;
             let mut i = 0;
@@ -305,19 +319,18 @@ impl Shots {
                 let bomb = pr.is_bomb_like();
                 let live = kind != ProjectileKind::Burst || pr.armed;
                 let contact = if live {
-                    first_contact(circles, p0, p1, meta.freq)
+                    first_contact(circles, p0, p1, meta.freq, to)
                 } else {
                     None
                 };
                 let explode_at = match (contact, out) {
                     (Some(_), _) if bomb => Some(pr.prev_pos),
-                    (Some((npc, born, part)), _) => {
+                    (Some(c), _) => {
                         let age = (k as u32).wrapping_sub(pr.spawn_tick);
-                        hits.push(Hit {
-                            npc,
-                            born,
+                        to.hit(Hit {
+                            npc: c.npc,
                             pid: meta.pid,
-                            part,
+                            part: c.part,
                             weapon: weapon(kind),
                             damage: direct_damage(&sim.settings, kind, pr.level, age) as i64,
                         });
@@ -349,52 +362,64 @@ impl Shots {
                     self.seq += 1;
                 }
                 let at = milli(at);
-                let shooter = shooter(meta.pid).map(|p| px_dist(at, p));
-                blast_hits(circles, at, &blast, shooter, meta, kind, &mut hits);
+                let shooter = to.shooter(meta.pid, k).map(|p| px_dist(at, p));
+                blast_hits(circles, at, &blast, shooter, meta, kind, to);
             }
         }
         self.trim();
-        hits
     }
 }
 
+/// A projectile's first contact: its NPC and circle.
+#[derive(Debug, Clone, Copy)]
+struct Contact {
+    npc: usize,
+    part: Option<usize>,
+}
+
 /// The NPC a projectile moving from `p0` to `p1` touches first, and the
-/// circle: an active part's before the body's, whichever it touches first.
+/// circle: an open part's before the body's, whichever it touches first.
+/// Circles that are not open now ([`Targets::open`]) are passed through.
 fn first_contact(
     circles: &[Circle],
     p0: (i64, i64),
     p1: (i64, i64),
     freq: i64,
-) -> Option<(usize, i64, Option<usize>)> {
-    let mut best: Option<(i64, usize, i64, Option<usize>)> = None;
+    to: &dyn Targets,
+) -> Option<Contact> {
+    let mut best: Option<(i64, Contact)> = None;
     let mut k = 0;
     while k < circles.len() {
         let c0 = circles[k];
-        let (mut part, mut body) = (None::<(i64, Option<usize>)>, None);
+        let (mut part, mut body) = (None::<(i64, usize)>, None::<i64>);
         let mut j = k;
         while j < circles.len() && circles[j].npc == c0.npc {
             let c = circles[j];
             if c.freq != freq
                 && let Some(s) = entry(p0, p1, c)
+                && to.open(c.npc, c.life, c.part)
             {
-                if c.part.is_some() {
-                    if part.is_none_or(|(b, _)| s < b) {
-                        part = Some((s, c.part));
-                    }
-                } else {
-                    body = Some((s, None));
+                match c.part {
+                    Some(p) if part.is_none_or(|(b, _)| s < b) => part = Some((s, p)),
+                    Some(_) => {}
+                    None => body = Some(s),
                 }
             }
             j += 1;
         }
-        if let Some((s, p)) = part.or(body)
+        let hit = match (part, body) {
+            (Some((s, p)), _) => Some((s, Some(p))),
+            (None, Some(s)) => Some((s, None)),
+            (None, None) => None,
+        };
+        if let Some((s, p)) = hit
             && best.is_none_or(|b| s < b.0)
         {
-            best = Some((s, c0.npc, c0.born, p));
+            best = Some((s, Contact { npc: c0.npc, part: p }));
         }
         k = j;
     }
-    best.map(|(_, npc, born, part)| (npc, born, part))
+    best.map(|(_, c)| c)
 }
 
 /// Where along `p0`→`p1` (in millionths) the segment enters circle `c`, if
@@ -424,9 +449,9 @@ fn entry(p0: (i64, i64), p1: (i64, i64), c: Circle) -> Option<i64> {
     Some((num.max(0) * 1_000_000 / den) as i64)
 }
 
-/// A blast's hits: each NPC (not on the shooter's freq) whose nearest circle
-/// is within the blast, on that circle, as oss-sim damages ships by the
-/// distance from the explosion to their centre.
+/// A blast's hits: each NPC (not on the shooter's freq) whose nearest open
+/// circle is within the blast, on that circle, as oss-sim damages ships by
+/// the distance from the explosion to their centre.
 fn blast_hits(
     circles: &[Circle],
     at: (i64, i64),
@@ -434,7 +459,7 @@ fn blast_hits(
     shooter: Option<i64>,
     meta: Meta,
     kind: ProjectileKind,
-    hits: &mut Vec<Hit>,
+    to: &mut dyn Targets,
 ) {
     let mut k = 0;
     while k < circles.len() {
@@ -444,7 +469,10 @@ fn blast_hits(
         while j < circles.len() && circles[j].npc == c0.npc {
             let c = circles[j];
             let d = px_dist(at, (c.x, c.y));
-            if c.freq != meta.freq && near.is_none_or(|(b, _)| d < b) {
+            if c.freq != meta.freq
+                && near.is_none_or(|(b, _)| d < b)
+                && to.open(c.npc, c.life, c.part)
+            {
                 near = Some((d, c.part));
             }
             j += 1;
@@ -452,9 +480,8 @@ fn blast_hits(
         if let Some((d, part)) = near {
             let damage = blast.damage_at(d, shooter);
             if damage > 0 {
-                hits.push(Hit {
+                to.hit(Hit {
                     npc: c0.npc,
-                    born: c0.born,
                     pid: meta.pid,
                     part,
                     weapon: weapon(kind),

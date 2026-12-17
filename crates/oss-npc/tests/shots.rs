@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use oss_npc::World;
-use oss_npc::engine::{Event, Fire, MAX_LAG_TICKS, MAX_PROJECTILES, PlayerState};
+use oss_npc::engine::{Event, Fire, KillMode, MAX_LAG_TICKS, MAX_PROJECTILES, PlayerState};
 use oss_sim::{ArenaSettings, Blast, ProjectileKind, direct_damage};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -212,6 +212,26 @@ fn a_shot_at_a_destroyed_part_goes_on_to_the_body() {
 }
 
 #[test]
+fn a_part_destroyed_by_a_hit_on_the_same_tick_passes_the_next_on() {
+    // two bullets side by side: both reach the 1-hp part on the same tick
+    let mut w = idle(&gun(true, "hp = 1"));
+    w.step(0);
+    w.fire(bullet(1, (1000, 1100), (0, -5000)));
+    w.fire(bullet(1, (1001, 1100), (0, -5000)));
+    run(&mut w, 1, 100);
+    let h = hits(&w);
+    assert_eq!(h.len(), 2, "{h:?}");
+    // the first destroys the part; the second, on the same tick, is not
+    // blocked by it: it flies on and hits the body
+    assert_eq!(h[0]["part"], json!("gun"));
+    assert_eq!(h[0]["tick"], json!(1 + 13));
+    assert_eq!(h[1]["part"], Value::Null);
+    assert_eq!(h[1]["tick"], json!(1 + 18));
+    assert_eq!(h[1]["amount"], json!(bullet_damage(0)));
+    assert!(!hits(&w).iter().any(|e| e["kind"] == "blocked"));
+}
+
+#[test]
 fn a_part_turns_with_the_npc() {
     // flying right it faces rotation 10, so the nose part is 30 px to its right
     let mut w = drifting(
@@ -314,6 +334,135 @@ fn a_projectile_past_its_track_limit_is_dropped() {
     run(&mut w, 1, 300);
     assert!(hits(&w).is_empty());
     assert_eq!(w.live_shots(), 0);
+}
+
+#[test]
+fn a_replayed_shot_does_not_hit_an_npc_that_has_since_respawned() {
+    let npc = "format = 1\nid = \"t\"\nname = \"T\"\nattitude = \"hostile\"\n\
+               [stats]\nhp = 1000\nship = 1\n\
+               [behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"idle\" } ]\n\
+               [encounter]\ntrigger = \"command\"\nrespawn = 1\n";
+    let inp = json!({
+        "files": { "server/npcs/t.npc.toml": npc },
+        // a respawn 5 ticks after death
+        "values": { "RespawnScale": 0.05 },
+        "ticks": 0,
+    });
+    let run_with = |kill: bool| {
+        let mut w = World::from_json(&inp).unwrap_or_else(|e| panic!("{e}"));
+        w.set_player(1, pilot(0));
+        w.spawn("t", (1000, 1000), BTreeMap::new()).unwrap();
+        run(&mut w, 0, 49);
+        if kill {
+            w.kill(0, None, KillMode::NoRewards);
+        }
+        run(&mut w, 50, 60);
+        assert_eq!(w.summary()[0]["alive"], json!(true));
+        // fired on tick 41, when its first life was there: it reaches it on
+        // tick 42 of the replay
+        w.fire(bullet(41, (1000, 1030), (0, -20_000)));
+        run(&mut w, 61, 100);
+        hits(&w)
+    };
+    assert_eq!(run_with(false).len(), 1);
+    assert!(run_with(true).is_empty(), "{:?}", run_with(true));
+}
+
+#[test]
+fn a_thor_blast_reaches_three_levels_further() {
+    let mut w = world_of("", IDLE, "", json!({}));
+    w.spawn("t", (1000, 1000), BTreeMap::new()).unwrap();
+    w.spawn("t", (1200, 1000), BTreeMap::new()).unwrap();
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Thor,
+        ..bullet(1, (1000, 1200), (0, -5000))
+    });
+    run(&mut w, 1, 100);
+    let blast = Blast::new(&ArenaSettings::default(), ProjectileKind::Thor, 0, false, false);
+    let got: BTreeMap<i64, i64> = hits(&w)
+        .iter()
+        .map(|e| (e["npc"].as_i64().unwrap(), e["amount"].as_i64().unwrap()))
+        .collect();
+    // (1000, 1015): 15 px from the first, 200 from the second
+    let d = (200f64 * 200.0 + 15.0 * 15.0).sqrt() as i64;
+    assert!(blast.damage_at(d, None) > 0);
+    assert_eq!(
+        got,
+        BTreeMap::from([(0, blast.damage_at(15, None)), (1, blast.damage_at(d, None))])
+    );
+}
+
+#[test]
+fn a_bouncing_bomb_does_its_reduced_damage() {
+    let mut w = idle("");
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        bounces: 2,
+        ..bullet(1, (1000, 1200), (0, -5000))
+    });
+    run(&mut w, 1, 100);
+    let blast = Blast::new(&ArenaSettings::default(), ProjectileKind::Bomb, 0, false, true);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+    assert_eq!(h[0]["amount"], json!(blast.damage_at(15, None)));
+}
+
+#[test]
+fn a_bombs_shrapnel_flies_on_and_hits() {
+    // a bomb fired right from beside the NPC explodes on a wall 104 px away,
+    // out of its 80 px blast; its shrapnel flies back across the NPC
+    let mut map = oss_sim::TileMap::empty();
+    for y in 55..71 {
+        map.set(69, y, 1);
+    }
+    let settings = ArenaSettings {
+        shrapnel_random: false,
+        ..ArenaSettings::default()
+    };
+    let mut w = idle("");
+    w.set_arena(map, settings);
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        shrapnel: 40,
+        shrapnel_level: 2,
+        ..bullet(1, (1050, 1000), (5000, 0))
+    });
+    run(&mut w, 1, 300);
+    let h = hits(&w);
+    assert!(!h.is_empty(), "no shrapnel hit");
+    // one piece of shrapnel per hit, none of it the bomb's own blast
+    let a = ArenaSettings::default();
+    let weak = direct_damage(&a, ProjectileKind::Shrapnel, 2, 0) as i64;
+    let full = direct_damage(&a, ProjectileKind::Shrapnel, 2, 100) as i64;
+    for e in &h {
+        let amount = e["amount"].as_i64().unwrap();
+        assert!(amount == weak || amount == full, "{h:?}");
+    }
+}
+
+#[test]
+fn a_burst_hits_only_after_a_wall_arms_it() {
+    let mut map = oss_sim::TileMap::empty();
+    // a wall below the NPC's start, which a burst fired down bounces off
+    for x in 50..80 {
+        map.set(x, 70, 1);
+    }
+    let mut w = idle("");
+    w.set_arena(map, ArenaSettings::default());
+    w.step(0);
+    // through the NPC on the way down (unarmed), back up after the bounce
+    w.fire(Fire {
+        kind: ProjectileKind::Burst,
+        ..bullet(1, (1000, 960), (0, 5000))
+    });
+    run(&mut w, 1, 100);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+    // it passed the NPC unarmed around tick 9, and hit on the way back
+    assert!(h[0]["tick"].as_i64().unwrap() > 20, "{h:?}");
 }
 
 #[test]
