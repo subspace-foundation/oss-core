@@ -1117,6 +1117,62 @@ fn a_room_of_0_holds_a_spawner_until_room_is_given() {
     assert!(w.take_waiting().is_empty());
 }
 
+#[test]
+fn removing_an_npc_drops_its_waiting_respawn() {
+    for reap in [false, true] {
+        let inp = quiet();
+        let opts = WorldOptions {
+            reap,
+            ..options(&inp, 5)
+        };
+        let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+        w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+        w.set_player(1, pilot(4800, 4600));
+        w.set_room(Some(0));
+        // its respawn comes due at about tick 60,300 and waits for room
+        for t in 0..=60_400 {
+            if t == 300 {
+                w.kill(0, Some(1), KillMode::Rewards);
+            }
+            w.step(t);
+        }
+        // its respawn is waiting: refused once, not yet taken
+        assert_eq!(refusals(&w), 1, "reap {reap}");
+        // removed while its respawn waits, before the host takes the list
+        w.despawn(0);
+        assert!(w.take_waiting().is_empty(), "reap {reap}: no stale entry");
+        w.step(60_401);
+        let held = w.summary().as_array().unwrap().len();
+        assert_eq!(held, usize::from(!reap), "reap {reap}");
+        // it is not listed again, even with room
+        w.set_room(Some(1));
+        w.step(60_402);
+        assert!(w.take_waiting().is_empty(), "reap {reap}");
+        assert_eq!(spawned(&w, "vesper"), 1, "reap {reap}: no respawn");
+    }
+}
+
+#[test]
+fn a_refused_host_spawn_returns_none_and_waits() {
+    let inp = quiet();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 5)).unwrap();
+    w.set_room(Some(0));
+    assert_eq!(w.spawn("vesper", (4800, 4800), BTreeMap::new()), None);
+    assert_eq!(
+        w.take_waiting(),
+        vec![Waiting {
+            id: "vesper".into(),
+            prominence: 4,
+            from: SpawnFrom::Host,
+        }]
+    );
+    // the host spawns it again itself: nothing retries a host spawn
+    w.set_room(None);
+    w.step(0);
+    assert!(w.take_waiting().is_empty());
+    assert_eq!(spawned(&w, "vesper"), 0);
+}
+
 /// Vesper wounded below a third of its health with room `room` from the
 /// start of the fight: its phase II exit summons three scrap drones. The
 /// drones spawned, and what waited.

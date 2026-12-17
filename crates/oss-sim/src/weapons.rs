@@ -8,6 +8,7 @@ use crate::fixed::{
     scale_unit,
 };
 use crate::map::tile;
+use crate::settings::ArenaSettings;
 use crate::ship::{ShipInput, ShipState, active, cap, later, tick_after, tick_reached, toggle};
 use crate::world::{Event, Terrain, World};
 
@@ -81,16 +82,95 @@ impl Projectile {
     }
 }
 
-/// What a projectile did this tick.
-enum Outcome {
+/// What a projectile did this tick: see [`World::step_projectile`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// It flies on.
     Continue,
     /// Disappear silently (expired, wormhole, inactive shrapnel on a wall).
     Vanish,
     /// Explode at `at`; `target` is a ship hit directly.
     Explode {
+        /// Where it explodes.
         at: Pos,
+        /// The ship it hit directly, if any.
         target: Option<u16>,
     },
+}
+
+/// The damage a direct hit by a bullet, shrapnel or burst of `kind` and
+/// `level` does, `age` ticks after it was fired, before `ExactDamage`
+/// randomisation. Shrapnel is weak while its age is 25 ticks or less. Any
+/// other kind but a bomb, mine or thor does bullet damage. Bombs, mines and
+/// thors do [`Blast`] damage instead, and give 0 here.
+pub fn direct_damage(a: &ArenaSettings, kind: ProjectileKind, level: u8, age: u32) -> u32 {
+    match kind {
+        ProjectileKind::Bomb | ProjectileKind::Mine | ProjectileKind::Thor => 0,
+        ProjectileKind::Burst => a.burst_damage_level,
+        ProjectileKind::Shrapnel => {
+            if age <= INACTIVE_SHRAP_TICKS {
+                a.inactive_shrap_damage * level as u32
+            } else {
+                (a.bullet_damage_level + a.bullet_damage_upgrade * level as u32)
+                    * a.shrapnel_damage_percent
+                    / 1000
+            }
+        }
+        _ => a.bullet_damage_level + a.bullet_damage_upgrade * level as u32,
+    }
+}
+
+/// A bomb, mine or thor explosion: its full damage and its radius in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Blast {
+    /// The damage at the centre.
+    pub damage: i64,
+    /// Nothing at this distance or beyond is damaged.
+    pub radius: i64,
+}
+
+impl Blast {
+    /// The blast of a bomb, mine or thor of `kind` and `level`: `emp` for an
+    /// EMP bomb, `bouncing` when the shooter's ship has a `BombBounceCount`.
+    /// A thor does more damage and reaches as far as a bomb three levels up.
+    pub fn new(
+        a: &ArenaSettings,
+        kind: ProjectileKind,
+        level: u8,
+        emp: bool,
+        bouncing: bool,
+    ) -> Self {
+        let (mut damage, mut level) = (a.bomb_damage_level as i64, level as u32);
+        if kind == ProjectileKind::Thor {
+            damage += damage * (level * level) as i64;
+            level += 3;
+        }
+        if emp {
+            damage = damage * a.ebomb_damage_percent as i64 / 1000;
+        }
+        if bouncing {
+            damage = damage * a.bbomb_damage_percent as i64 / 1000;
+        }
+        Self {
+            damage,
+            radius: (a.bomb_explode_pixels * (1 + level)) as i64,
+        }
+    }
+
+    /// The damage at `distance` pixels from the centre. `shooter` is the
+    /// shooter's own distance, given when the target is someone else: being
+    /// close to your own bomb softens it for the target. Zero or less means no
+    /// damage.
+    pub fn damage_at(&self, distance: i64, shooter: Option<i64>) -> i64 {
+        if self.radius <= 0 || distance >= self.radius {
+            return 0;
+        }
+        let mut dmg = (self.radius - distance) * self.damage / self.radius;
+        if let Some(sd) = shooter.filter(|&sd| sd < self.radius) {
+            dmg -= (self.radius - sd) * self.damage / self.radius / 2;
+        }
+        dmg
+    }
 }
 
 enum Shot {
@@ -616,12 +696,19 @@ impl World {
                 Outcome::Vanish => {
                     self.projectiles.swap_remove(i);
                 }
-                Outcome::Explode { at, target } => {
-                    let pr = self.projectiles.swap_remove(i);
-                    self.explode(&pr, at, target, events);
-                }
+                Outcome::Explode { at, target } => self.detonate(i, at, target, events),
             }
         }
+    }
+
+    /// Removes projectile `i` and explodes it at `at`, as a step does: an
+    /// [`Event::Explosion`], damage to the ship `target` it hit directly or
+    /// to the ships in a bomb's blast, and its shrapnel, pushed onto
+    /// [`World::projectiles`]. The last projectile takes index `i`. Panics if
+    /// there is no projectile `i`.
+    pub fn detonate(&mut self, i: usize, at: Pos, target: Option<u16>, events: &mut Vec<Event>) {
+        let pr = self.projectiles.swap_remove(i);
+        self.explode(&pr, at, target, events);
     }
 
     /// Moves projectile `i` on by `ticks` ticks of flight, as if it had been
@@ -673,7 +760,13 @@ impl World {
         true
     }
 
-    fn step_projectile(&mut self, i: usize) -> Outcome {
+    /// Flies projectile `i` on by one tick at [`World::tick`], as a step does:
+    /// walls bounce or stop it, and it is tested against the world's ships. It
+    /// stays in [`World::projectiles`]: the caller removes it when the outcome
+    /// is [`Outcome::Vanish`], and calls [`World::detonate`] for
+    /// [`Outcome::Explode`]. In a world with no ships it meets only walls.
+    /// Panics if there is no projectile `i`.
+    pub fn step_projectile(&mut self, i: usize) -> Outcome {
         let tick = self.tick;
         let terrain = Terrain {
             map: &self.map,
@@ -855,19 +948,7 @@ impl World {
         let tick = self.tick;
         if !pr.is_bomb_like() {
             if let Some(target) = direct {
-                let damage = match pr.kind {
-                    ProjectileKind::Burst => a.burst_damage_level,
-                    ProjectileKind::Shrapnel => {
-                        if tick.wrapping_sub(pr.spawn_tick) <= INACTIVE_SHRAP_TICKS {
-                            a.inactive_shrap_damage * pr.level as u32
-                        } else {
-                            (a.bullet_damage_level + a.bullet_damage_upgrade * pr.level as u32)
-                                * a.shrapnel_damage_percent
-                                / 1000
-                        }
-                    }
-                    _ => a.bullet_damage_level + a.bullet_damage_upgrade * pr.level as u32,
-                };
+                let damage = direct_damage(a, pr.kind, pr.level, tick.wrapping_sub(pr.spawn_tick));
                 let damage = self.randomise_bullet_damage(damage);
                 self.damage(target, pr.owner, damage, 0, events);
             }
@@ -875,23 +956,13 @@ impl World {
         }
 
         // Splash damage.
-        let (mut bomb_dmg, mut level) = (a.bomb_damage_level as i64, pr.level as u32);
-        if pr.kind == ProjectileKind::Thor {
-            bomb_dmg += bomb_dmg * (level * level) as i64;
-            level += 3;
-        }
-        if pr.emp {
-            bomb_dmg = bomb_dmg * a.ebomb_damage_percent as i64 / 1000;
-        }
         let owner_bounces = self
             .ships
             .iter()
             .find(|s| s.id == pr.owner)
             .is_some_and(|s| self.settings.ships[s.kind as usize].bomb_bounce_count > 0);
-        if owner_bounces {
-            bomb_dmg = bomb_dmg * a.bbomb_damage_percent as i64 / 1000;
-        }
-        let explode = (a.bomb_explode_pixels * (1 + level)) as i64;
+        let blast = Blast::new(a, pr.kind, pr.level, pr.emp, owner_bounces);
+        let (bomb_dmg, explode) = (blast.damage, blast.radius);
         let emp_time = a.ebomb_shutdown_time as i64;
         if explode > 0 && bomb_dmg > 0 {
             let at_px = at.pixels();
@@ -914,13 +985,8 @@ impl World {
                 if d >= explode {
                     continue;
                 }
-                let mut dmg = (explode - d) * bomb_dmg / explode;
-                if ship.id != pr.owner
-                    && let Some(sd) = shooter_dist.filter(|&sd| sd < explode)
-                {
-                    // Being close to your own bomb softens it for the target.
-                    dmg -= (explode - sd) * bomb_dmg / explode / 2;
-                }
+                let shooter = shooter_dist.filter(|_| ship.id != pr.owner);
+                let dmg = blast.damage_at(d, shooter);
                 if dmg > 0 {
                     let emp = if pr.emp && ship.id != pr.owner {
                         (emp_time * dmg / bomb_dmg) as u32

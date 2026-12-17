@@ -1104,3 +1104,301 @@ fn prize_share_limit_shares_with_teammates_under_the_limit() {
     w.share_prize(7, 0, Prize::Repel as i32, &mut ev);
     assert_eq!(w.ships[0].items.repels, 1);
 }
+
+/// The direct-hit damage `explode()` computed inline before [`direct_damage`],
+/// kept verbatim as the reference.
+fn direct_before(a: &ArenaSettings, kind: ProjectileKind, level: u8, age: u32) -> u32 {
+    match kind {
+        ProjectileKind::Burst => a.burst_damage_level,
+        ProjectileKind::Shrapnel => {
+            if age <= 25 {
+                a.inactive_shrap_damage * level as u32
+            } else {
+                (a.bullet_damage_level + a.bullet_damage_upgrade * level as u32)
+                    * a.shrapnel_damage_percent
+                    / 1000
+            }
+        }
+        _ => a.bullet_damage_level + a.bullet_damage_upgrade * level as u32,
+    }
+}
+
+/// The splash damage `explode()` gave one ship before [`Blast`], kept verbatim
+/// as the reference: 0 where it skipped the ship. `shooter` is the shooter's
+/// distance, `None` for the shooter's own ship or a shooter not in the arena.
+#[allow(clippy::too_many_arguments)]
+fn splash_before(
+    a: &ArenaSettings,
+    kind: ProjectileKind,
+    level: u8,
+    emp: bool,
+    owner_bounces: bool,
+    d: i64,
+    shooter: Option<i64>,
+) -> i64 {
+    let (mut bomb_dmg, mut level) = (a.bomb_damage_level as i64, level as u32);
+    if kind == ProjectileKind::Thor {
+        bomb_dmg += bomb_dmg * (level * level) as i64;
+        level += 3;
+    }
+    if emp {
+        bomb_dmg = bomb_dmg * a.ebomb_damage_percent as i64 / 1000;
+    }
+    if owner_bounces {
+        bomb_dmg = bomb_dmg * a.bbomb_damage_percent as i64 / 1000;
+    }
+    let explode = (a.bomb_explode_pixels * (1 + level)) as i64;
+    if !(explode > 0 && bomb_dmg > 0) || d >= explode {
+        return 0;
+    }
+    let mut dmg = (explode - d) * bomb_dmg / explode;
+    if let Some(sd) = shooter.filter(|&sd| sd < explode) {
+        dmg -= (explode - sd) * bomb_dmg / explode / 2;
+    }
+    dmg
+}
+
+const KINDS: [ProjectileKind; 7] = [
+    ProjectileKind::Bullet,
+    ProjectileKind::Shrapnel,
+    ProjectileKind::Bomb,
+    ProjectileKind::Mine,
+    ProjectileKind::Thor,
+    ProjectileKind::Burst,
+    ProjectileKind::Decoy,
+];
+
+fn damage_settings() -> Vec<ArenaSettings> {
+    vec![
+        ArenaSettings::default(),
+        ArenaSettings {
+            ebomb_damage_percent: 350,
+            bbomb_damage_percent: 1500,
+            bomb_explode_pixels: 37,
+            bomb_damage_level: 1234,
+            shrapnel_damage_percent: 777,
+            inactive_shrap_damage: 33,
+            ..ArenaSettings::default()
+        },
+        ArenaSettings {
+            bomb_explode_pixels: 0,
+            ..ArenaSettings::default()
+        },
+        ArenaSettings {
+            bomb_damage_level: 0,
+            ..ArenaSettings::default()
+        },
+    ]
+}
+
+#[test]
+fn public_damage_matches_the_inline_formulas_it_replaced() {
+    for a in &damage_settings() {
+        for kind in KINDS {
+            for level in 0..=4u8 {
+                let bomb_like = matches!(
+                    kind,
+                    ProjectileKind::Bomb | ProjectileKind::Mine | ProjectileKind::Thor
+                );
+                for age in [0, 1, 24, 25, 26, 100, u32::MAX] {
+                    let want = if bomb_like {
+                        0
+                    } else {
+                        direct_before(a, kind, level, age)
+                    };
+                    assert_eq!(
+                        direct_damage(a, kind, level, age),
+                        want,
+                        "{kind:?} {level} {age}"
+                    );
+                }
+                for emp in [false, true] {
+                    for bouncing in [false, true] {
+                        let blast = Blast::new(a, kind, level, emp, bouncing);
+                        for d in (0..=400).step_by(3) {
+                            for shooter in [None, Some(0), Some(5), Some(d), Some(150), Some(999)] {
+                                // explode() skips a ship unless the blast has
+                                // a radius and damage and reaches it
+                                let got =
+                                    if blast.radius > 0 && blast.damage > 0 && d < blast.radius {
+                                        blast.damage_at(d, shooter)
+                                    } else {
+                                        0
+                                    };
+                                let want = splash_before(a, kind, level, emp, bouncing, d, shooter);
+                                assert_eq!(
+                                    got, want,
+                                    "{kind:?} level {level} emp {emp} bouncing {bouncing} d {d} shooter {shooter:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_blast_with_no_radius_does_no_damage() {
+    let a = ArenaSettings {
+        bomb_explode_pixels: 0,
+        ..ArenaSettings::default()
+    };
+    let blast = Blast::new(&a, ProjectileKind::Bomb, 1, false, false);
+    assert_eq!(blast.radius, 0);
+    assert_eq!(blast.damage_at(0, None), 0);
+}
+
+/// A level-2 bomb with one bounce and shrapnel, between walls at tile
+/// columns 30 and 40, with no ships: it bounces off one and explodes on the
+/// other, and its shrapnel flies on until each piece meets a wall or its time.
+fn bomb_into_wall() -> World {
+    let mut cells = wall_column(40);
+    for y in 0..MAP_TILES {
+        cells[y * MAP_TILES + 30] = 1;
+    }
+    // evenly spaced shrapnel, so some of it flies clear of the wall
+    let settings = ArenaSettings {
+        shrapnel_random: false,
+        ..bare()
+    };
+    let mut w = world_with(Some(&cells), settings);
+    let mut pr = Projectile {
+        id: 7,
+        owner: 1,
+        freq: 0,
+        kind: ProjectileKind::Bomb,
+        level: 2,
+        pos: Pos::from_pixels(600, 500),
+        vel: Vel {
+            x: 2_000_000,
+            y: 300_000,
+        },
+        spawn_tick: 0,
+        end_tick: 400,
+        prev_pos: Pos::from_pixels(600, 500),
+        bouncing: false,
+        bounces_left: 1,
+        emp: false,
+        proximity: false,
+        shrap: 6,
+        shrap_level: 1,
+        shrap_bouncing: false,
+        armed: false,
+        prox: None,
+        rng_seed: 99,
+        launch_rotation: 0,
+    };
+    pr.prev_pos = pr.pos;
+    w.projectiles.push(pr);
+    w
+}
+
+#[test]
+fn stepping_projectiles_through_the_public_api_matches_a_world_step() {
+    let mut a = bomb_into_wall();
+    let mut b = bomb_into_wall();
+    let (mut explosions, mut bounced, mut shrapnel) = (0, false, false);
+    for _ in 0..700 {
+        let ea: Vec<_> = a
+            .step(&[])
+            .into_iter()
+            .filter(|e| matches!(e, Event::Explosion { .. }))
+            .collect();
+        b.tick = b.tick.wrapping_add(1);
+        let mut eb = Vec::new();
+        let mut i = 0;
+        while i < b.projectiles.len() {
+            match b.step_projectile(i) {
+                Outcome::Continue => i += 1,
+                Outcome::Vanish => {
+                    b.projectiles.swap_remove(i);
+                }
+                Outcome::Explode { at, target } => {
+                    assert_eq!(target, None, "no ships to hit");
+                    b.detonate(i, at, target, &mut eb);
+                }
+            }
+        }
+        explosions += ea.len();
+        bounced |= a
+            .projectiles
+            .iter()
+            .any(|p| p.kind == ProjectileKind::Bomb && p.bounces_left == 0);
+        shrapnel |= a
+            .projectiles
+            .iter()
+            .any(|p| p.kind == ProjectileKind::Shrapnel);
+        assert_eq!(ea, eb, "tick {}", a.tick);
+        let pos = |w: &World| {
+            w.projectiles
+                .iter()
+                .map(|p| (p.kind, p.pos, p.prev_pos))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pos(&a), pos(&b), "tick {}", a.tick);
+    }
+    assert!(bounced, "the bomb bounced off one wall");
+    assert!(shrapnel, "its shrapnel flew");
+    assert!(explosions > 1, "the bomb and some shrapnel exploded");
+    assert!(a.projectiles.is_empty() && b.projectiles.is_empty());
+}
+
+#[test]
+fn detonating_early_releases_shrapnel_where_it_is() {
+    let mut w = bomb_into_wall();
+    w.tick = 1;
+    let at = Pos::from_pixels(610, 502);
+    let mut events = Vec::new();
+    w.detonate(0, at, None, &mut events);
+    assert_eq!(
+        events,
+        [Event::Explosion {
+            pos: at,
+            kind: ProjectileKind::Bomb,
+            level: 2,
+            emp: false
+        }]
+    );
+    assert_eq!(w.projectiles.len(), 6);
+    assert!(
+        w.projectiles
+            .iter()
+            .all(|p| p.kind == ProjectileKind::Shrapnel && p.pos == at)
+    );
+}
+
+#[test]
+fn a_blast_is_softened_for_others_when_its_shooter_is_close() {
+    let mut w = world_with(None, bare());
+    w.add_ship(1, 0, 0);
+    w.add_ship(2, 0, 1);
+    for (i, x) in [(0, 500), (1, 520)] {
+        w.ships[i].pos = Pos::from_pixels(x, 500);
+        assert!(w.ships[i].is_alive());
+    }
+    let mut pr = bomb_into_wall().projectiles[0].clone();
+    pr.level = 0;
+    pr.shrap = 0;
+    pr.owner = 1;
+    w.projectiles.push(pr);
+    w.tick = 1;
+    let mut events = Vec::new();
+    w.detonate(0, Pos::from_pixels(505, 500), None, &mut events);
+    let blast = Blast::new(&w.settings, ProjectileKind::Bomb, 0, false, false);
+    let hit = |ship: u16| {
+        events.iter().find_map(|e| match e {
+            Event::ShipHit {
+                ship: s, damage, ..
+            } if *s == ship => Some(i64::from(*damage)),
+            _ => None,
+        })
+    };
+    // the shooter, 5 px away, takes the full damage there
+    assert_eq!(hit(1), Some(blast.damage_at(5, None)));
+    // the other ship, 15 px away, has it softened by the shooter's 5 px
+    let softened = blast.damage_at(15, Some(5));
+    assert!(softened < blast.damage_at(15, None));
+    assert_eq!(hit(2), Some(softened));
+}
