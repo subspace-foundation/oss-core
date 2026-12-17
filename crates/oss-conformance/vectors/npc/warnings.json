@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.7.0",
+  "spec_version": "0.9.0",
   "description": "check_npc_pack: one case for each warning, and their order.",
   "cases": [
     {
@@ -253,6 +253,136 @@
               "file": "server/npcs/drone.npc.toml",
               "where": "behaviour.states[0].at",
               "message": "behaviour.states[0].at names \"nowhere\", which is neither a place of the pack nor a region of the map."
+            }
+          ],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "regions-object-form",
+      "description": "regions in the object form run_npc takes: its keys are the region names, so a reference to one of them is known, and one that is not warns.",
+      "section": "place-references",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"a\"\nstates = [ { id = \"a\", kind = \"guard\", at = \"yard\" }, { id = \"b\", kind = \"guard\", at = \"nowhere\" } ]\n"
+        },
+        "regions": {
+          "yard": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ]
+            ]
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [
+            {
+              "code": "unknown_place",
+              "severity": "warning",
+              "file": "server/npcs/drone.npc.toml",
+              "where": "behaviour.states[1].at",
+              "message": "behaviour.states[1].at names \"nowhere\", which is neither a place of the pack nor a region of the map."
             }
           ],
           "npcs": [

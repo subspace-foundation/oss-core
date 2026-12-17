@@ -202,11 +202,11 @@ pub fn reference(request: &str) -> String {
         };
     }
     if let Some(input) = request.strip_prefix("npc.run_npc ") {
+        // npc 0.8.0: a refused input is the result `{ "error": "bad_input" }`
+        let refused = || serde_json::json!({ "error": "bad_input" }).to_string();
         return match serde_json::from_str::<serde_json::Value>(input) {
-            Ok(inp) if inp.is_object() => {
-                oss_npc::run_npc_json(&inp).map_or_else(|_| "error".into(), |r| r.to_string())
-            }
-            _ => "error".into(),
+            Ok(inp) => oss_npc::run_npc_json(&inp).map_or_else(|_| refused(), |r| r.to_string()),
+            Err(_) => "error".into(),
         };
     }
     let a: Vec<&str> = request.split_whitespace().collect();

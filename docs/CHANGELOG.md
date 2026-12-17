@@ -4,6 +4,31 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.9.0: run and check inputs have defined forms)
+
+**Behaviour change: wrong input is refused or reported, not guessed at.** The vendored npc and quest vectors move to subspace-extensions 78ad6bb (npc 0.9.0, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. npc 0.8.0 answers a refused run with the result `{ "error": "bad_input" }`, and npc 0.9.0 gives every input member a form. oss-npc follows both. 109 cases are new and no earlier case changes. The suite now has 165 `npc.check_npc_pack` cases and 115 `npc.run_npc` cases, and the quest engine passes all 49 `run_quest` cases, so `oss-conformance vectors` runs 4,041 checks.
+
+- **`check_npc_pack`.** `CheckContext::from_json` reports a malformed input instead of skipping it, using the existing codes with `file` null:
+  - a `settings` entry that is not an object, has no text `key` or `type`, or has a `min` or `max` that is not a number;
+  - a `regions` that is neither a list nor an object;
+  - a `files` that is not an object;
+  - a `reserved_ships` entry that is not a whole number;
+  - an `npc_emit_budget` that is not a whole number, `null` included;
+  - a `banner_packs` that is not an object of lists of text.
+
+  A file that is not text is `wrong_type` with `file` its path and `where` null. The settings' problems come first, then any `setting_clash`, then the others in the order above, and the check goes on without the bad value. `CheckContext` has two new fields for these, `settings_problems` and `input_problems`. They are empty in `CheckContext::default()`, so a struct literal that ends in `..CheckContext::default()` is unaffected.
+- **`run_npc` and `run_quest`.** Each input's form is checked before the pack: `values`, `scripts`, `world`, `zone`, `players` (a whole `pid`, a non-empty `track` of whole `tick`, `x` and `y`), `spawns`, `script`, `ticks`, `sample_every`, `clock`, `seed` and `pack_id`.
+  - `ticks` is required in both runs and must be 0 or more. Before, a negative count ran no ticks, and `run_quest` read a missing count as 0.
+  - Each script entry needs a whole `tick`, its `do` or `ev`, and the members the spec lists for that kind. In a script entry, an optional member given as `null` counts as absent.
+  - A `null` `seed` is refused rather than read as 0.
+  - Anything else is refused.
+- **`run_quest` answers.** Every refusal is now `{ "error": "bad_input" }`, including a pack that is not valid. `run_quest_json` no longer answers `{ "problems": [...] }`, and its `bad_ticks` and `bad_region` problems are gone from the run's answer. `Engine::new` still returns the problems, `bad_region` included. A `ticks` above `MAX_TICKS` is still refused.
+- **Regions.** `Region::from_value` reads the pixel form strictly, as it already read the tile form: exactly `x`, `y`, `w` and `h`, each a whole number, at least 1 × 1 and on the map. Before, a missing or non-integer member read as 0 and other members were ignored. Anything that is not an object is `RegionError::BadForm`.
+  - The quest engine reads a pixel-form region as a `Region` too, so a pixel rectangle off the map is refused where it used to run.
+  - A region that a pack place of the same name hides is not read in `run_npc`, as `run_quest` and the model already did. A malformed hidden region no longer refuses the run.
+- **For hosts.** `World::from_json` checks the same forms, so it now fails on an input without `ticks` or with any malformed member. `Engine::new` does not check the input's form, but the pack check inside it does. A file that is not text, a malformed `settings` entry or a `null` `npc_emit_budget` now makes the pack invalid; before, such a file was read as empty and such a budget as 60. A region in neither form is refused, as above. `World::new` is unchanged.
+- **The centre of a pack `rect` place** in the quest engine rounds down (`div_euclid`), as the model's `//` does. With `w` and `h` at least 1 the answer is unchanged.
+
 ### oss-proto (catalogue update: extension-packet 0.13.0)
 
 **New, additive on the wire.** The extension frame knows capability `0x0F` `hud_layout` and `msg` `0x1E` `HUD_POLICY` (extension-packet 0.13.0): a zone granted `hud_layout` tells the client which HUD slots packs may take and whether players may use personal HUD styles.
