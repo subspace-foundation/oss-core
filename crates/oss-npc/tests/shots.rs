@@ -471,6 +471,100 @@ fn a_replayed_shot_does_not_hit_an_npc_that_has_since_respawned() {
 }
 
 #[test]
+fn a_replayed_shot_does_not_hit_an_npc_that_has_since_been_reset() {
+    // flying right at 3 px a tick; a reset sends it home (its spawn point)
+    for reset in [false, true] {
+        let mut w = drifting(300, "");
+        let xs = track(&mut w, 100);
+        if reset {
+            w.reset(0);
+        }
+        // fired 10 ticks ago at where it was then
+        w.fire(bullet(91, (xs[91], 1020), (0, -20_000)));
+        run(&mut w, 101, 160);
+        let want = if reset { 0 } else { 1 };
+        assert_eq!(hits(&w).len(), want, "reset {reset}: {:?}", hits(&w));
+    }
+}
+
+#[test]
+fn a_large_npc_hit_directly_by_a_bomb_is_damaged() {
+    // a body larger than the 80 px blast
+    let mut w = world_of("radius = 100", IDLE, "", json!({}));
+    w.spawn("t", (1000, 1000), BTreeMap::new()).unwrap();
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        ..bullet(1, (1000, 1300), (0, -5000))
+    });
+    run(&mut w, 1, 100);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+    // it explodes at y 1105, 105 px from the centre: 5 px outside the edge,
+    // measured as from the edge of a 14 px ship there, 19 px from its centre
+    let blast = Blast::new(
+        &ArenaSettings::default(),
+        ProjectileKind::Bomb,
+        0,
+        false,
+        false,
+    );
+    assert!(blast.damage_at(19, None) > 0);
+    assert_eq!(h[0]["amount"], json!(blast.damage_at(19, None)));
+}
+
+#[test]
+fn a_ship_sized_npc_takes_what_a_ship_would() {
+    // the NPC: a 14 px body (ship 1), a bomb exploding at (1000, 1015)
+    let mut w = idle("");
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        level: 1,
+        ..bullet(1, (1000, 1200), (0, -5000))
+    });
+    run(&mut w, 1, 100);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+
+    // a warbird in oss-sim at the same spot, the same bomb exploding there
+    let mut sim = oss_sim::World::new(oss_sim::TileMap::empty(), ArenaSettings::default(), 1);
+    let i = sim.add_ship(1, 0, 0);
+    sim.ships[i].pos = oss_sim::Pos::from_pixels(1000, 1000);
+    let at = oss_sim::Pos::from_pixels(1000, 1015);
+    sim.projectiles.push(oss_sim::Projectile {
+        id: 1,
+        owner: 2,
+        freq: 1,
+        kind: ProjectileKind::Bomb,
+        level: 1,
+        pos: at,
+        vel: oss_sim::Vel::new(0, 0),
+        spawn_tick: 0,
+        end_tick: 1000,
+        prev_pos: at,
+        bouncing: false,
+        bounces_left: 0,
+        emp: false,
+        proximity: false,
+        shrap: 0,
+        shrap_level: 0,
+        shrap_bouncing: false,
+        armed: false,
+        prox: None,
+        rng_seed: 1,
+        launch_rotation: 0,
+    });
+    let mut events = Vec::new();
+    sim.detonate(0, at, None, &mut events);
+    let ship_damage = events.iter().find_map(|e| match e {
+        oss_sim::Event::ShipHit { damage, .. } => Some(*damage as i64),
+        _ => None,
+    });
+    assert_eq!(Some(h[0]["amount"].as_i64().unwrap()), ship_damage);
+}
+
+#[test]
 fn a_thor_blast_reaches_three_levels_further() {
     let mut w = world_of("", IDLE, "", json!({}));
     w.spawn("t", (1000, 1000), BTreeMap::new()).unwrap();

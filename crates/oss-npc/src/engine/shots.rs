@@ -80,6 +80,8 @@ pub(crate) struct Circle {
     /// life does not land on the respawned NPC.
     pub life: u64,
     pub freq: i64,
+    /// The NPC's ship, 0–7, whose radius a blast measures from.
+    pub ship: usize,
     /// The part's index in the NPC's part list, or `None` for the body.
     pub part: Option<usize>,
     pub x: i64,
@@ -392,7 +394,7 @@ impl Shots {
                 }
                 let at = milli(at);
                 let shooter = to.shooter(meta.pid, k).map(|p| px_dist(at, p));
-                blast_hits(circles, at, &blast, shooter, meta, kind, to);
+                blast_hits(circles, &sim.settings, at, &blast, shooter, meta, kind, to);
             }
             // shrapnel may have pushed it past the cap
             self.trim();
@@ -487,11 +489,17 @@ fn entry(p0: (i64, i64), p1: (i64, i64), c: Circle) -> Option<i64> {
     Some((num.max(0) * 1_000_000 / den) as i64)
 }
 
-/// A blast's hits: each NPC (not on the shooter's freq) whose nearest open
-/// circle is within the blast, on that circle, as oss-sim damages ships by
-/// the distance from the explosion to their centre.
+/// A blast's hits. Every open circle of each NPC (not on the shooter's
+/// freq) is considered, and the nearest counts: the NPC is hit once, on it.
+/// oss-sim damages a ship by the distance from the explosion to its centre;
+/// a circle larger than the NPC's ship is measured as a ship-sized target at
+/// its edge, so the distance is the centre distance less the circle's
+/// radius beyond the ship's (`Ship:Radius`), at least 0. A circle the size
+/// of the ship takes what that ship would.
+#[allow(clippy::too_many_arguments)]
 fn blast_hits(
     circles: &[Circle],
+    settings: &ArenaSettings,
     at: (i64, i64),
     blast: &Blast,
     shooter: Option<i64>,
@@ -506,7 +514,9 @@ fn blast_hits(
         let mut j = k;
         while j < circles.len() && circles[j].npc == c0.npc {
             let c = circles[j];
-            let d = px_dist(at, (c.x, c.y));
+            let ship_r = settings.ships[c.ship % 8].radius_pixels() as i64;
+            let beyond = (c.r.div_euclid(1000) - ship_r).max(0);
+            let d = (px_dist(at, (c.x, c.y)) - beyond).max(0);
             if c.freq != meta.freq
                 && near.is_none_or(|(b, _)| d < b)
                 && to.open(c.npc, c.life, c.part)

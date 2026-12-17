@@ -794,8 +794,8 @@ struct Npc {
     facing: usize,
     alive: bool,
     born: i64,
-    /// Counts its respawns: players' shots replayed from an earlier life
-    /// must not hit it.
+    /// Counts its spawns, resets and respawns: players' shots replayed from
+    /// an earlier life must not hit it.
     life: u64,
     base_hp: i64,
     diff_hp: i64,
@@ -1252,11 +1252,14 @@ impl World {
     /// ([`World::set_arena`]) and the NPCs' hit circles. The first circle it
     /// touches is hit as by [`World::hit`]: an active part's before the
     /// body's, with the weapon's damage from the arena settings. A bomb, mine
-    /// or thor explodes there, or on a wall, and hits each NPC within its
-    /// blast on its nearest circle. NPCs on the player's freq are passed
-    /// through. A shot fired up to [`MAX_LAG_TICKS`] before the step is
-    /// replayed against where the NPCs were then, as long as they are alive
-    /// in the same life now. Each hit applies as it is made, so a part an
+    /// or thor explodes there, or on a wall. Every circle of each NPC within
+    /// its blast is considered and the nearest counts: the NPC is hit once,
+    /// on that circle, as a ship of its `stats.ship` would be at the
+    /// circle's edge (a circle no larger than that ship's radius is measured
+    /// from its centre, as oss-sim measures ships). NPCs on the player's
+    /// freq are passed through. A shot fired up to [`MAX_LAG_TICKS`] before
+    /// the step is replayed against where the NPCs were then, as long as
+    /// they have not died, respawned or been reset since. Each hit applies as it is made, so a part an
     /// earlier hit destroyed is passed through. Steps are expected on
     /// consecutive ticks: after a gap, projectiles replay at most
     /// [`MAX_LAG_TICKS`] ticks.
@@ -1838,6 +1841,8 @@ impl World {
     }
 
     fn reset_npc(&mut self, i: usize) {
+        // a respawned or reset NPC is not where players' replayed shots saw it
+        self.npcs[i].life += 1;
         let diff = self.std_str("Difficulty");
         let (dh, dr) = DIFFICULTY
             .iter()
@@ -2313,6 +2318,7 @@ impl Targets for ShotTargets<'_> {
                 continue;
             };
             let freq = iv(n.d.get("stats").get("freq"));
+            let ship = (iv(n.d.get("stats").get("ship")) - 1).clamp(0, 7) as usize;
             for (k, part) in list(n.d.get("part")).iter().enumerate() {
                 let off = list(part.get("offset"));
                 let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), p.facing);
@@ -2320,6 +2326,7 @@ impl Targets for ShotTargets<'_> {
                     npc: p.npc,
                     life: p.life,
                     freq,
+                    ship,
                     part: Some(k),
                     x: p.x + dx,
                     y: p.y + dy,
@@ -2330,6 +2337,7 @@ impl Targets for ShotTargets<'_> {
                 npc: p.npc,
                 life: p.life,
                 freq,
+                ship,
                 part: None,
                 x: p.x,
                 y: p.y,
@@ -2615,7 +2623,6 @@ fn respawns(w: &mut World) {
             w.npcs[i].respawn_refused = false;
             w.npcs[i].respawn_at = None;
             w.npcs[i].alive = true;
-            w.npcs[i].life += 1;
             w.reset_npc(i);
             let n = &mut w.npcs[i];
             (n.x, n.y) = n.home;
