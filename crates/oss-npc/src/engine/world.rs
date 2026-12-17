@@ -1178,9 +1178,10 @@ impl World {
     /// A world from a `run_npc` input (the pack's files and settings, the
     /// arena's players, spawns and scripted events): [`World::new`] with the
     /// input's options, its players added with their tracks, and its spawns
-    /// and `script` entries run on their ticks. Fails if the pack has an error
-    /// or the seed, pack id or a region is invalid. Dead NPCs are kept, as
-    /// `run_npc` reports every NPC at the end.
+    /// and `script` entries run on their ticks. Fails if the input is not in
+    /// the forms npc 0.9.0 gives (`ticks` included, which it requires), if the
+    /// pack has an error, or if a region no pack place hides is in neither
+    /// form. Dead NPCs are kept, as `run_npc` reports every NPC at the end.
     pub fn from_json(inp: &serde_json::Value) -> Result<World, String> {
         crate::run_input::check(inp, false)?;
         let files = inp

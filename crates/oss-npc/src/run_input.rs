@@ -132,8 +132,12 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         }
     }
     let kind_member = if quest { "ev" } else { "do" };
-    for e in list_of("script", &J::is_object)? {
-        let e = e.as_object().expect("checked: an object");
+    for e in list_of("script", &J::is_object)?
+        .iter()
+        .filter_map(J::as_object)
+    {
+        // a member given, not absent or null; `get`, so no index can panic
+        let given = |m: &str| e.get(m).filter(|v| !v.is_null());
         let kind = e.get(kind_member).and_then(J::as_str);
         let (true, Some(kind)) = (e.get("tick").is_some_and(whole), kind) else {
             return Err(format!(
@@ -148,15 +152,16 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         if needs.iter().any(|m| absent(e, m)) {
             return Err(format!("a {kind} entry needs {}", needs.join(", ")));
         }
-        if !absent(e, "pid") && !whole(&e["pid"]) {
+        if given("pid").is_some_and(|v| !whole(v)) {
             return bad("a script entry's pid is a whole number");
         }
-        if !quest && !absent(e, "npc") && !count(&e["npc"]) {
+        if !quest && given("npc").is_some_and(|v| !count(v)) {
             return bad("a run_npc script entry's npc is an index, a whole number, 0 or more");
         }
         if quest
             && kind == "world"
-            && (!e["flag"].is_string() || (!absent(e, "set") && !e["set"].is_boolean()))
+            && (!given("flag").is_some_and(J::is_string)
+                || given("set").is_some_and(|v| !v.is_boolean()))
         {
             return bad("a world entry's flag is text and its set, default true, true or false");
         }

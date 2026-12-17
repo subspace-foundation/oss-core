@@ -26,6 +26,7 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 - **Regions.** `Region::from_value` reads the pixel form strictly, as it already read the tile form: exactly `x`, `y`, `w` and `h`, each a whole number, at least 1 × 1 and on the map. Before, a missing or non-integer member read as 0 and other members were ignored. Anything that is not an object is `RegionError::BadForm`.
   - The quest engine reads a pixel-form region as a `Region` too, so a pixel rectangle off the map is refused where it used to run.
   - A region that a pack place of the same name hides is not read in `run_npc`, as `run_quest` and the model already did. A malformed hidden region no longer refuses the run.
+- **For hosts.** `World::from_json` checks the same forms, so it now fails on an input without `ticks` or with any malformed member. `Engine::new` does not check the input's form, but the pack check inside it does. A file that is not text, a malformed `settings` entry or a `null` `npc_emit_budget` now makes the pack invalid; before, such a file was read as empty and such a budget as 60. A region in neither form is refused, as above. `World::new` is unchanged.
 - **The centre of a pack `rect` place** in the quest engine rounds down (`div_euclid`), as the model's `//` does. With `w` and `h` at least 1 the answer is unchanged.
 
 ### oss-proto (catalogue update: extension-packet 0.13.0)

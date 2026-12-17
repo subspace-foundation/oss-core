@@ -497,15 +497,21 @@ fn extreme_coordinates_do_not_overflow() {
         "disc".into(),
         ("circle".into(), json!({"x":lo,"y":lo,"r":hi})),
     );
+    // input regions off the map are refused now, so a rect place takes the extremes
+    engine.places.insert(
+        "box".into(),
+        ("rect".into(), json!({"x":lo,"y":lo,"w":hi,"h":hi})),
+    );
     engine.step([Trigger::Attach { pid: 1 }]);
     for (x, y) in [(hi, lo), (lo, lo), (hi, hi), (0, 0)] {
         engine.set_position(1, x, y);
         engine.step([]);
-        for name in ["poly", "disc", "far"] {
+        for name in ["poly", "disc", "far", "box"] {
             engine.contains(name, (x, y));
         }
         let a = &engine.running[0];
         assert_eq!(engine.point(a, &json!("poly")).map(|_| ()), Some(()));
+        assert_eq!(engine.point(a, &json!("box")).map(|_| ()), Some(()));
     }
 }
 

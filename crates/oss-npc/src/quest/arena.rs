@@ -105,6 +105,11 @@ impl Player {
 
 impl Engine {
     /// Check a pack and initialize an arena from the run_quest input.
+    ///
+    /// It does not check the input's form ([run_quest_json] does), but the
+    /// pack check reports the pack inputs' form (npc 0.9.0), so a file that is
+    /// not text, or a malformed `settings` or `npc_emit_budget`, makes the pack
+    /// invalid; and a region no pack place hides must be in either form.
     pub fn new(input: &J) -> Result<Self, Vec<Problem>> {
         // a file that is not text is the check's wrong_type, not an empty file
         let files = crate::parse_pack(
