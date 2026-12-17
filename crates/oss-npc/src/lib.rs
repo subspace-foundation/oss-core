@@ -14,7 +14,7 @@
 //! - [`mod@engine`]: `run_npc`, the NPC engine: a [`World`] stepped in 10 ms ticks,
 //!   built from a `run_npc` input or, in a game server, from typed values and
 //!   driven by host calls.
-//! - [`mod@quest`]: reserved for the quest engine.
+//! - [`mod@quest`]: deterministic quests and arena events.
 //!
 //! ```
 //! use oss_npc::{CheckContext, check, parse_pack};

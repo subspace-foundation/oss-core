@@ -1,0 +1,170 @@
+use super::*;
+use crate::engine::PPM;
+
+fn tokens(mut text: &str) -> Vec<&str> {
+    let mut out = vec![];
+    while !text.trim_start().is_empty() {
+        text = text.trim_start();
+        let end = text
+            .find(['(', ')', ' ', '<', '>', '=', '!', '\t', '\n', '\r'])
+            .unwrap_or(text.len());
+        let len = if end > 0 {
+            end
+        } else if ["!=", "<=", ">="].iter().any(|op| text.starts_with(op)) {
+            2
+        } else {
+            1
+        };
+        out.push(&text[..len]);
+        text = &text[len..];
+    }
+    out
+}
+
+impl Engine {
+    pub(super) fn faction(&self, arg: &str) -> String {
+        if arg.contains('/') {
+            arg.into()
+        } else {
+            format!("{}/{arg}", self.pack)
+        }
+    }
+    /// Evaluate a checked dialogue condition outside an attempt.
+    pub fn dialogue_condition(&mut self, text: &str, pid: i64) -> bool {
+        self.condition(
+            text,
+            &Attempt {
+                q: Rc::new(json!({"id":"none"})),
+                since: self.tick,
+                ..Default::default()
+            },
+            Some(pid),
+        )
+    }
+    pub(super) fn condition(&mut self, text: &str, a: &Attempt, pid: Option<Pid>) -> bool {
+        if text.is_empty() {
+            return true;
+        }
+        let words = tokens(text);
+        let mut rest = words.as_slice();
+        self.expression(&mut rest, a, pid, 0)
+    }
+    fn expression(
+        &mut self,
+        words: &mut &[&str],
+        a: &Attempt,
+        pid: Option<Pid>,
+        priority: u8,
+    ) -> bool {
+        let Some((&word, tail)) = words.split_first() else {
+            return false;
+        };
+        *words = tail;
+        let mut value = match word {
+            "not" => !self.expression(words, a, pid, 3),
+            "(" => {
+                let v = self.expression(words, a, pid, 0);
+                if words.first() == Some(&")") {
+                    *words = &words[1..]
+                }
+                v
+            }
+            _ => {
+                let (name, arg) = word.split_once(':').unwrap_or((word, ""));
+                let p = pid.and_then(|m| self.players.get(&m));
+                let data = p.map_or(&J::Null, |p| &p.data);
+                let stats = pid
+                    .and_then(|m| a.stats.get(&m))
+                    .copied()
+                    .unwrap_or_default();
+                match name {
+                    "alive" => p.is_some_and(|p| p.alive),
+                    "flag" | "title" => {
+                        list(&data[if name == "flag" { "flags" } else { "titles" }])
+                            .iter()
+                            .any(|v| v == arg)
+                    }
+                    "world" => self.world.contains_key(arg),
+                    "in" => p.is_some_and(|p| self.contains(a.area(arg), p.pos)),
+                    "chance" => {
+                        self.rng.below(&format!("chance:{}", a.name()), 100)
+                            < arg.parse().unwrap_or(0)
+                    }
+                    "script" => self.scripts.condition(arg).unwrap_or(false),
+                    _ => {
+                        let [op, rhs, tail @ ..] = *words else {
+                            return false;
+                        };
+                        *words = tail;
+                        if name == "quest" {
+                            (data["quests"][arg].as_str().unwrap_or("none") == *rhs) == (*op == "=")
+                        } else {
+                            let lhs = match name {
+                                "level" | "ship" => n(&data[name]) * PPM,
+                                "items" => n(&data["items"][arg]) * PPM,
+                                "standing" => n(&data["standing"][self.faction(arg)]) * PPM,
+                                "hits_taken" => stats[0] * PPM,
+                                "deaths" => stats[1] * PPM,
+                                "carried" => stats[2] * 10000,
+                                "elapsed" => (self.tick - a.since) * 10000,
+                                "party" => a.members.len() as i64 * PPM,
+                                "hour" => {
+                                    (self.clock + self.tick / 100)
+                                        .div_euclid(3600)
+                                        .rem_euclid(24)
+                                        * PPM
+                                }
+                                "team_count" => {
+                                    self.players
+                                        .values()
+                                        .filter(|p| {
+                                            p.present
+                                                && p.alive
+                                                && (arg == "arena"
+                                                    || self.contains(a.area(arg), p.pos))
+                                        })
+                                        .count() as i64
+                                        * PPM
+                                }
+                                "npc_hp" => a
+                                    .refs
+                                    .get(arg)
+                                    .and_then(|&i| self.npcs.get(i))
+                                    .map_or(0, |x| x.hp),
+                                _ => return false,
+                            };
+                            let rhs = ppm(&Value::Str((*rhs).into()));
+                            match *op {
+                                "<" => lhs < rhs,
+                                ">" => lhs > rhs,
+                                "<=" => lhs <= rhs,
+                                ">=" => lhs >= rhs,
+                                "!=" => lhs != rhs,
+                                _ => lhs == rhs,
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        // Evaluate both sides even when the left side determines the result.
+        while let Some(&op) = words.first() {
+            let prec = match op {
+                "or" => 1,
+                "and" => 2,
+                _ => break,
+            };
+            if prec <= priority {
+                break;
+            }
+            *words = &words[1..];
+            let rhs = self.expression(words, a, pid, prec);
+            value = if op == "and" {
+                value && rhs
+            } else {
+                value || rhs
+            };
+        }
+        value
+    }
+}

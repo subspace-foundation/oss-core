@@ -1,0 +1,427 @@
+use super::*;
+
+impl Player {
+    fn new(mut data: J) -> Self {
+        let mut track: Vec<_> = list(&data["track"])
+            .iter()
+            .map(|v| (n(&v["tick"]), (n(&v["x"]), n(&v["y"]))))
+            .collect();
+        track.sort_by_key(|x| x.0);
+        for (k, v) in fields(
+            &json!({"level":1,"ship":1,"xp":0,"credits":0,"flags":[],"titles":[],"looks":[],"banners":[],"wearing":"still","quests":{},"standing":{},"items":{},"records":{},"name":format!("pilot{}",data["pid"])}),
+        ) {
+            if data[k].is_null() {
+                data[k] = v.clone()
+            }
+        }
+        Self {
+            present: data["present"] != false,
+            alive: true,
+            track,
+            pos: (0, 0),
+            data,
+            last: Map::new(),
+            day: Map::new(),
+            xp_day: Map::new(),
+        }
+    }
+    fn update(&mut self, t: i64) {
+        let i = self.track.partition_point(|(time, _)| *time < t);
+        let Some(&(start, a)) = self.track.get(i.saturating_sub(1)) else {
+            return;
+        };
+        self.pos = match self.track.get(i) {
+            Some(&(end, b)) if end > start => (
+                a.0 + ((b.0 - a.0) * (t - start)).div_euclid(end - start),
+                a.1 + ((b.1 - a.1) * (t - start)).div_euclid(end - start),
+            ),
+            _ => a,
+        };
+    }
+    fn summary(&self) -> J {
+        let mut v = self.data.clone();
+        v.as_object_mut().unwrap().retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "pid"
+                    | "level"
+                    | "xp"
+                    | "credits"
+                    | "flags"
+                    | "items"
+                    | "standing"
+                    | "titles"
+                    | "looks"
+                    | "banners"
+                    | "wearing"
+                    | "records"
+                    | "quests"
+            )
+        });
+        for key in ["flags", "titles", "looks", "banners"] {
+            let arr = v[key].as_array_mut().unwrap();
+            arr.sort_by(|a, b| s(a).cmp(s(b)));
+            arr.dedup()
+        }
+        v["items"].as_object_mut().unwrap().retain(|_, v| n(v) != 0);
+        v
+    }
+}
+
+impl Engine {
+    /// Check a pack and initialize an arena from the run_quest input.
+    pub fn new(input: &J) -> Result<Self, Vec<Problem>> {
+        let mut files =
+            crate::parse_pack(fields(&input["files"]).map(|(k, v)| (k.clone(), s(v).to_owned())));
+        files.within_limits().map_err(|e| vec![e])?;
+        let sustained = super::triggers::sustain(&mut files);
+        let (report, pack) = crate::check::check_pack(&files, &CheckContext::from_json(input));
+        if !report.valid {
+            return Err(report.problems);
+        }
+        let pack = pack.borrow();
+        let mut banners = Map::new();
+        for id in pack.uses_banners.iter().flatten() {
+            if let Some(keys) = pack.banner_packs.as_ref().and_then(|b| b.get(id)) {
+                for key in keys {
+                    banners.insert(key.clone(), format!("{id}/{key}"));
+                }
+            }
+        }
+        let mut places: Map<_, _> = pack
+            .place_geo
+            .iter()
+            .map(|(id, (kind, v))| (id.clone(), (kind.clone(), v.to_json())))
+            .collect();
+        for (k, v) in fields(&input["regions"]) {
+            places
+                .entry(k.clone())
+                .or_insert(("rect".into(), v.clone()));
+        }
+        let mut engine = Self {
+            tick: 0,
+            clock: n(&input["clock"]),
+            pack: input["pack_id"].as_str().unwrap_or("example.pack").into(),
+            rng: Rng::new(input["seed"].as_u64().unwrap_or_default()),
+            scripts: Box::new(JsonScripts(
+                fields(&input["scripts"])
+                    .map(|(k, v)| (k.clone(), Value::from_json(v)))
+                    .collect(),
+            )),
+            players: list(&input["players"])
+                .iter()
+                .map(|p| (n(&p["pid"]), Player::new(p.clone())))
+                .collect(),
+            world: list(&input["world"])
+                .iter()
+                .map(|v| (s(v).to_string(), None))
+                .collect(),
+            values: fields(&input["values"])
+                .map(|(k, v)| (k.to_lowercase(), v.clone()))
+                .collect(),
+            loot: pack
+                .loot_data
+                .iter()
+                .map(|(k, v)| (k.clone(), v.to_json()))
+                .collect(),
+            places,
+            banners,
+            warnings: report.problems,
+            quests: Map::new(),
+            running: vec![],
+            serial: 0,
+            areas: Set::new(),
+            inside: Set::new(),
+            npcs: vec![],
+            named_npcs: Map::new(),
+            balls: vec![],
+            schedule: Map::new(),
+            until: Map::new(),
+            next: vec![],
+            log: vec![],
+            queue: VecDeque::new(),
+            queue_limit: 0,
+        };
+        for (id, data) in &pack.quest_data {
+            let mut q = data.to_json();
+            for ((quest, i, j), seconds) in &sustained {
+                if quest == id {
+                    q["stage"][*i]["goals"][*j]["sustain"] = (*seconds).into()
+                }
+            }
+            let start = &q["start"];
+            if start["on"] == "schedule" {
+                engine.schedule(id, start)
+            }
+            let stages = list(&q["stage"]);
+            for trig in std::iter::once(start).chain(
+                stages
+                    .iter()
+                    .flat_map(|st| list(&st["goals"]).iter().chain(list(&st["rules"]))),
+            ) {
+                match s(&trig["on"]) {
+                    "enter" | "leave" => {
+                        engine.areas.insert(s(&trig["region"]).into());
+                    }
+                    "gate" => engine
+                        .areas
+                        .extend(list(&trig["gates"]).iter().map(|v| s(v).to_string())),
+                    _ => (),
+                }
+            }
+            for (i, st) in stages.iter().enumerate() {
+                for (j, g) in list(&st["goals"]).iter().enumerate() {
+                    let rewards = &q["rewards"];
+                    if s(&g["if"]).contains("hits_taken")
+                        && list(&rewards["on_goal"][s(&g["id"])])
+                            .iter()
+                            .chain(
+                                list(&rewards["on_complete"])
+                                    .iter()
+                                    .filter(|_| !yes(&g["optional"])),
+                            )
+                            .any(|a| {
+                                matches!(
+                                    s(&a["do"]),
+                                    "give_xp"
+                                        | "give_credits"
+                                        | "give_item"
+                                        | "loot"
+                                        | "standing"
+                                        | "unlock"
+                                        | "prize"
+                                )
+                            })
+                    {
+                        engine.warnings.push(Problem {
+                            code: "untrusted_hits",
+                            severity: Severity::Warning,
+                            file: Some(format!("server/quests/{id}.quest.toml")),
+                            field: Some(format!("stage[{i}].goals[{j}]")),
+                            message: "Client-reported hits should only gate cosmetic rewards."
+                                .into(),
+                        })
+                    }
+                }
+            }
+            engine.quests.insert(id.clone(), Rc::new(q));
+        }
+        Ok(engine)
+    }
+
+    fn update_input(&mut self, e: &mut J) -> bool {
+        let pid = n(&e["pid"]);
+        let kind = s(&e["ev"]);
+        if let Some(p) = self.players.get_mut(&pid) {
+            match kind {
+                "death" => p.alive = false,
+                "respawn" => p.alive = true,
+                "ship_change" => p.data["ship"] = e["ship"].clone(),
+                "enter_arena" => p.present = true,
+                "leave_arena" => {
+                    p.present = false;
+                    for i in 0..self.running.len() {
+                        if !self.running[i].members.contains(&pid) || self.running[i].done {
+                            continue;
+                        }
+                        let mut a = std::mem::take(&mut self.running[i]);
+                        a.members.retain(|&m| m != pid);
+                        self.emit("leave", json!({"inst":a.id,"pid":pid,"why":"left"}));
+                        let p = self.players.get_mut(&pid).unwrap();
+                        p.data["quests"][a.name()] = "failed".into();
+                        p.last.insert(a.name().into(), self.tick);
+                        if a.members.is_empty() && a.q["kind"] == "quest" {
+                            self.end(&mut a, false, json!({"silent":true}))
+                        }
+                        self.running[i] = a;
+                    }
+                }
+                _ => (),
+            }
+        }
+        match kind {
+            "world" => {
+                self.flag(s(&e["flag"]), e["set"] != false, None);
+                return false;
+            }
+            "npc_move" | "npc_hp" => {
+                let x = if let Some(id) = e["npc"].as_str() {
+                    self.named_npcs.entry(id.into()).or_insert_with(|| Spawn {
+                        id: id.into(),
+                        pos: (0, 0),
+                        hp: crate::engine::PPM,
+                    })
+                } else if let Some(x) = e["npc"]
+                    .as_u64()
+                    .and_then(|i| self.npcs.get_mut(i as usize))
+                {
+                    x
+                } else {
+                    return false;
+                };
+                if kind == "npc_move" {
+                    x.pos = (n(&e["x"]), n(&e["y"]));
+                    return false;
+                }
+                e["old"] = x.hp.into();
+                x.hp = fixed(&e["hp"]);
+                e["new"] = x.hp.into();
+            }
+            "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
+                if let Some(b) = e["ball"]
+                    .as_u64()
+                    .or_else(|| e["flag"].as_u64())
+                    .and_then(|i| self.balls.get_mut(i as usize))
+                {
+                    *b = matches!(kind, "ball_carry" | "flag_pickup").then_some(pid);
+                }
+            }
+            _ => (),
+        }
+        true
+    }
+    pub(super) fn flag(&mut self, key: &str, set: bool, end: Option<i64>) {
+        let changed = if set {
+            self.world.insert(key.into(), end).is_none()
+        } else {
+            self.world.remove(key).is_some()
+        };
+        if changed {
+            self.emit("world", json!({"flag":key,"set":set}));
+            self.next.push(json!({"ev":"world","flag":key,"set":set}))
+        }
+    }
+    /// Advance one tick, consuming the supplied trigger fields in input order.
+    pub fn step(&mut self, inputs: impl IntoIterator<Item = Trigger>) {
+        self.step_rows(inputs.into_iter().map(Trigger::into_row))
+    }
+
+    /// Set a live player's pixel position, replacing any prerecorded track.
+    pub fn set_position(&mut self, pid: Pid, x: i64, y: i64) {
+        if let Some(p) = self.players.get_mut(&pid) {
+            p.track.clear();
+            p.pos = (x, y);
+        }
+    }
+
+    fn step_rows(&mut self, inputs: impl IntoIterator<Item = J>) {
+        for a in &mut self.running {
+            a.entries = 0;
+        }
+        let mut events = std::mem::take(&mut self.next);
+        events.sort_by_key(|e| e["ev"] == "world");
+        for p in self.players.values_mut() {
+            p.update(self.tick)
+        }
+        for mut e in inputs {
+            if self.update_input(&mut e) {
+                events.push(e)
+            }
+        }
+        let expired: Vec<_> = self
+            .world
+            .iter()
+            .filter(|(_, t)| t.is_some_and(|t| t <= self.tick))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for f in expired {
+            self.flag(&f, false, None)
+        }
+        let mut areas: Set<_> = self.areas.iter().filter(|k| !k.starts_with('@')).collect();
+        for a in &self.running {
+            if !a.anchor.is_empty() {
+                areas.insert(&a.anchor);
+            }
+        }
+        for (&pid, p) in &self.players {
+            if !p.present {
+                continue;
+            }
+            for &area in &areas {
+                let now = p.alive && self.contains(area, p.pos);
+                let key = (pid, area.clone());
+                let changed = if now {
+                    self.inside.insert(key)
+                } else {
+                    self.inside.remove(&key)
+                };
+                if changed {
+                    events.push(json!({"ev":if now{"enter"}else{"leave"},"pid":pid,"region":area}))
+                }
+            }
+        }
+        for _ in 0..self.queue.len() {
+            let (id, m) = self.queue.pop_front().unwrap();
+            self.start(self.quests[&id].clone(), Some(m))
+        }
+        let quests: Vec<_> = self.quests.values().cloned().collect();
+        for q in quests {
+            let start = &q["start"];
+            if start["on"] == "schedule" {
+                let id = s(&q["id"]);
+                if self.schedule[id] == self.tick {
+                    self.schedule(id, start);
+                    self.start(q, None)
+                }
+                continue;
+            }
+            for e in &events {
+                let matches = if start["talk"].is_string() {
+                    e["ev"] == "talk" && e["npc"] == start["talk"] && e["node"] == start["node"]
+                } else {
+                    self.matches(None, start, e)
+                };
+                if matches {
+                    let pid = e["pid"].as_i64();
+                    if pid.is_none() && yes(&q["auto_join"]) {
+                        let ids: Vec<_> = self
+                            .players
+                            .iter()
+                            .filter(|(_, p)| p.present && p.alive)
+                            .map(|(&m, _)| m)
+                            .collect();
+                        for m in ids {
+                            self.start(q.clone(), Some(m))
+                        }
+                    } else {
+                        self.start(q.clone(), pid)
+                    }
+                }
+            }
+            for e in &events {
+                if e["ev"] == "start_quest" && e["quest"] == q["id"] {
+                    self.start(q.clone(), e["pid"].as_i64())
+                }
+            }
+        }
+        for i in 0..self.running.len() {
+            let slot = self.running[i].reservation();
+            let mut a = std::mem::replace(&mut self.running[i], slot);
+            if !a.done {
+                self.advance(&mut a, &events)
+            }
+            self.running[i] = a;
+        }
+        self.running.retain(|a| !a.done);
+        self.tick += 1;
+    }
+}
+
+/// Run a checked pack through the inclusive final tick.
+pub fn run_quest_json(input: &J) -> J {
+    let mut engine = match Engine::new(input) {
+        Ok(x) => x,
+        Err(errors) => {
+            return json!({"problems":errors.iter().map(Problem::to_json).collect::<Vec<_>>()});
+        }
+    };
+    let mut script = list(&input["script"]).to_vec();
+    script.sort_by_key(|e| n(&e["tick"]));
+    let mut entries = script.into_iter().peekable();
+    for t in 0..=n(&input["ticks"]) {
+        engine.step_rows(std::iter::from_fn(|| {
+            entries.next_if(|e| n(&e["tick"]) == t)
+        }));
+    }
+    json!({"events":engine.log.into_iter().map(Event::into_json).collect::<Vec<_>>(),"players":engine.players.values().map(Player::summary).collect::<Vec<_>>(),"world":engine.world.keys().collect::<Vec<_>>()})
+}

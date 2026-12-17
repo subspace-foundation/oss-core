@@ -30,6 +30,7 @@
 
 pub mod adapter;
 pub mod live;
+pub mod quest_adapter;
 pub mod report;
 pub mod vectors;
 
