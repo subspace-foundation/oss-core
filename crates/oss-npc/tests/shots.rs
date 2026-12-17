@@ -399,9 +399,10 @@ fn a_dead_player_cannot_fire() {
     );
     w.step(0);
     w.fire(bullet(1, (1000, 1100), (0, -5000)));
-    run(&mut w, 1, 100);
-    assert!(hits(&w).is_empty());
+    w.step(1);
     assert_eq!(w.live_shots(), 0);
+    run(&mut w, 2, 100);
+    assert!(hits(&w).is_empty());
 }
 
 #[test]
