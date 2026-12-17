@@ -55,8 +55,11 @@ name: Release
 #
 # Platform coverage, stated with its gaps.
 #
-#   * Linux x86-64, Windows x86-64 and macOS arm64, built on the host runner --
-#     the same three images ci.yml tests on. Nothing is cross-compiled.
+#   * Linux x86-64, Windows x86-64 and macOS arm64, built on the host runner.
+#     Nothing is cross-compiled. ci.yml tests Linux x86-64, Windows x86-64,
+#     macOS x86-64 and Linux arm64, but not macOS arm64: its runners are
+#     often not acquired (#104). So aarch64-apple-darwin is built here but no
+#     longer tested natively.
 #   * macOS artefacts are arm64 (Apple Silicon) ONLY. `macos-latest` is an
 #     arm64 image, so an Intel Mac is not covered by any file this workflow
 #     produces. The filenames say `macos-arm64` so that gap is legible from
