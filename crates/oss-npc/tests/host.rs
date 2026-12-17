@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oss_npc::engine::{
-    Event, KillMode, PlayerData, PlayerState, Region, ScriptError, Scripts, Shot, ShotSink,
+    Event, KillMode, PlayerData, PlayerState, Region, Room, ScriptError, Scripts, Shot, ShotSink,
     SpawnFrom, Waiting, Waypoint, WorldError, WorldOptions, ZoneLimits, map_regions,
 };
 use oss_npc::{CheckContext, World, parse_pack, run_npc_json};
@@ -1248,4 +1248,180 @@ fn a_room_of_0_holds_an_encounter_respawn_until_room_is_given() {
         (json!(0), json!(true))
     );
     assert!(w.take_waiting().is_empty());
+}
+
+/// The rift with its drone spawner, Vesper killed at tick 300, and no room
+/// until tick `at`, when the host gives `room` for that step alone. The
+/// spawner is refused at the start and tries again every 4501 ticks; Vesper's
+/// respawn is due at about tick 60,300 and tries again every tick, so both
+/// are due at [`BOTH_DUE`]. The drones and Vespers spawned, and what waited.
+fn both_due_with(at: i64, room: Room) -> (usize, usize, Vec<Waiting>) {
+    let inp = rift_input();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 5)).unwrap();
+    w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+    w.set_player(1, pilot(4800, 4600));
+    w.set_room(Some(0));
+    for t in 0..at {
+        if t == 300 {
+            w.kill(0, Some(1), KillMode::Rewards);
+        }
+        w.step(t);
+    }
+    w.take_waiting();
+    w.set_spawn_room(Some(room));
+    w.step(at);
+    let waiting = w.take_waiting();
+    (spawned(&w, "scrap-drone"), spawned(&w, "vesper"), waiting)
+}
+
+const BOTH_DUE: i64 = 63_014;
+
+#[test]
+fn a_grant_goes_to_its_source_ahead_of_a_spawner_due_on_the_same_tick() {
+    // one open place: the spawner, first in the step, takes it for one of
+    // its group of three, and the rest of the group and the respawn wait
+    let (drones, vespers, waiting) = both_due_with(BOTH_DUE, Room::open(1));
+    assert_eq!((drones, vespers), (1, 1));
+    assert_eq!(
+        waiting.iter().map(|w| w.from).collect::<Vec<_>>(),
+        vec![SpawnFrom::Spawner(0), SpawnFrom::Respawn(0)]
+    );
+    // a place granted to the respawn: the spawner is refused, and Vesper
+    // comes back
+    let room = Room {
+        grants: vec![SpawnFrom::Respawn(0)],
+        ..Room::default()
+    };
+    let (drones, vespers, waiting) = both_due_with(BOTH_DUE, room);
+    assert_eq!((drones, vespers), (0, 2));
+    assert_eq!(
+        waiting,
+        vec![Waiting {
+            id: "scrap-drone".into(),
+            prominence: 0,
+            from: SpawnFrom::Spawner(0),
+        }]
+    );
+    // a grant and an open place: each gets one
+    let room = Room {
+        grants: vec![SpawnFrom::Respawn(0)],
+        open: 1,
+        min_prominence: 0,
+    };
+    let (drones, vespers, _) = both_due_with(BOTH_DUE, room);
+    assert_eq!((drones, vespers), (1, 2));
+}
+
+#[test]
+fn the_open_places_refuse_a_spawn_below_their_least_prominence() {
+    // Vesper (prominence 4) takes the one open place; the drone (0) can't
+    let room = Room {
+        open: 1,
+        min_prominence: 3,
+        ..Room::default()
+    };
+    let (drones, vespers, waiting) = both_due_with(BOTH_DUE, room);
+    assert_eq!((drones, vespers), (0, 2));
+    assert_eq!(
+        waiting.iter().map(|w| w.from).collect::<Vec<_>>(),
+        vec![SpawnFrom::Spawner(0)]
+    );
+    // above every NPC's prominence: neither
+    let room = Room {
+        open: 2,
+        min_prominence: 5,
+        ..Room::default()
+    };
+    let (drones, vespers, waiting) = both_due_with(BOTH_DUE, room);
+    assert_eq!((drones, vespers), (0, 1));
+    assert_eq!(waiting.len(), 2);
+}
+
+/// As [`summon_with_room`], with a [`Room`].
+fn summon_with_spawn_room(room: Room) -> (usize, Vec<Waiting>) {
+    summon_with_values(room, &[])
+}
+
+/// As [`summon_with_spawn_room`], with the arena's `values`.
+fn summon_with_values(room: Room, values: &[(&str, i64)]) -> (usize, Vec<Waiting>) {
+    let inp = quiet();
+    let opts = WorldOptions {
+        values: values
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), oss_npc::Value::Int(*v)))
+            .collect(),
+        ..options(&inp, 5)
+    };
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), opts).unwrap();
+    w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+    w.set_spawn_room(Some(room));
+    let mut waiting = Vec::new();
+    for t in 0..6000 {
+        w.set_player(1, pilot(4800, 4600));
+        if t >= 100 && t % 100 == 0 {
+            w.hit(0, 1, None, "bullet", 1000);
+        }
+        w.step(t);
+        waiting.extend(w.take_waiting());
+    }
+    (spawned(&w, "scrap-drone"), waiting)
+}
+
+#[test]
+fn summons_take_their_grants_and_open_places_by_the_same_rules() {
+    let drone = |from| Waiting {
+        id: "scrap-drone".into(),
+        prominence: 0,
+        from,
+    };
+    // two places granted to Vesper's summons: two of its three drones
+    let room = Room {
+        grants: vec![SpawnFrom::Summon(0), SpawnFrom::Summon(0)],
+        ..Room::default()
+    };
+    assert_eq!(
+        summon_with_spawn_room(room),
+        (2, vec![drone(SpawnFrom::Summon(0))])
+    );
+    // a grant to another source is not theirs
+    let room = Room {
+        grants: vec![SpawnFrom::Summon(7), SpawnFrom::Spawner(0)],
+        ..Room::default()
+    };
+    assert_eq!(
+        summon_with_spawn_room(room),
+        (0, vec![drone(SpawnFrom::Summon(0))])
+    );
+    // open places kept for prominence 1 and above: none for a drone
+    let room = Room {
+        open: 3,
+        min_prominence: 1,
+        ..Room::default()
+    };
+    assert_eq!(
+        summon_with_spawn_room(room),
+        (0, vec![drone(SpawnFrom::Summon(0))])
+    );
+    assert_eq!(summon_with_spawn_room(Room::open(3)), (3, Vec::new()));
+}
+
+#[test]
+fn the_arena_s_prominence_for_an_npc_counts_for_the_open_places() {
+    let room = || Room {
+        open: 3,
+        min_prominence: 3,
+        ..Room::default()
+    };
+    // a drone is prominence 0 by its definition: refused
+    assert_eq!(summon_with_values(room(), &[]).0, 0);
+    // the arena makes it 3: all three come
+    let (drones, waiting) = summon_with_values(room(), &[("prominence.scrap-drone", 3)]);
+    assert_eq!((drones, waiting), (3, Vec::new()));
+    // and 2: refused, and listed as 2
+    let (drones, waiting) = summon_with_values(room(), &[("prominence.scrap-drone", 2)]);
+    assert_eq!(drones, 0);
+    assert_eq!(
+        waiting.iter().map(|w| w.prominence).collect::<Vec<_>>(),
+        vec![2]
+    );
 }
