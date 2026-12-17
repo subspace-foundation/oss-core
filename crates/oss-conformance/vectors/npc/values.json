@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.3.0",
+  "spec_version": "0.6.0",
   "description": "check_npc_pack: every value form, condition, event, step, pattern, move and behaviour, checked clean.",
   "cases": [
     {
@@ -116,6 +116,110 @@
       "input": {
         "files": {
           "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[[part]]\nid = \"core\"\nradius = 10\n\n[[skill]]\nid = \"zap\"\nwhen = \"hp <= 0.5 and phase = 2 and players > 3 and part:core and not shielded\"\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 400, ms = 400 },\n  { at_ms = 400, do = \"emit\", pattern = \"aimed\", target = \"nearest\" },\n]\n"
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": true,
+          "problems": [],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "condition-depth-64",
+      "description": "A skill condition nested exactly 64 levels deep is allowed.",
+      "section": "conditions",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n\n[[skill]]\nid = \"zap\"\nwhen = \"((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((shielded))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\"\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 400, ms = 400 },\n  { at_ms = 400, do = \"emit\", pattern = \"aimed\", target = \"nearest\" },\n]\n"
         }
       },
       "expect": {

@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (npc 0.6.0 run inputs and the sustain check)
+
+**Additive, with one behaviour change in checking.** The vendored npc vectors move to subspace-extensions 4fd633e (npc 0.6.0, `vectors::NPC_VECTORS_COMMIT`). They add `run-host.json`, which oss-npc now runs. The suite now has 144 `npc.check_npc_pack` cases and 46 `npc.run_npc` cases, so `oss-conformance vectors` runs 3,951 checks; the docs' counts are updated to match.
+
+- `run_npc` accepts the script entries `heal` (`npc`, `amount`) and `reset` (`npc`), which act as `World::heal` and `World::reset` do.
+- `JsonScripts` answers can fail. `{ "error": "failed" }` or `{ "error": "timeout" }` can be a condition's answer, one firing in a pattern's list, or a waypoint `{ tick, error }` that fails while it is the last one whose `tick` has come. Each failure gives `ScriptError::Failed` or `ScriptError::Timeout`.
+- Track keyframes in `run_npc` and `run_quest` inputs are clamped to the map (0–16383), as the host's positions are.
+- The pack checker reads a goal's `sustain` (1–86400) on `near`, `hold` and `ball_carry` goals. A sustained `ball_carry` without `to` is `missing_field`. On any other goal or a rule, `sustain` stays `unknown_key`. Before this change a valid `sustain` drew an `unknown_key` warning from `check_npc_pack`, and `run_quest` stripped it before checking. `run_quest` now takes it from the checked quest, so an out-of-range value is refused there too.
+
 ### oss-npc (players' shots hit NPCs)
 
 **Additive.** A host can pass the players' weapon fire to the NPC engine and let it work out the hits, instead of passing ready-made hits to `World::hit`. oss-npc now depends on oss-sim.

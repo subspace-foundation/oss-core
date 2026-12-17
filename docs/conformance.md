@@ -6,7 +6,7 @@ The suite lets any implementation of the SubSpace/Continuum protocol show that i
 
 | Part | Command | What it checks |
 |---|---|---|
-| Vectors | `oss-conformance vectors -- <your adapter>` | 3,927 offline checks from published test vectors |
+| Vectors | `oss-conformance vectors -- <your adapter>` | 3,951 offline checks from published test vectors |
 | Live server | `oss-conformance server HOST:PORT` | a running server, with the suite acting as a client |
 | Live directory | `oss-conformance directory --bind ADDR` | a zone's directory registration, with the suite acting as a directory server |
 | Live billing | `oss-conformance biller --bind ADDR [--zone HOST:PORT]` | a zone's SSC billing client, with the suite acting as the billing server |
@@ -65,8 +65,8 @@ A minimal adapter can therefore answer `unsupported` to everything and add comma
 | `packet.roundtrip <s2b or b2s> <packet>` | a billing packet decoded and encoded again | 12 packets as the reference server sends them, short forms included |
 | `packet.roundtrip directory <packet>` | a zone registration decoded and encoded again | 7 packets the reference server built |
 | `relay.frame <frame>` | the frame decoded and encoded again, or `error` | 13 relay frames |
-| `npc.check_npc_pack <input>` | the result of `check_npc_pack` on the input, both as one line of JSON | 130 cases of the npc spec's vectors |
-| `npc.run_npc <input>` | the result of `run_npc` on the input (`events`, `npcs`), both as one line of JSON | 36 cases of the npc spec's vectors |
+| `npc.check_npc_pack <input>` | the result of `check_npc_pack` on the input, both as one line of JSON | 144 cases of the npc spec's vectors |
+| `npc.run_npc <input>` | the result of `run_npc` on the input (`events`, `npcs`), both as one line of JSON | 46 cases of the npc spec's vectors |
 
 **`packet.roundtrip`.** This tests the codec end to end: decoding must accept the packet, and encoding the decoded value must give back exactly the same bytes. An implementation that only reads packets can still pass by echoing the input for packets it accepts and answering `error` for ones it rejects. That still shows it accepts every canonical form.
 
@@ -183,7 +183,7 @@ The suite listens as a zone and checks the first client that connects. It accept
 
 | Implementation | Vectors | Live |
 |---|---|---|
-| oss-core (reference adapter, in process and as a child process) | 3,927 pass | — |
+| oss-core (reference adapter, in process and as a child process) | 3,951 pass | — |
 | `oss-bot-sdk` (`examples/greeter.rs`) as a client | — | 15 pass |
 | A zone built on `oss-net` (in the suite's tests) | — | all pass |
 | `oss-server` (bundled default zone, 2026-11-08) | — | 28 pass, 1 skipped: it sent no security request within 2 s. Directory registration not yet implemented |

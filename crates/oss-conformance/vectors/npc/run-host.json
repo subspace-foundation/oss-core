@@ -1,0 +1,1549 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.6.0",
+  "description": "run_npc: host calls (reset, heal), script failures, spawner refusals and the clamps on hits, positions and script shots.",
+  "cases": [
+    {
+      "id": "spawner-refusal-once",
+      "description": "A spawner at the NPC limit logs spawn_refused once, not at each respawn period it tries again; after one of its spawns succeeds, its next refusal is logged again. A direct spawn at the limit is logged every time.",
+      "section": "spawners-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"m\"\nregion = \"yard\"\ngroup_size = 1\nmax_alive = 2\nrespawn_s = 1\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 2,
+        "zone": {
+          "MaxPerArena": 2
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1200,
+              1200
+            ]
+          },
+          {
+            "npc": "m",
+            "at": [
+              1300,
+              1200
+            ],
+            "tick": 150
+          },
+          {
+            "npc": "m",
+            "at": [
+              1400,
+              1200
+            ],
+            "tick": 160
+          },
+          {
+            "npc": "m",
+            "at": [
+              1500,
+              1200
+            ],
+            "tick": 330
+          }
+        ],
+        "script": [
+          {
+            "tick": 250,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 320,
+            "do": "hit",
+            "pid": 1,
+            "npc": 1,
+            "damage": 100
+          }
+        ],
+        "ticks": 450
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1200,
+              "y": 1200,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1718,
+              "y": 1740,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            },
+            {
+              "tick": 150,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            },
+            {
+              "tick": 160,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            },
+            {
+              "tick": 250,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 250,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 250,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 303,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1756,
+              "y": 1268,
+              "hp": 100
+            },
+            {
+              "tick": 320,
+              "ev": "hit",
+              "npc": 1,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 320,
+              "ev": "death",
+              "npc": 1,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 320,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 1,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 330,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "m",
+              "x": 1500,
+              "y": 1200,
+              "hp": 100
+            },
+            {
+              "tick": 420,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1200,
+              "y": 1200,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": false,
+              "x": 1718,
+              "y": 1740,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": true,
+              "x": 1756,
+              "y": 1268,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "m",
+              "alive": true,
+              "x": 1500,
+              "y": 1200,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-clamped-and-negative",
+      "description": "A hit with negative damage is refused: no hit event, no threat. A hit for more than 1,000,000 deals 1,000,000.",
+      "section": "damage",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": -50
+          },
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 2000000
+          }
+        ],
+        "ticks": 12
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000000
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 1000000,
+              "kind": "kill"
+            },
+            {
+              "tick": 10,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 10,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 1000000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "heal-capped",
+      "description": "A host heal restores health up to full and logs the amount gained: 0 at full, and for a negative amount; nothing for a dead NPC.",
+      "section": "damage",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 2,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          },
+          {
+            "tick": 3,
+            "do": "heal",
+            "npc": 0,
+            "amount": 100
+          },
+          {
+            "tick": 4,
+            "do": "heal",
+            "npc": 0,
+            "amount": 5000
+          },
+          {
+            "tick": 5,
+            "do": "heal",
+            "npc": 0,
+            "amount": 10
+          },
+          {
+            "tick": 6,
+            "do": "heal",
+            "npc": 0,
+            "amount": -10
+          },
+          {
+            "tick": 7,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 1000
+          },
+          {
+            "tick": 8,
+            "do": "heal",
+            "npc": 0,
+            "amount": 100
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 2,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 2,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 3,
+              "ev": "heal",
+              "npc": 0,
+              "amount": 100
+            },
+            {
+              "tick": 4,
+              "ev": "heal",
+              "npc": 0,
+              "amount": 200
+            },
+            {
+              "tick": 5,
+              "ev": "heal",
+              "npc": 0,
+              "amount": 0
+            },
+            {
+              "tick": 6,
+              "ev": "heal",
+              "npc": 0,
+              "amount": 0
+            },
+            {
+              "tick": 7,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 1000,
+              "kind": "kill"
+            },
+            {
+              "tick": 7,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 7,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "heal-amount-clamped",
+      "description": "A host heal of more than 1,000,000 restores 1,000,000.",
+      "section": "damage",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 3000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 2,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 1000000
+          },
+          {
+            "tick": 3,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 1000000
+          },
+          {
+            "tick": 4,
+            "do": "heal",
+            "npc": 0,
+            "amount": 5000000
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 3000000
+            },
+            {
+              "tick": 2,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 1000000,
+              "kind": "hit"
+            },
+            {
+              "tick": 2,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 3,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 1000000,
+              "kind": "hit"
+            },
+            {
+              "tick": 4,
+              "ev": "heal",
+              "npc": 0,
+              "amount": 1000000
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 2000000,
+              "hp_max": 3000000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "reset",
+      "description": "A reset puts an NPC without an encounter back at its home, at full health, in its initial state, and logs reset; an encounter NPC resets as on a wipe; a dead NPC is not reset.",
+      "section": "encounters-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"walk\"\nstates = [ { id = \"walk\", kind = \"patrol\", path = [[1000, 1000], [1400, 1000]], speed = 400 }, { id = \"rest\", kind = \"idle\" } ]\non = [ { from = \"walk\", when = \"attacked\", to = \"rest\" } ]\n",
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n",
+          "server/npcs/d.npc.toml": "format = 1\nid = \"d\"\nname = \"D\"\nattitude = \"hostile\"\n\n[stats]\nhp = 10\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "k",
+            "at": [
+              1500,
+              1500
+            ]
+          },
+          {
+            "npc": "d",
+            "at": [
+              500,
+              500
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 50,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 300
+          },
+          {
+            "tick": 50,
+            "do": "hit",
+            "pid": 1,
+            "npc": 2,
+            "damage": 10
+          },
+          {
+            "tick": 55,
+            "do": "engage",
+            "npc": 1
+          },
+          {
+            "tick": 60,
+            "do": "reset",
+            "npc": 0
+          },
+          {
+            "tick": 60,
+            "do": "reset",
+            "npc": 1
+          },
+          {
+            "tick": 60,
+            "do": "reset",
+            "npc": 2
+          }
+        ],
+        "ticks": 62
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "k",
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "d",
+              "x": 500,
+              "y": 500,
+              "hp": 10
+            },
+            {
+              "tick": 50,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 300,
+              "kind": "hit"
+            },
+            {
+              "tick": 50,
+              "ev": "hit",
+              "npc": 2,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "kill"
+            },
+            {
+              "tick": 50,
+              "ev": "death",
+              "npc": 2,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 50,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 2,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 50,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 50,
+              "ev": "state",
+              "npc": 0,
+              "from": "walk",
+              "to": "rest",
+              "why": "attacked"
+            },
+            {
+              "tick": 55,
+              "ev": "encounter",
+              "npc": 1,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": "It wakes."
+            },
+            {
+              "tick": 55,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 1
+            },
+            {
+              "tick": 60,
+              "ev": "reset",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 60,
+              "ev": "encounter",
+              "npc": 1,
+              "state": "resetting",
+              "announce": "It sleeps."
+            },
+            {
+              "tick": 60,
+              "ev": "encounter",
+              "npc": 1,
+              "state": "idle",
+              "hp": 1000
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1008,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "walk",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "k",
+              "alive": true,
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "wait",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "d",
+              "alive": false,
+              "x": 500,
+              "y": 500,
+              "hp": 0,
+              "hp_max": 10,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "waypoint-off-map",
+      "description": "A script behaviour's point off the map is clamped to it, 0 to 16383.",
+      "section": "script-hooks-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"go\"\nstates = [ { id = \"go\", kind = \"script\", fn = \"edge\" } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              16200,
+              300
+            ]
+          }
+        ],
+        "scripts": {
+          "edge": [
+            {
+              "tick": 0,
+              "to": [
+                20000,
+                -500
+              ],
+              "speed": 2000
+            }
+          ]
+        },
+        "ticks": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 16200,
+              "y": 300,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "script",
+              "npc": 0,
+              "fn": "edge",
+              "call": "behaviour"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 16383,
+              "y": 0,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "go",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "script-shot-clamped",
+      "description": "A script pattern's shot offset is clamped to ±4096 pixels and its rotation wraps into 0–39; a failed call fires nothing, reports no emit, and logs script_error.",
+      "section": "script-hooks-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 3, every_ms = 100 } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 6000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "scripts": {
+          "petals": [
+            [
+              {
+                "rot": 45,
+                "dx": 9000,
+                "dy": -5000
+              },
+              {
+                "rot": -1
+              }
+            ],
+            {
+              "error": "failed"
+            },
+            [
+              {
+                "rot": 40,
+                "dx": -4096
+              }
+            ]
+          ]
+        },
+        "ticks": 30
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "fan"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 5000,
+              "y": 5000,
+              "at": [
+                [
+                  9096,
+                  904
+                ],
+                [
+                  5000,
+                  5000
+                ]
+              ],
+              "call": 0,
+              "rot": [
+                5,
+                39
+              ]
+            },
+            {
+              "tick": 10,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "petals",
+              "error": "failed"
+            },
+            {
+              "tick": 20,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "fan",
+              "pattern": "script:petals",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 5000,
+              "y": 5000,
+              "at": [
+                [
+                  904,
+                  5000
+                ]
+              ],
+              "call": 2,
+              "rot": [
+                0
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "script-errors",
+      "description": "A script condition that times out is false; a behaviour call that fails leaves the NPC where it is for each tick it fails; each logs script_error with the NPC.",
+      "section": "script-hooks-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/p.npc.toml": "format = 1\nid = \"p\"\nname = \"P\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 1000\n[behaviour]\ninitial = \"go\"\naggro_radius = 2000\nstates = [ { id = \"go\", kind = \"script\", fn = \"drift\" } ]\n[[skill]]\nid = \"zap\"\ncooldown_ms = 60000\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"aimed\" } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 3000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "p",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "scripts": {
+          "angry": {
+            "error": "timeout"
+          },
+          "drift": [
+            {
+              "tick": 0,
+              "to": [
+                1000,
+                2000
+              ]
+            },
+            {
+              "tick": 3,
+              "error": "failed"
+            },
+            {
+              "tick": 6,
+              "to": [
+                1000,
+                2000
+              ]
+            }
+          ]
+        },
+        "ticks": 8
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "p",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "script",
+              "npc": 0,
+              "fn": "drift",
+              "call": "behaviour"
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 1,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 2,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 3,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 3,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "drift",
+              "error": "failed"
+            },
+            {
+              "tick": 4,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 4,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "drift",
+              "error": "failed"
+            },
+            {
+              "tick": 5,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 5,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "drift",
+              "error": "failed"
+            },
+            {
+              "tick": 6,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 7,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            },
+            {
+              "tick": 8,
+              "ev": "script_error",
+              "npc": 0,
+              "name": "angry",
+              "error": "timeout"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "p",
+              "alive": true,
+              "x": 1000,
+              "y": 1060,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "go",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dialogue-script-error",
+      "description": "A dialogue option's script condition that fails is false, and its script_error has npc null.",
+      "section": "script-hooks-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"friendly\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\nstart = \"hi\"\n[[dialogue.node]]\nid = \"hi\"\ntext = \"Well met.\"\noptions = [ { text = \"Secret\", do = \"end\", if = \"script:trusted\", else_text = \"Not yet\" },\n  { text = \"Bye\", do = \"end\" } ]\n",
+          "server/scripts/warden.lua": "-- hooks\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1050,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "k",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "scripts": {
+          "trusted": {
+            "error": "failed"
+          }
+        },
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          }
+        ],
+        "ticks": 2
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 1,
+              "ev": "script_error",
+              "npc": null,
+              "name": "trusted",
+              "error": "failed"
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Well met.",
+              "options": [
+                {
+                  "text": "Secret",
+                  "enabled": false,
+                  "reason": "Not yet"
+                },
+                {
+                  "text": "Bye",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "k",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "track-clamped",
+      "description": "A player's positions are clamped to the map: a keyframe at x = -300 is at 0, inside the aggro radius of an NPC at 100; one at y = 17000 is at 16383, inside that of an NPC at 16300.",
+      "section": "time-and-numbers",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 150\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": -300,
+                "y": 100
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8000,
+                "y": 17000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              100,
+              100
+            ]
+          },
+          {
+            "npc": "a",
+            "at": [
+              8000,
+              16300
+            ]
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 100,
+              "y": 100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "a",
+              "x": 8000,
+              "y": 16300,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 2
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 100,
+              "y": 100,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            },
+            {
+              "npc": 1,
+              "id": "a",
+              "alive": true,
+              "x": 8000,
+              "y": 16300,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

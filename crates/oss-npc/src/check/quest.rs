@@ -727,8 +727,15 @@ fn c_goal() -> Chk {
             fd("hidden", c_bool()).def(false),
             fd("optional", c_bool()).def(false),
         ]);
+        // only goals that hold over time can be sustained
+        if matches!(on.as_str(), "near" | "hold" | "ball_carry") {
+            fields.push(fd("sustain", ci(1.0, 86400.0)));
+        }
         let out = table(fl, v, f, &fields)?;
         trigger_rule(fl, v, &out, f, &on)?;
+        if on == "ball_carry" && v.has("sustain") && !v.has("to") {
+            return fl.err("missing_field", kw!(f = join(f, "to")));
+        }
         Ok(out)
     })
 }
