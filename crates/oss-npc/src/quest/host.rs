@@ -1,0 +1,152 @@
+use super::*;
+
+/// A pack NPC id or a quest spawn index.
+#[derive(Debug, Clone)]
+pub enum Npc {
+    /// Named pack NPC.
+    Id(String),
+    /// Index returned by a spawn action.
+    Spawn(usize),
+}
+impl From<Npc> for J {
+    fn from(npc: Npc) -> J {
+        match npc {
+            Npc::Id(id) => id.into(),
+            Npc::Spawn(i) => i.into(),
+        }
+    }
+}
+
+/// A resolved spawn or display location.
+#[derive(Debug, Clone)]
+pub enum Spot {
+    /// Pack place or map region.
+    Place(String),
+    /// Pixel coordinates.
+    Pixels(i64, i64),
+}
+
+macro_rules! triggers {
+    ($($name:ident = $tag:literal { $($key:ident: $ty:ty),* }),* $(,)?) => {
+        /// Arena inputs. The engine derives gate, near, hold, elapsed and timer events itself.
+        #[derive(Clone,Debug)]
+        pub enum Trigger {
+            $(#[doc = $tag]
+            $name { $(#[doc = stringify!($key)] $key: $ty),* }),*
+        }
+        impl Trigger {
+            pub(super) fn into_row(self) -> J {
+                match self {
+                    $(Self::$name { $($key),* } => json!({
+                        "ev": $tag, $(stringify!($key): J::from($key)),*
+                    })),*
+                }
+            }
+        }
+    }
+}
+
+triggers! {
+    Enter = "enter" { pid: Pid, region: String },
+    Leave = "leave" { pid: Pid, region: String },
+    BallCarry = "ball_carry" { pid: Pid, ball: usize },
+    BallGoal = "ball_goal" { ball: usize },
+    BallDrop = "ball_drop" { pid: Pid, ball: usize },
+    FlagPickup = "flag_pickup" { pid: Pid, flag: usize },
+    FlagDrop = "flag_drop" { pid: Pid, flag: usize },
+    Prize = "prize" { pid: Pid, kind: String },
+    Attach = "attach" { pid: Pid },
+    NpcArrive = "npc_arrive" { npc: Npc, at: String },
+    NpcHp = "npc_hp" { npc: Npc, hp: f64 },
+    NpcDeath = "npc_death" { npc: Npc },
+    NpcPhase = "npc_phase" { npc: Npc, phase: String },
+    NpcState = "npc_state" { npc: Npc, state: String },
+    Talk = "talk" { pid: Pid, npc: String, node: String },
+    Choice = "choice" { pid: Pid, npc: String, node: String, option: usize },
+    HitTaken = "hit_taken" { pid: Pid },
+    Death = "death" { pid: Pid },
+    Kill = "kill" { pid: Pid, npc: Npc },
+    ShipChange = "ship_change" { pid: Pid, ship: i64 },
+    World = "world" { flag: String, set: bool },
+    Signal = "signal" { name: String },
+    StartQuest = "start_quest" { pid: Pid, quest: String },
+    Respawn = "respawn" { pid: Pid },
+    LeaveArena = "leave_arena" { pid: Pid },
+    EnterArena = "enter_arena" { pid: Pid },
+    NpcMove = "npc_move" { npc: Npc, x: i64, y: i64 },
+}
+
+impl From<&J> for Spot {
+    fn from(at: &J) -> Self {
+        if let Some(name) = at.as_str() {
+            Self::Place(name.to_owned())
+        } else {
+            Self::Pixels(n(&at[0]), n(&at[1]))
+        }
+    }
+}
+
+macro_rules! actions {
+    ($($name:ident = $tag:literal { $($key:ident: $ty:ty),* }),* $(,)?) => {
+        /// Requests for the arena host, with resolved spawn indices and locations.
+        #[derive(Debug)]
+        pub enum Action {
+            $(#[doc = $tag]
+            $name { $(#[doc = stringify!($key)] $key: $ty),* }),*
+        }
+        impl Action {
+            pub(super) fn from_row(row:&J) -> Option<Self> {
+                match s(&row["do"]) {
+                    $($tag => Some(Self::$name {
+                        $($key: field!(row, $key)),*
+                    })),*,
+                    _ => None,
+                }
+            }
+        }
+    }
+}
+macro_rules! field {
+    ($row:ident, at) => {
+        Spot::from(&$row["at"])
+    };
+    ($row:ident, duration) => {
+        $row["for"].as_i64()
+    };
+    ($row:ident, function) => {
+        s(&$row["fn"]).to_owned()
+    };
+    ($row:ident, location) => {
+        $row.get("at").map(Spot::from)
+    };
+    ($row:ident, $key:ident) => {
+        serde_json::from_value($row[stringify!($key)].clone()).expect("checked action field")
+    };
+}
+
+actions! {
+    Signal = "signal" { name:String },
+    Spawn = "spawn" { npc:String, at:Spot, index:usize },
+    SpawnGroup = "spawn_group" { npc:String, at:Spot, index:Vec<usize> },
+    Despawn = "despawn" { npc:String, index:Option<usize> },
+    NpcState = "npc_state" { npc:String, index:Option<usize>, state:String },
+    NpcPath = "npc_path" { npc:String, index:Option<usize>, path:String },
+    Bark = "bark" { npc:String, index:Option<usize>, text:String },
+    NpcAttitude = "npc_attitude" { npc:Option<String>, faction:Option<String>, index:Option<usize>, attitude:String, to:String, duration:Option<i64> },
+    Bricks = "bricks" { id:String },
+    ClearBricks = "clear_bricks" { id:String },
+    Lvz = "lvz" { show:Option<String>, hide:Option<String>, location:Option<Spot>, to:String },
+    WorldFlag = "world_flag" { flag:String, set:bool, duration:Option<i64>, until:Option<String> },
+    SpawnBall = "spawn_ball" { at:Spot, index:usize, lvz:Option<String> },
+    SpawnFlag = "spawn_flag" { at:Spot, index:usize },
+    Prize = "prize" { kind:String },
+    Warp = "warp" { to:String },
+    Stage = "stage" { to:String },
+    Timer = "timer" { name:String, s:Option<i64>, repeat:bool, stop:bool },
+    Start = "start" { quest:String },
+    Banner = "banner" { text:String, style:String, to:String },
+    Message = "message" { text:String, to:String },
+    Sound = "sound" { id:String, to:String },
+    Music = "music" { id:String, to:String },
+    Script = "script" { function:String },
+}
