@@ -1293,7 +1293,10 @@ impl World {
     }
 
     /// Spawns NPC `id` at a point in pixels; its index, or `None` if it is
-    /// disabled, unknown or over the arena's limit.
+    /// disabled, unknown, over the arena's limit or refused by the room
+    /// ([`World::set_room`]). A spawn the room refused is also listed by
+    /// [`World::take_waiting`] as from [`SpawnFrom::Host`]; nothing retries
+    /// it, so the host spawns it again when it has room.
     pub fn spawn(
         &mut self,
         id: &str,
@@ -1316,7 +1319,9 @@ impl World {
     /// (`spawn_refused`, `why = "limit"`, logged once per spawner, and once
     /// per waiting respawn), and is reported by [`World::take_waiting`]. A
     /// spawn refused for the world's own limit (`ZoneLimits`) is not
-    /// reported there: only the room's refusals are.
+    /// reported there: only the room's refusals are. A host's
+    /// [`World::spawn`] refused this way returns `None`, as one past the
+    /// limit does, and is listed there as from [`SpawnFrom::Host`].
     ///
     /// A host applying a limit across several worlds sets each one's room
     /// before its step.
@@ -1329,6 +1334,10 @@ impl World {
     /// waiting respawn, try again at their next chance; one refused again
     /// before this call is not listed twice, so the list is bounded by the
     /// pack's spawners, NPCs and ids however long the host waits to call.
+    /// A refused [`World::spawn`] is listed as from [`SpawnFrom::Host`], after
+    /// that call has returned `None`; it is not tried again. A waiting
+    /// respawn of an NPC that is despawned or dropped before this call is
+    /// not listed.
     pub fn take_waiting(&mut self) -> Vec<Waiting> {
         std::mem::take(&mut self.waiting)
     }
@@ -1369,12 +1378,20 @@ impl World {
         });
     }
 
-    /// Removes NPC `npc` without a death: no rewards, no respawn.
+    /// Removes NPC `npc` without a death: no rewards, no respawn. A respawn
+    /// of it waiting for room is dropped, and [`World::take_waiting`] no
+    /// longer lists it.
     pub fn despawn(&mut self, npc: usize) {
         if let Some(n) = self.npcs.get_mut(npc) {
             n.alive = false;
             n.respawn_at = None;
+            self.unwait(npc);
         }
+    }
+
+    /// Drops NPC `npc`'s waiting respawn, which will not come now.
+    fn unwait(&mut self, npc: usize) {
+        self.waiting.retain(|w| w.from != SpawnFrom::Respawn(npc));
     }
 
     /// The state of each NPC the world holds, as `run_npc` reports it at the
@@ -2186,6 +2203,7 @@ fn reap(w: &mut World) {
     for &i in &gone {
         w.npcs.remove(i);
         w.emit_counts.remove(&Some(i));
+        w.unwait(i);
     }
     w.script_calls.retain(|(i, _), _| !gone.contains(i));
     w.signals_next
