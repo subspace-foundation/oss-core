@@ -525,3 +525,79 @@ fn a_player_is_queued_once_per_quest() {
         .count();
     assert_eq!(refused, 0);
 }
+
+#[test]
+fn a_tile_region_is_entered_by_its_tiles_not_its_box() {
+    // An L: a 4 x 2 tile bar over a 2 x 2 tile leg. Pixel (40, 40) is in the
+    // box but in the missing quarter; (8, 40) is in the leg.
+    let mut data = input(r#"goals=[{id="in",on="enter",region="ell",count=2}]"#);
+    data["regions"] = json!({"ell":{"tiles":[[0,0,4,2],[0,2,2,2]]}});
+    data["players"] = json!([{"pid":1,"track":[
+        {"tick":0,"x":200,"y":200},{"tick":1,"x":40,"y":8},
+        {"tick":2,"x":40,"y":40},{"tick":3,"x":8,"y":40}]}]);
+    data["script"] = json!([{"tick":0,"ev":"attach","pid":1}]);
+    data["ticks"] = 4.into();
+    let result = run_quest_json(&data);
+    let goal: Vec<_> = result["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["ev"] == "goal")
+        .map(|e| (e["tick"].clone(), e["count"].clone()))
+        .collect();
+    // enter at tick 1 (the bar), leave at 2 (the notch), enter again at 3 (the leg)
+    assert_eq!(
+        goal,
+        [(json!(1), json!(1)), (json!(3), json!(2))],
+        "{result}"
+    );
+}
+
+#[test]
+fn a_bad_tile_region_is_a_problem_and_a_pack_place_wins_over_a_region() {
+    let mut data = input(r#"goals=[{id="in",on="enter",region="ell"}]"#);
+    data["regions"] = json!({"ell":{"tiles":[[0,0,1,1]],"x":0,"y":0,"w":16,"h":16}});
+    let result = run_quest_json(&data);
+    assert_eq!(result["problems"][0]["code"], "bad_region", "{result}");
+    assert_eq!(result["problems"][0]["where"], "regions.ell", "{result}");
+
+    // A pack place of the same name hides the region: its form is not read,
+    // and the place's own shape is the one entered, far from the tiles.
+    data["files"]["server/places.toml"] = "[circle]\nell={x=1000,y=1000,r=10}".into();
+    data["players"] =
+        json!([{"pid":1,"track":[{"tick":0,"x":0,"y":0},{"tick":1,"x":1000,"y":1000}]}]);
+    data["script"] = json!([{"tick":0,"ev":"attach","pid":1}]);
+    data["ticks"] = 2.into();
+    let result = run_quest_json(&data);
+    let goals: Vec<_> = result["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["ev"] == "goal")
+        .map(|e| e["tick"].clone())
+        .collect();
+    assert_eq!(goals, [json!(1)], "{result}");
+}
+
+#[test]
+fn a_tile_region_is_near_its_box_centre() {
+    // The L's box is pixels 0..=63 each way, so its centre (32, 32) is in the
+    // missing quarter: near the region there, though not inside it.
+    let mut data = input(
+        r#"goals=[{id="close",on="near",at="ell",radius=1},{id="in",on="enter",region="ell"}]"#,
+    );
+    data["regions"] = json!({"ell":{"tiles":[[0,0,4,2],[0,2,2,2]]}});
+    data["players"] =
+        json!([{"pid":1,"track":[{"tick":0,"x":500,"y":500},{"tick":1,"x":32,"y":32}]}]);
+    data["script"] = json!([{"tick":0,"ev":"attach","pid":1}]);
+    data["ticks"] = 2.into();
+    let result = run_quest_json(&data);
+    let goals: Vec<_> = result["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["ev"] == "goal")
+        .map(|e| e["goal"].clone())
+        .collect();
+    assert_eq!(goals, [json!("close")], "{result}");
+}

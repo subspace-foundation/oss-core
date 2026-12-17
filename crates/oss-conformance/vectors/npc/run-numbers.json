@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.6.1",
+  "spec_version": "0.7.0",
   "description": "run_npc: exact rounding, the seed's range and inclusive bounds.",
   "cases": [
     {

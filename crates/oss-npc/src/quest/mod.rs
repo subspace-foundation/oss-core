@@ -181,6 +181,8 @@ pub struct Engine {
     running: Vec<Attempt>,
     serial: usize,
     places: Map<String, (String, J)>,
+    // The map's tile-form regions from the input, for names no pack place takes.
+    regions: Map<String, crate::engine::Region>,
     areas: Set<String>,
     inside: Set<(Pid, String)>,
     // Live quest spawns by index; `spawned` and `balls_made` count every index handed out.

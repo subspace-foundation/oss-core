@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.6.1",
+  "spec_version": "0.7.0",
   "description": "run_npc: encounters (engage, wipe, reset, defeat, respawn, late join), spawners and the example boss.",
   "cases": [
     {
@@ -627,6 +627,226 @@
               "y": 1992,
               "hp": 100,
               "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "region-hole-spawner",
+      "description": "A spawner on a ring-shaped map region places its whole group on the ring, none in the hole.",
+      "section": "spawners-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/mob.npc.toml": "format = 1\nid = \"mob\"\nname = \"Mob\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"mob\"\nregion = \"ring\"\ngroup_size = 8\nmax_alive = 8\n"
+        },
+        "regions": {
+          "ring": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                12
+              ],
+              [
+                64,
+                92,
+                40,
+                12
+              ],
+              [
+                64,
+                64,
+                12,
+                40
+              ],
+              [
+                92,
+                64,
+                12,
+                40
+              ]
+            ]
+          }
+        },
+        "seed": 1,
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "mob",
+              "x": 1179,
+              "y": 1385,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "mob",
+              "x": 1104,
+              "y": 1298,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "mob",
+              "x": 1623,
+              "y": 1213,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "mob",
+              "x": 1616,
+              "y": 1082,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 4,
+              "id": "mob",
+              "x": 1133,
+              "y": 1025,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 5,
+              "id": "mob",
+              "x": 1063,
+              "y": 1321,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 6,
+              "id": "mob",
+              "x": 1057,
+              "y": 1653,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 7,
+              "id": "mob",
+              "x": 1319,
+              "y": 1479,
+              "hp": 1000
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "mob",
+              "alive": true,
+              "x": 1179,
+              "y": 1385,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "mob",
+              "alive": true,
+              "x": 1104,
+              "y": 1298,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "mob",
+              "alive": true,
+              "x": 1623,
+              "y": 1213,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "mob",
+              "alive": true,
+              "x": 1616,
+              "y": 1082,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 4,
+              "id": "mob",
+              "alive": true,
+              "x": 1133,
+              "y": 1025,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 5,
+              "id": "mob",
+              "alive": true,
+              "x": 1063,
+              "y": 1321,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 6,
+              "id": "mob",
+              "alive": true,
+              "x": 1057,
+              "y": 1653,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 7,
+              "id": "mob",
+              "alive": true,
+              "x": 1319,
+              "y": 1479,
+              "hp": 1000,
+              "hp_max": 1000,
               "state": "f",
               "phase": 0,
               "target": null
