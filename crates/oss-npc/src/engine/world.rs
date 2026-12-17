@@ -1254,13 +1254,15 @@ impl World {
     /// body's, with the weapon's damage from the arena settings. A bomb, mine
     /// or thor explodes there, or on a wall. Every circle of each NPC within
     /// its blast is considered and the nearest counts: the NPC is hit once,
-    /// on that circle, as a ship of its `stats.ship` would be at the
-    /// circle's edge (a circle no larger than that ship's radius is measured
-    /// from its centre, as oss-sim measures ships). NPCs on the player's
-    /// freq are passed through. A shot fired up to [`MAX_LAG_TICKS`] before
-    /// the step is replayed against where the NPCs were then, as long as
-    /// they have not died, respawned or been reset since. Each hit applies as it is made, so a part an
-    /// earlier hit destroyed is passed through. Steps are expected on
+    /// on that circle. The distance is the one to the circle's centre less
+    /// the circle's radius beyond the `Ship:Radius` of the NPC's
+    /// `stats.ship` (at least 0), as if a ship-sized target sat just inside
+    /// the circle's edge; a circle no larger than that ship is measured from
+    /// its centre, as oss-sim measures ships. NPCs on the player's freq are
+    /// passed through. A shot fired up to [`MAX_LAG_TICKS`] before the step
+    /// is replayed against where the NPCs were then, as long as they have
+    /// not died, respawned or been reset since. Each hit applies as it is
+    /// made, so a part an earlier hit destroyed is passed through. Steps are expected on
     /// consecutive ticks: after a gap, projectiles replay at most
     /// [`MAX_LAG_TICKS`] ticks.
     ///

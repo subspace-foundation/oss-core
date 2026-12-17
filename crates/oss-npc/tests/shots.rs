@@ -28,9 +28,15 @@ fn pilot(freq: i64) -> PlayerState {
 /// A world of one kind of NPC, `extra` added to its file, with player 1 (on
 /// freq 0) far away. `behaviour` is the NPC's `[behaviour]` table body.
 fn world_of(stats: &str, behaviour: &str, extra: &str, scripts: Value) -> World {
+    // ship 1 unless the stats name one
+    let ship = if stats.contains("ship =") {
+        ""
+    } else {
+        "ship = 1\n"
+    };
     let npc = format!(
         "format = 1\nid = \"t\"\nname = \"T\"\nattitude = \"hostile\"\nhooks = \"scripts/t.lua\"\n\
-         [stats]\nhp = 100000\nship = 1\n{stats}\n[behaviour]\n{behaviour}\n{extra}"
+         [stats]\nhp = 100000\n{ship}{stats}\n[behaviour]\n{behaviour}\n{extra}"
     );
     let inp = json!({
         "files": { "server/npcs/t.npc.toml": npc, "server/scripts/t.lua": "-- hooks\n" },
@@ -511,6 +517,28 @@ fn a_large_npc_hit_directly_by_a_bomb_is_damaged() {
     );
     assert!(blast.damage_at(19, None) > 0);
     assert_eq!(h[0]["amount"], json!(blast.damage_at(19, None)));
+}
+
+#[test]
+fn a_blast_measures_from_the_arenas_radius_for_the_npcs_ship() {
+    // a 40 px javelin (ship 3) whose ship radius the arena sets to 30
+    let mut settings = ArenaSettings::default();
+    settings.ships[2].radius = 30;
+    let mut w = world_of("ship = 3\nradius = 40", IDLE, "", json!({}));
+    w.set_arena(oss_sim::TileMap::empty(), settings.clone());
+    w.spawn("t", (1000, 1000), BTreeMap::new()).unwrap();
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        ..bullet(1, (1000, 1200), (0, -5000))
+    });
+    run(&mut w, 1, 100);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+    // it explodes at y 1045, 45 px from the centre, 10 px of the circle
+    // beyond the ship's radius: 35 px
+    let blast = Blast::new(&settings, ProjectileKind::Bomb, 0, false, false);
+    assert_eq!(h[0]["amount"], json!(blast.damage_at(35, None)));
 }
 
 #[test]
