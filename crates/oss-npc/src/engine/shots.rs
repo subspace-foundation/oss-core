@@ -19,6 +19,9 @@ pub const MAX_PROJECTILES: usize = 2048;
 /// How far back a shot's fire time may be, in ticks (200 ms): a shot fired
 /// earlier counts as fired this long ago.
 pub const MAX_LAG_TICKS: i64 = 20;
+/// The most shrapnel a bomb may release (`Ship:ShrapnelMax` at its
+/// largest): [`Fire::shrapnel`] is clamped to it.
+pub const MAX_SHRAPNEL: u8 = 31;
 /// The default for [`super::World::set_track_px`]: how far a projectile may
 /// travel, in pixels, before it is dropped. The width of the map.
 pub const TRACK_PX: i64 = 16384;
@@ -45,7 +48,8 @@ pub struct Fire {
     pub bounces: u8,
     /// An EMP bomb.
     pub emp: bool,
-    /// The shrapnel a bomb releases when it explodes.
+    /// The shrapnel a bomb releases when it explodes, at most
+    /// [`MAX_SHRAPNEL`] (larger values count as that).
     pub shrapnel: u8,
     /// That shrapnel's level, 0–3.
     pub shrapnel_level: u8,
@@ -258,7 +262,7 @@ impl Shots {
             bounces_left: if bomb { f.bounces } else { 0 },
             emp: f.emp,
             proximity: false,
-            shrap: f.shrapnel,
+            shrap: f.shrapnel.min(MAX_SHRAPNEL),
             shrap_level: f.shrapnel_level.min(3),
             shrap_bouncing: false,
             armed: false,
@@ -274,27 +278,24 @@ impl Shots {
             travel: 0,
             bouncing: bomb && f.bounces > 0,
         });
-        self.trim();
     }
 
-    /// Drops the oldest projectiles past [`MAX_PROJECTILES`].
+    /// Drops the oldest projectiles past [`MAX_PROJECTILES`], in one pass.
     fn trim(&mut self) {
-        while self.meta.len() > MAX_PROJECTILES {
-            let (i, _) = self
-                .meta
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, m)| m.seq)
-                .expect("not empty");
-            self.remove(i);
-        }
-    }
-
-    fn remove(&mut self, i: usize) {
+        let Some(excess) = self.meta.len().checked_sub(MAX_PROJECTILES + 1) else {
+            return;
+        };
+        // sequence numbers are unique: drop every one up to the excess-th smallest
+        let mut seqs: Vec<u64> = self.meta.iter().map(|m| m.seq).collect();
+        let cut = *seqs.select_nth_unstable(excess).1;
+        let keep: Vec<bool> = self.meta.iter().map(|m| m.seq > cut).collect();
+        let mut k = keep.iter();
+        self.meta.retain(|_| *k.next().expect("one flag each"));
         if let Some(sim) = self.sim.as_mut() {
-            sim.projectiles.swap_remove(i);
+            let mut k = keep.iter();
+            sim.projectiles
+                .retain(|_| *k.next().expect("one flag each"));
         }
-        self.meta.swap_remove(i);
     }
 
     /// Steps every projectile up to tick `now` (a new one from its fire
@@ -303,6 +304,7 @@ impl Shots {
     /// replays at most [`MAX_LAG_TICKS`] ticks, and a tick with no frame has
     /// no NPCs.
     pub fn step(&mut self, now: i64, to: &mut dyn Targets) {
+        self.trim();
         let Some(from) = self.meta.iter().map(|m| m.at + 1).min() else {
             return;
         };
@@ -392,8 +394,9 @@ impl Shots {
                 let shooter = to.shooter(meta.pid, k).map(|p| px_dist(at, p));
                 blast_hits(circles, at, &blast, shooter, meta, kind, to);
             }
+            // shrapnel may have pushed it past the cap
+            self.trim();
         }
-        self.trim();
     }
 }
 
@@ -404,7 +407,7 @@ struct Contact {
     part: Option<usize>,
 }
 
-/// The NPC a projectile moving from `p0` to `p1` touches first, and the
+/// The NPC a projectile moving from `p0` to `p1` enters first, and the
 /// circle: an open part's before the body's, whichever it touches first.
 /// Circles that are not open now ([`Targets::open`]) are passed through.
 fn first_contact(
@@ -434,8 +437,10 @@ fn first_contact(
             }
             j += 1;
         }
+        // NPCs are ranked by where the shot first enters them; within one,
+        // a part it touches counts before the body
         let hit = match (part, body) {
-            (Some((s, p)), _) => Some((s, Some(p))),
+            (Some((s, p)), b) => Some((b.map_or(s, |b| b.min(s)), Some(p))),
             (None, Some(s)) => Some((s, None)),
             (None, None) => None,
         };

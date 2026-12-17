@@ -1263,7 +1263,7 @@ impl World {
     ///
     /// Weapon events apply after the step's other host calls, so a player
     /// added by [`World::set_player`] in the same step may fire; one the world
-    /// does not know is ignored. They count toward
+    /// does not know, or who is dead or not present, is ignored. They count toward
     /// [`WorldOptions::max_inputs`] with the other calls. At most
     /// [`MAX_PROJECTILES`] stay in flight: a new one drops the oldest.
     ///
@@ -2200,7 +2200,11 @@ fn tick(w: &mut World) {
         apply(w, inp);
     }
     for f in std::mem::take(&mut w.fires) {
-        if let Some(freq) = w.player(f.pid).map(|p| p.freq) {
+        if let Some(freq) = w
+            .player(f.pid)
+            .filter(|p| p.alive && p.present)
+            .map(|p| p.freq)
+        {
             w.shots.add(f, freq, w.t);
         }
     }

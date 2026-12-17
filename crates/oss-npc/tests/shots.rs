@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use oss_npc::World;
-use oss_npc::engine::{Event, Fire, KillMode, MAX_LAG_TICKS, MAX_PROJECTILES, PlayerState};
+use oss_npc::engine::{
+    Event, Fire, KillMode, MAX_LAG_TICKS, MAX_PROJECTILES, MAX_SHRAPNEL, PlayerState,
+};
 use oss_sim::{ArenaSettings, Blast, ProjectileKind, direct_damage};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -322,6 +324,105 @@ fn the_projectile_past_the_cap_drops_the_oldest() {
         run(&mut w, 2, 400);
         assert_eq!(hits(&w).len(), want, "{mines} mines");
     }
+}
+
+/// A wall column at tile x 69 (pixels 1104..1120), rows 55..70.
+fn wall_right() -> oss_sim::TileMap {
+    let mut map = oss_sim::TileMap::empty();
+    for y in 55..71 {
+        map.set(69, y, 1);
+    }
+    map
+}
+
+#[test]
+fn a_bombs_shrapnel_is_clamped() {
+    let mut w = world_of("", IDLE, "", json!({}));
+    w.set_arena(wall_right(), ArenaSettings::default());
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        shrapnel: 255,
+        ..bullet(1, (1090, 1000), (5000, 0))
+    });
+    run(&mut w, 1, 5);
+    assert_eq!(w.live_shots(), MAX_SHRAPNEL as usize);
+}
+
+#[test]
+fn bombs_bursting_into_shrapnel_on_one_tick_keep_the_cap() {
+    let mut w = world_of("", IDLE, "", json!({}));
+    w.set_arena(wall_right(), ArenaSettings::default());
+    w.step(0);
+    // all fired 10 ticks ago, a pixel from the wall: they all explode on the
+    // same replayed tick
+    for k in 0..MAX_PROJECTILES as i64 {
+        w.fire(Fire {
+            kind: ProjectileKind::Bomb,
+            shrapnel: 255,
+            ..bullet(-9, (1102, 880 + k % 230), (5000, 0))
+        });
+    }
+    for t in 1..=20 {
+        w.step(t);
+        assert!(w.live_shots() <= MAX_PROJECTILES, "{}", w.live_shots());
+    }
+    assert!(w.live_shots() > 0);
+}
+
+#[test]
+fn a_shot_hits_the_npc_it_enters_first() {
+    // 100 px a tick: in one tick it enters A's body (y 986), then B's
+    // (y 1016), then A's part (y 1054): A is first, on its part
+    let part = "[[part]]\nid = \"tail\"\noffset = [0, -60]\nradius = 6\n";
+    let mut w = world_of("", IDLE, part, json!({}));
+    w.spawn("t", (1000, 1000), BTreeMap::new()).unwrap();
+    w.spawn("t", (1000, 1030), BTreeMap::new()).unwrap();
+    w.step(0);
+    w.fire(bullet(1, (1000, 880), (0, 100_000)));
+    run(&mut w, 1, 10);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+    assert_eq!(h[0]["npc"], json!(0));
+    assert_eq!(h[0]["part"], json!("tail"));
+}
+
+#[test]
+fn a_dead_player_cannot_fire() {
+    let mut w = idle("");
+    w.set_player(
+        1,
+        PlayerState {
+            alive: false,
+            ..pilot(0)
+        },
+    );
+    w.step(0);
+    w.fire(bullet(1, (1000, 1100), (0, -5000)));
+    run(&mut w, 1, 100);
+    assert!(hits(&w).is_empty());
+    assert_eq!(w.live_shots(), 0);
+}
+
+#[test]
+fn an_emp_bomb_does_its_reduced_damage() {
+    let settings = ArenaSettings {
+        ebomb_damage_percent: 400,
+        ..ArenaSettings::default()
+    };
+    let mut w = idle("");
+    w.set_arena(oss_sim::TileMap::empty(), settings.clone());
+    w.step(0);
+    w.fire(Fire {
+        kind: ProjectileKind::Bomb,
+        emp: true,
+        ..bullet(1, (1000, 1200), (0, -5000))
+    });
+    run(&mut w, 1, 100);
+    let blast = Blast::new(&settings, ProjectileKind::Bomb, 0, true, false);
+    let h = hits(&w);
+    assert_eq!(h.len(), 1, "{h:?}");
+    assert_eq!(h[0]["amount"], json!(blast.damage_at(15, None)));
 }
 
 #[test]
