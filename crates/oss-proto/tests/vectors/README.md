@@ -58,6 +58,8 @@ from a newer commit and change the commit above and the counts in the test.
   `b1b4d67d799226f28d135946551f8bc7251d6f56` on subspace-extensions main
   (`extension-packet` 0.12.0, draft: capabilities `own_graphics` and
   `animated_banners`, `msg` `0x1C` `BANNER_SEQ` and `0x1D` `BANNER_SEQ_SET`).
+  The source for `decode.json`, `encode.json` and `hud-policy.json` at
+  `extension-packet` 0.13.0 (`hud_layout` and `HUD_POLICY`) is `cb7266d`.
 - `banners/messages.json`, `assemble.json`, `frame-at.json`: the `banners`
   0.1.0 (draft) bodies, assembling a sequence from its parts, and the frame
   shown at a time, from the same commit `b1b4d67`.

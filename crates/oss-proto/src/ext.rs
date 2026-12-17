@@ -13,7 +13,7 @@
 //! [`PackListBuilder::add_more`]).
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.12.0, draft), together with
+//! Open SubSpace extension spec (version 0.13.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
@@ -129,6 +129,8 @@ pub mod msg {
     /// The client's own banner sequence (C2S), read with
     /// [`banners::BannerSeqSet`](super::banners::BannerSeqSet).
     pub const BANNER_SEQ_SET: u8 = 0x1D;
+    /// Arena HUD policy (S2C).
+    pub const HUD_POLICY: u8 = 0x1E;
 }
 
 /// Capability ids.
@@ -163,6 +165,8 @@ pub mod cap {
     pub const OWN_GRAPHICS: u8 = 0x0D;
     /// Banners as sequences of frames (`animated_banners`).
     pub const ANIMATED_BANNERS: u8 = 0x0E;
+    /// HUD layout policy (`hud_layout`).
+    pub const HUD_LAYOUT: u8 = 0x0F;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -328,6 +332,8 @@ pub struct Capabilities {
     /// Animated banners: `BANNER_SEQ` and `BANNER_SEQ_SET` (see
     /// [`banners`]).
     pub animated_banners: bool,
+    /// The client understands `HUD_POLICY`.
+    pub hud_layout: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -448,6 +454,40 @@ impl ShipVisual {
     }
 }
 
+/// The arena's rule for HUD slots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HudPolicy {
+    /// Wire version, currently zero.
+    pub version: u8,
+    /// Slots available to packs (bits 0 through 9).
+    pub pack_slots: u16,
+    /// Whether personal styles are allowed.
+    pub personal_styles: bool,
+}
+
+const HUD_SLOT_MASK: u16 = 0x03ff;
+
+/// Last valid policy in an arena's datagrams, if `hud_layout` was granted.
+pub fn hud_policy(
+    granted: bool,
+    frames: impl IntoIterator<Item = impl AsRef<[u8]>>,
+) -> Option<HudPolicy> {
+    if !granted {
+        return None;
+    }
+    let mut policy = None;
+    for bytes in frames {
+        if let Ok(Frame {
+            message: Message::HudPolicy(p),
+            ..
+        }) = Frame::decode(bytes.as_ref(), Via::DATAGRAM)
+        {
+            policy = Some(p);
+        }
+    }
+    policy
+}
+
 /// An extension message body. Later versions of the spec may add messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -511,6 +551,8 @@ pub enum Message {
     /// `BANNER_SEQ_SET` (C2S): the body, read with
     /// [`banners::BannerSeqSet::decode`].
     BannerSeqSet(Vec<u8>),
+    /// `HUD_POLICY` (S2C).
+    HudPolicy(HudPolicy),
 }
 
 impl Message {
@@ -537,6 +579,7 @@ impl Message {
             Self::PackListAdd(_) => msg::PACK_LIST_ADD,
             Self::BannerSeq(_) => msg::BANNER_SEQ,
             Self::BannerSeqSet(_) => msg::BANNER_SEQ_SET,
+            Self::HudPolicy(_) => msg::HUD_POLICY,
         }
     }
 }
@@ -575,6 +618,7 @@ fn known_msg(m: u8) -> bool {
             | msg::PACK_LIST_ADD
             | msg::BANNER_SEQ
             | msg::BANNER_SEQ_SET
+            | msg::HUD_POLICY
     )
 }
 
@@ -750,6 +794,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.pack_settings || o.pack_settings)
         && (!g.own_graphics || o.own_graphics)
         && (!g.animated_banners || o.animated_banners)
+ && (!g.hud_layout || o.hud_layout)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -1132,6 +1177,17 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
         msg::SETTINGS_RESULT => Message::SettingsResult(payload.to_vec()),
         msg::BANNER_SEQ => Message::BannerSeq(payload.to_vec()),
         msg::BANNER_SEQ_SET => Message::BannerSeqSet(payload.to_vec()),
+        msg::HUD_POLICY => {
+            let version = r.u8()?;
+            if version != 0 {
+                return Err(ExtError::Malformed("version"));
+            }
+            Message::HudPolicy(HudPolicy {
+                version,
+                pack_slots: r.u16()? & HUD_SLOT_MASK,
+                personal_styles: r.u8()? & 1 != 0,
+            })
+        }
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
             // value further on is judged.
@@ -1256,6 +1312,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::PACK_SETTINGS => flag(&mut caps.pack_settings)?,
             cap::OWN_GRAPHICS => flag(&mut caps.own_graphics)?,
             cap::ANIMATED_BANNERS => flag(&mut caps.animated_banners)?,
+            cap::HUD_LAYOUT => flag(&mut caps.hud_layout)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1368,6 +1425,14 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
         | Message::SettingsResult(d)
         | Message::BannerSeq(d)
         | Message::BannerSeqSet(d) => out.extend_from_slice(d),
+        Message::HudPolicy(policy) => {
+            if policy.version != 0 {
+                return Err(ExtError::Malformed("version"));
+            }
+            out.push(policy.version);
+            out.extend_from_slice(&(policy.pack_slots & HUD_SLOT_MASK).to_le_bytes());
+            out.push(u8::from(policy.personal_styles));
+        }
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
@@ -1448,6 +1513,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     }
     if c.animated_banners {
         entries.push((cap::ANIMATED_BANNERS, Vec::new()));
+    }
+    if c.hud_layout {
+        entries.push((cap::HUD_LAYOUT, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -1571,6 +1639,7 @@ mod tests {
             pack_settings: true,
             own_graphics: true,
             animated_banners: true,
+            hud_layout: true,
         };
         let sha = [0x11; 32];
         let frames = [
