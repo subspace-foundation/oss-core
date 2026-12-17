@@ -471,26 +471,7 @@ impl Places {
                 let (rx, ry) = (iv(v.get("x")), iv(v.get("y")));
                 rx <= x && x < rx + iv(v.get("w")) && ry <= y && y < ry + iv(v.get("h"))
             }
-            "polygon" => {
-                let ps: Vec<Pt> = list(v)
-                    .iter()
-                    .map(|p| (iv(&list(p)[0]), iv(&list(p)[1])))
-                    .collect();
-                let n = ps.len();
-                let mut inside = false;
-                for i in 0..n {
-                    let (xi, yi) = ps[i];
-                    let (xj, yj) = ps[(i + 1) % n];
-                    if (yi > y) != (yj > y) {
-                        let lhs = (x - xi) * (yj - yi);
-                        let rhs = (y - yi) * (xj - xi);
-                        if if yj > yi { lhs < rhs } else { lhs > rhs } {
-                            inside = !inside;
-                        }
-                    }
-                }
-                inside
-            }
+            "polygon" => in_polygon(&polygon(v), x, y),
             _ => false,
         }
     }
@@ -512,6 +493,15 @@ impl Places {
                 })
                 .collect();
         }
+        // a polygon's points once, not at each of up to a million tiles
+        let points = match self.geo.get(name) {
+            Some((kind, v)) if kind == "polygon" => Some(polygon(v)),
+            _ => None,
+        };
+        let inside = |x, y| match &points {
+            Some(ps) => in_polygon(ps, x, y),
+            None => self.inside(name, x, y),
+        };
         let (x0, y0, x1, y1) = self.bbox(name);
         let tile = |p: i64| p.div_euclid(TILE_PX).clamp(0, last);
         let (tx0, ty0, tx1, ty1) = (tile(x0), tile(y0), tile(x1), tile(y1));
@@ -519,8 +509,8 @@ impl Places {
         for ty in ty0..=ty1 {
             let mut run: Option<i64> = None;
             for tx in tx0..=tx1 + 1 {
-                let hit = tx <= tx1
-                    && self.inside(name, tx * TILE_PX + TILE_PX / 2, ty * TILE_PX + TILE_PX / 2);
+                let hit =
+                    tx <= tx1 && inside(tx * TILE_PX + TILE_PX / 2, ty * TILE_PX + TILE_PX / 2);
                 match (hit, run) {
                     (true, None) => run = Some(tx),
                     (false, Some(start)) => {
@@ -1500,7 +1490,8 @@ impl World {
     /// of such tiles in a row.
     ///
     /// `None` when the world holds no NPC `npc` (one that was removed
-    /// included) or `area` is not an area; an area wholly off the map gives no rectangles.
+    /// included) or `area` is not an area. An area that covers no tile's
+    /// centre (one narrower than a tile can) gives no rectangles.
     pub fn area_tiles(&self, npc: usize, area: &Value) -> Option<Vec<(i64, i64, i64, i64)>> {
         self.npcs.get(npc)?;
         let name = self.resolve_area(npc, area)?;
@@ -4803,4 +4794,30 @@ fn dialog_pick(w: &mut World, i: usize, pid: i64, node: i64, option: i64) {
     } else {
         w.emit("dialog_close", fields!(npc = i, pid = pid));
     }
+}
+
+/// A polygon place's points.
+fn polygon(v: &Value) -> Vec<Pt> {
+    list(v)
+        .iter()
+        .map(|p| (iv(&list(p)[0]), iv(&list(p)[1])))
+        .collect()
+}
+
+/// Whether `(x, y)` is inside the polygon `ps`, by the even-odd rule.
+fn in_polygon(ps: &[Pt], x: i64, y: i64) -> bool {
+    let n = ps.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (xi, yi) = ps[i];
+        let (xj, yj) = ps[(i + 1) % n];
+        if (yi > y) != (yj > y) {
+            let lhs = (x - xi) * (yj - yi);
+            let rhs = (y - yi) * (xj - xi);
+            if if yj > yi { lhs < rhs } else { lhs > rhs } {
+                inside = !inside;
+            }
+        }
+    }
+    inside
 }

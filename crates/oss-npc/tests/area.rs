@@ -13,7 +13,8 @@ edge_pool = { x = 4, y = 40, r = 20 }
 
 [rect]
 gate = { x = 160, y = 320, w = 48, h = 16 }
-corner = { x = 16300, y = 16300, w = 84, h = 84 }
+corner = { x = 16300, y = 16300, w = 200, h = 200 }
+sliver = { x = 0, y = 100, w = 8, h = 8 }
 hall = { x = 0, y = 0, w = 32, h = 32 }
 
 [polygon]
@@ -57,6 +58,10 @@ fn world(gate_param: &str) -> World {
     regions.insert(
         "hall".to_string(),
         Region::from_tile_rects(&[(50, 50, 4, 4)]).unwrap(),
+    );
+    regions.insert(
+        "dais".to_string(),
+        Region::from_pixel_rect(800, 800, 40, 24).unwrap(),
     );
     let mut values = BTreeMap::new();
     values.insert("SideGate".to_string(), Value::Str("pool".to_string()));
@@ -171,8 +176,8 @@ fn a_spawn_parameter_and_a_setting_resolve_as_the_engine_does() {
 #[test]
 fn an_area_reaching_off_the_map_is_clipped() {
     let w = world("gate");
-    // 16300..16384 square: tiles 1018..1023 (the centre of 1018 is 16296,
-    // outside); the map ends at tile 1023
+    // 16300..16500 square: the tiles whose centre is inside run 1019..1030
+    // (the centre of 1018 is 16296, outside), but the map ends at tile 1023
     let got = w.area_tiles(0, &name("corner")).unwrap();
     assert_eq!(got.first(), Some(&(1019, 1019, 5, 1)));
     assert_eq!(got.len(), 5);
@@ -205,4 +210,19 @@ fn an_npc_the_world_does_not_hold_gives_none() {
     let w = world("gate");
     assert_eq!(w.area_tiles(1, &name("gate")), None);
     assert_eq!(w.area_tiles(usize::MAX, &name("gate")), None);
+}
+
+#[test]
+fn an_area_that_covers_no_tile_centre_gives_no_rectangles() {
+    // 0..8 wide: tile 0's centre is at 8
+    let w = world("gate");
+    assert_eq!(w.area_tiles(0, &name("sliver")), Some(vec![]));
+}
+
+#[test]
+fn a_region_in_pixels_gives_the_tiles_whose_centre_is_inside() {
+    // 800..840 by 800..824: centres 808, 824 across (840 is outside) and
+    // 808 down (824 is outside)
+    let w = world("gate");
+    assert_eq!(w.area_tiles(0, &name("dais")), Some(vec![(50, 50, 2, 1)]));
 }
