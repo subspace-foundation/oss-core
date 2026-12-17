@@ -163,6 +163,38 @@ fn an_invalid_pack_or_seed_is_refused() {
     let bad =
         json!({ "files": { "server/npcs/x.npc.toml": "format = 1\nid = \"x\"\n" }, "ticks": 0 });
     assert!(run_npc_json(&bad).is_err());
+    // npc 0.9.0: a null seed is not 0, and a pack id is checked
+    let mut inp = rift(json!([]), json!([]), json!([]), 0, 0);
+    inp["seed"] = Value::Null;
+    assert!(run_npc_json(&inp).is_err());
+    inp["seed"] = json!(0);
+    inp["pack_id"] = json!("Not A Pack");
+    assert!(run_npc_json(&inp).is_err());
+}
+
+#[test]
+fn a_region_hidden_by_a_pack_place_is_not_read() {
+    let drone = "format = 1\nid = \"drone\"\nname = \"Drone\"\nattitude = \"hostile\"\n\
+                 [stats]\nhp = 100\nship = 3\nspeed = 200\n\
+                 [behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n";
+    let run = |regions: Value| {
+        run_npc_json(&json!({
+            "files": {
+                "server/npcs/drone.npc.toml": drone,
+                "server/places.toml": "[point]\nhome = [100, 100]\n",
+            },
+            "regions": regions,
+            "spawns": [{ "npc": "drone", "at": [100, 100] }],
+            "ticks": 1,
+        }))
+    };
+    let malformed = json!({ "x": 0, "y": 0, "w": 0, "h": 16, "extra": true });
+    // the place takes the name: the region's form is never read
+    assert!(run(json!({ "home": malformed })).is_ok());
+    // a region no place hides is read, and refused
+    assert!(run(json!({ "away": malformed })).is_err());
+    assert!(run(json!({ "away": [0, 0, 16, 16] })).is_err());
+    assert!(run(json!({ "away": { "x": 0, "y": 0, "w": 16, "h": 16 } })).is_ok());
 }
 
 struct Fixed;

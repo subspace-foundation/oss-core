@@ -20,9 +20,10 @@ impl Engine {
                 };
                 (avg(0), avg(1))
             }
+            // the centre rounds down, as the model's `//` does
             _ => (
-                n(&v["x"]).saturating_add(n(&v["w"]) / 2),
-                n(&v["y"]).saturating_add(n(&v["h"]) / 2),
+                n(&v["x"]).saturating_add(n(&v["w"]).div_euclid(2)),
+                n(&v["y"]).saturating_add(n(&v["h"]).div_euclid(2)),
             ),
         })
     }

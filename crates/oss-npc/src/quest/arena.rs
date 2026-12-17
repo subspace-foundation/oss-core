@@ -106,8 +106,10 @@ impl Player {
 impl Engine {
     /// Check a pack and initialize an arena from the run_quest input.
     pub fn new(input: &J) -> Result<Self, Vec<Problem>> {
-        let files =
-            crate::parse_pack(fields(&input["files"]).map(|(k, v)| (k.clone(), s(v).to_owned())));
+        // a file that is not text is the check's wrong_type, not an empty file
+        let files = crate::parse_pack(
+            fields(&input["files"]).filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.into()))),
+        );
         files.within_limits().map_err(|e| vec![e])?;
         let (report, pack) = crate::check::check_pack(&files, &CheckContext::from_json(input));
         if !report.valid {
@@ -123,21 +125,18 @@ impl Engine {
                 }
             }
         }
-        let mut places: Map<_, _> = pack
+        let places: Map<_, _> = pack
             .place_geo
             .iter()
             .map(|(id, (kind, v))| (id.clone(), (kind.clone(), v.to_json())))
             .collect();
-        // The map's regions, for names no pack place takes. The pixel form
-        // `{ x, y, w, h }` is a rect, as before; the tile form (npc 0.7.0) is a
-        // `Region`, which tests a point by its tile.
+        // The map's regions, for names no pack place takes; a hidden one is
+        // not read (npc 0.9.0). Either form, the pixel form `{ x, y, w, h }`
+        // with its limits (npc 0.9.0) or the tile form (npc 0.7.0), is a
+        // `Region`.
         let mut regions = Map::new();
         for (k, v) in fields(&input["regions"]) {
             if places.contains_key(k) {
-                continue;
-            }
-            if v.get("tiles").is_none() {
-                places.insert(k.clone(), ("rect".into(), v.clone()));
                 continue;
             }
             match crate::engine::Region::from_value(&Value::from_json(v)) {
@@ -486,31 +485,20 @@ impl Engine {
 
 /// Run a checked pack through the inclusive final tick.
 ///
-/// `ticks` must be a whole number no more than [MAX_TICKS]; a negative one
-/// runs no ticks. Any other value is refused with a `bad_ticks` problem, and
-/// a malformed tile-form region (npc 0.7.0) with a `bad_region` problem.
+/// An input that is not in the forms npc 0.9.0 gives, a pack that is not
+/// valid, a malformed region no pack place hides, or `ticks` above
+/// [MAX_TICKS], is refused with `{ "error": "bad_input" }` (npc 0.8.0).
 pub fn run_quest_json(input: &J) -> J {
-    let ticks = match input.get("ticks").filter(|t| !t.is_null()) {
-        None => 0,
-        Some(t) => match t.as_i64().filter(|&t| t <= MAX_TICKS) {
-            Some(t) => t,
-            None => {
-                let problem = Problem {
-                    code: "bad_ticks",
-                    severity: Severity::Error,
-                    file: None,
-                    field: Some("ticks".into()),
-                    message: format!("ticks must be a whole number no more than {MAX_TICKS}"),
-                };
-                return json!({ "problems": [problem.to_json()] });
-            }
-        },
+    let refused = || json!({ "error": "bad_input" });
+    if crate::run_input::check(input, true).is_err() {
+        return refused();
+    }
+    let ticks = match input["ticks"].as_i64().filter(|&t| t <= MAX_TICKS) {
+        Some(t) => t,
+        None => return refused(),
     };
-    let mut engine = match Engine::new(input) {
-        Ok(x) => x,
-        Err(errors) => {
-            return json!({"problems":errors.iter().map(Problem::to_json).collect::<Vec<_>>()});
-        }
+    let Ok(mut engine) = Engine::new(input) else {
+        return refused();
     };
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));

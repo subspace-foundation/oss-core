@@ -396,10 +396,15 @@ on_complete=[{do="set_flag",flag="won"},{do="give_xp",amount=10},{do="give_item"
 looks=[{id="shiny",name="Shiny",sheet="sheets/shiny.png",ships=[1]}]
 items=[{id="gem",name="Gem"}]"#
         .into();
+    // a player that is not an object is a wrong form (npc 0.9.0), refused
+    for odd in [json!(7), json!("pilot")] {
+        data["players"] = json!([odd]);
+        data["ticks"] = 2.into();
+        assert_eq!(run_quest_json(&data), json!({"error": "bad_input"}));
+    }
+    // the ledger members the spec gives no type, malformed, do not panic
     data["players"] = json!([
         {"pid":1,"flags":"won","titles":7,"looks":{},"banners":null,"quests":[],"items":"x","standing":1,"records":false,"xp":i64::MAX,"level":i64::MAX},
-        7,
-        "pilot",
     ]);
     data["script"] = json!([
         {"tick":0,"ev":"attach","pid":1},
@@ -409,7 +414,7 @@ items=[{id="gem",name="Gem"}]"#
     let result = run_quest_json(&data);
     let events = result["events"].as_array().unwrap();
     assert!(events.iter().any(|e| e["ev"] == "complete"), "{result}");
-    let player = &result["players"][1];
+    let player = &result["players"][0];
     assert_eq!(player["flags"], json!(["won"]), "{result}");
     assert_eq!(player["xp"], i64::MAX, "{result}");
 }
@@ -425,22 +430,22 @@ fn huge_tick_counts_are_refused() {
         let mut data = input("");
         data["ticks"] = ticks.clone();
         let result = run_quest_json(&data);
-        assert_eq!(
-            result["problems"][0]["code"], "bad_ticks",
-            "{ticks}: {result}"
-        );
+        assert_eq!(result, json!({"error": "bad_input"}), "{ticks}");
     }
-    for ticks in [json!("5"), json!(2.5)] {
+    // npc 0.9.0: ticks is a whole number, 0 or more, and required
+    for ticks in [json!("5"), json!(2.5), json!(-1), json!(i64::MIN), J::Null] {
         let mut data = input("");
         data["ticks"] = ticks.clone();
         assert_eq!(
-            run_quest_json(&data)["problems"][0]["code"],
-            "bad_ticks",
+            run_quest_json(&data),
+            json!({"error": "bad_input"}),
             "{ticks}"
         );
     }
-    // A negative count runs no ticks, as in the reference model.
-    for ticks in [3, -1, i64::MIN] {
+    let mut data = input("");
+    data.as_object_mut().unwrap().remove("ticks");
+    assert_eq!(run_quest_json(&data), json!({"error": "bad_input"}));
+    for ticks in [0, 3, MAX_TICKS] {
         let mut data = input("");
         data["ticks"] = ticks.into();
         assert!(run_quest_json(&data)["events"].is_array(), "{ticks}");
@@ -467,6 +472,10 @@ fn extreme_coordinates_do_not_overflow() {
         {"tick":1,"ev":"npc_move","npc":"grunt","x":lo,"y":hi},
     ]);
     data["ticks"] = 4.into();
+    // npc 0.9.0: a pixel-form region off the map is refused...
+    assert_eq!(run_quest_json(&data), json!({"error": "bad_input"}));
+    // ...and the largest one on it runs, with the players' extreme positions
+    data["regions"] = json!({"wide":{"x":0,"y":0,"w":16384,"h":16384}});
     let result = run_quest_json(&data);
     assert!(result["events"].is_array(), "{result}");
 
@@ -554,12 +563,34 @@ fn a_tile_region_is_entered_by_its_tiles_not_its_box() {
 }
 
 #[test]
-fn a_bad_tile_region_is_a_problem_and_a_pack_place_wins_over_a_region() {
+fn a_bad_region_is_refused_and_a_pack_place_wins_over_a_region() {
     let mut data = input(r#"goals=[{id="in",on="enter",region="ell"}]"#);
+    data["ticks"] = 0.into();
     data["regions"] = json!({"ell":{"tiles":[[0,0,1,1]],"x":0,"y":0,"w":16,"h":16}});
-    let result = run_quest_json(&data);
-    assert_eq!(result["problems"][0]["code"], "bad_region", "{result}");
-    assert_eq!(result["problems"][0]["where"], "regions.ell", "{result}");
+    // the run answers bad_input (npc 0.8.0); the engine says which region
+    assert_eq!(run_quest_json(&data), json!({"error": "bad_input"}));
+    let Err(problems) = Engine::new(&data) else {
+        panic!("a bad region is refused")
+    };
+    assert_eq!(problems[0].code, "bad_region");
+    assert_eq!(problems[0].field.as_deref(), Some("regions.ell"));
+    // npc 0.9.0: the pixel form too, missing a member, with an extra one,
+    // not whole, or not an object at all
+    for bad in [
+        json!({"x":0,"y":0,"w":16}),
+        json!({"x":0,"y":0,"w":16,"h":16,"z":1}),
+        json!({"x":0.5,"y":0,"w":16,"h":16}),
+        json!({"x":0,"y":0,"w":0,"h":16}),
+        json!([0, 0, 16, 16]),
+    ] {
+        data["regions"] = json!({ "ell": bad });
+        assert_eq!(
+            run_quest_json(&data),
+            json!({"error": "bad_input"}),
+            "{bad}"
+        );
+    }
+    data["regions"] = json!({"ell":{"tiles":[[0,0,1,1]],"x":0,"y":0,"w":16,"h":16}});
 
     // A pack place of the same name hides the region: its form is not read,
     // and the place's own shape is the one entered, far from the tiles.
@@ -600,4 +631,18 @@ fn a_tile_region_is_near_its_box_centre() {
         .map(|e| e["goal"].clone())
         .collect();
     assert_eq!(goals, [json!("close")], "{result}");
+}
+
+#[test]
+fn a_rect_place_centre_rounds_down() {
+    // the model's `//`; truncation would round an odd negative half towards 0
+    let mut engine =
+        Engine::new(&input(r#"goals=[{id="near",on="near",at="far",radius=1}]"#)).unwrap();
+    engine.places.insert(
+        "odd".into(),
+        ("rect".into(), json!({"x":10,"y":10,"w":-3,"h":5})),
+    );
+    engine.step([Trigger::Attach { pid: 1 }]);
+    let a = &engine.running[0];
+    assert_eq!(engine.point(a, &json!("odd")), Some((8, 12)));
 }

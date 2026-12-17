@@ -107,7 +107,7 @@ pub const NPC_FILES: &[(&str, &str)] = &[
 ];
 
 /// The subspace-extensions commit the npc vectors come from.
-pub const NPC_VECTORS_COMMIT: &str = "4b3fdd743049cf950232313db29ac7da0722cc27";
+pub const NPC_VECTORS_COMMIT: &str = "78ad6bb5163e7c68989a210173ca8a3dc7fc871d";
 
 /// What a correct adapter answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,7 +217,12 @@ fn npc(v: &mut Vec<Case>) {
                 group,
                 id: format!("{stem}/{}", c["id"].as_str().unwrap_or("")),
                 request: format!("{group} {}", c["input"]),
-                expect: Expect::Json(c["expect"]["ok"].to_string()),
+                // npc 0.8.0: a refusal is the result `{ "error": ... }` itself
+                expect: Expect::Json(if c["expect"].get("error").is_some() {
+                    c["expect"].to_string()
+                } else {
+                    c["expect"]["ok"].to_string()
+                }),
             });
         }
     }

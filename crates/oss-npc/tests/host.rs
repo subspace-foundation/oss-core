@@ -25,8 +25,11 @@ fn vectors() -> Vec<(String, Value)> {
     names.sort();
     for p in names {
         let file: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        // the runs the engine accepts; a refusal (npc 0.8.0) has nothing to replay
         for c in file["cases"].as_array().unwrap() {
-            out.push((c["id"].as_str().unwrap().to_string(), c["input"].clone()));
+            if c["expect"].get("ok").is_some() {
+                out.push((c["id"].as_str().unwrap().to_string(), c["input"].clone()));
+            }
         }
     }
     out
@@ -162,7 +165,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 49);
+    assert_eq!(all.len(), 54);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }
@@ -172,7 +175,13 @@ fn every_run_vector_replays_bit_identically_through_host_calls() {
 fn player_data_set_by_the_host_matches_the_input() {
     // every vector again, with dialogue state on its players
     for (id, mut inp) in vectors() {
-        for p in inp["players"].as_array_mut().into_iter().flatten() {
+        // get_mut: indexing an absent key to change it would add players: null
+        for p in inp
+            .get_mut("players")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
             p["flags"] = json!(["met-warden", "scout"]);
             p["items"] = json!({ "rift-shard": 3 });
             p["standing"] = json!({ "example.pack/rift": 40 });

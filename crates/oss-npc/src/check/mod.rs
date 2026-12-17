@@ -156,6 +156,15 @@ pub struct CheckContext {
     pub banner_packs: Option<BTreeMap<String, BTreeSet<String>>>,
     /// The arena's values for declared settings (used by the engine).
     pub values: BTreeMap<String, Value>,
+    /// The problems with the input's `settings` (npc 0.9.0), reported first.
+    /// [`CheckContext::from_json`] fills it; the malformed entries are left
+    /// out of `settings`.
+    pub settings_problems: Vec<Problem>,
+    /// The problems with the input's other members (npc 0.9.0): `regions`,
+    /// then `files`, `reserved_ships`, `npc_emit_budget` and `banner_packs`,
+    /// reported after any `setting_clash`. [`CheckContext::from_json`] fills
+    /// it; a malformed value is left out, as if absent.
+    pub input_problems: Vec<Problem>,
 }
 
 impl Default for CheckContext {
@@ -167,62 +176,149 @@ impl Default for CheckContext {
             npc_emit_budget: Value::Int(60),
             banner_packs: None,
             values: BTreeMap::new(),
+            settings_problems: Vec::new(),
+            input_problems: Vec::new(),
         }
     }
 }
 
 impl CheckContext {
-    /// Reads the `check_npc_pack` input of the conformance vectors (every key but `files`).
+    /// Reads the `check_npc_pack` input of the conformance vectors. The
+    /// files themselves are the caller's; this reports the problems with their
+    /// form, as with every other member, in the order npc 0.9.0 gives them.
     pub fn from_json(inp: &serde_json::Value) -> CheckContext {
+        use serde_json::Value as J;
         let mut cx = CheckContext::default();
-        if let Some(list) = inp.get("settings").and_then(|s| s.as_array()) {
-            for s in list {
-                cx.settings.push(SettingDecl {
-                    key: s
-                        .get("key")
-                        .and_then(|k| k.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    kind: s
-                        .get("type")
-                        .and_then(|k| k.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    min: s.get("min").and_then(|k| k.as_f64()),
-                    max: s.get("max").and_then(|k| k.as_f64()),
-                });
+        let wrong = |f: &str, t: &str| make_problem("wrong_type", None, kw!(f = f, t = t));
+        let whole = |v: &J| v.is_i64() || v.is_u64();
+        // settings: a list of objects with text key and type, numbers min and max
+        match inp.get("settings") {
+            None => {}
+            Some(J::Array(list)) => {
+                for (i, s) in list.iter().enumerate() {
+                    let w = format!("settings[{i}]");
+                    let Some(o) = s.as_object() else {
+                        cx.settings_problems.push(wrong(&w, "an object"));
+                        continue;
+                    };
+                    let mut ok = true;
+                    for m in ["key", "type"] {
+                        match o.get(m) {
+                            None => {
+                                let f = format!("{w}.{m}");
+                                cx.settings_problems.push(make_problem(
+                                    "missing_field",
+                                    None,
+                                    kw!(f = f),
+                                ));
+                                ok = false;
+                            }
+                            Some(v) if !v.is_string() => {
+                                cx.settings_problems
+                                    .push(wrong(&format!("{w}.{m}"), "text"));
+                                ok = false;
+                            }
+                            Some(_) => {}
+                        }
+                    }
+                    for m in ["min", "max"] {
+                        if o.get(m).is_some_and(|v| !v.is_number()) {
+                            cx.settings_problems
+                                .push(wrong(&format!("{w}.{m}"), "a number"));
+                            ok = false;
+                        }
+                    }
+                    if ok {
+                        let text = |m: &str| o[m].as_str().unwrap_or_default().to_string();
+                        cx.settings.push(SettingDecl {
+                            key: text("key"),
+                            kind: text("type"),
+                            min: o.get("min").and_then(J::as_f64),
+                            max: o.get("max").and_then(J::as_f64),
+                        });
+                    }
+                }
             }
+            Some(_) => cx.settings_problems.push(wrong("settings", "a list")),
         }
         // The names of the map's regions: a list, or (as run_npc gives them) an object by name.
         match inp.get("regions") {
-            Some(serde_json::Value::Array(r)) => {
+            None | Some(J::Null) => {}
+            Some(J::Array(r)) => {
                 cx.regions = Some(
                     r.iter()
                         .filter_map(|x| x.as_str().map(String::from))
                         .collect(),
                 );
             }
-            Some(serde_json::Value::Object(r)) => cx.regions = Some(r.keys().cloned().collect()),
-            _ => {}
+            Some(J::Object(r)) => cx.regions = Some(r.keys().cloned().collect()),
+            Some(_) => cx
+                .input_problems
+                .push(wrong("regions", "a list of names or an object")),
         }
-        if let Some(r) = inp.get("reserved_ships").and_then(|r| r.as_array()) {
-            cx.reserved_ships = r.iter().map(Value::from_json).collect();
+        // files: an object of texts, each other value reported by its path, in byte order
+        match inp.get("files") {
+            None => {}
+            Some(J::Object(files)) => {
+                let mut paths: Vec<&String> = files.keys().collect();
+                paths.sort();
+                for path in paths.into_iter().filter(|p| !files[*p].is_string()) {
+                    let mut p = make_problem("wrong_type", Some(path), kw!(f = path, t = "text"));
+                    p.field = None;
+                    cx.input_problems.push(p);
+                }
+            }
+            Some(_) => cx.input_problems.push(wrong("files", "an object")),
         }
-        if let Some(b) = inp.get("npc_emit_budget").filter(|b| !b.is_null()) {
-            cx.npc_emit_budget = Value::from_json(b);
+        match inp.get("reserved_ships") {
+            None => {}
+            Some(J::Array(r)) => {
+                for (i, v) in r.iter().enumerate() {
+                    if whole(v) {
+                        cx.reserved_ships.push(Value::from_json(v));
+                    } else {
+                        cx.input_problems
+                            .push(wrong(&format!("reserved_ships[{i}]"), "a whole number"));
+                    }
+                }
+            }
+            Some(_) => cx.input_problems.push(wrong("reserved_ships", "a list")),
         }
-        if let Some(bp) = inp.get("banner_packs").and_then(|b| b.as_object()) {
-            cx.banner_packs = Some(
-                bp.iter()
-                    .map(|(k, v)| {
-                        let keys = v.as_array().into_iter().flatten();
-                        (
-                            k.clone(),
-                            keys.filter_map(|x| x.as_str().map(String::from)).collect(),
-                        )
-                    })
-                    .collect(),
-            );
+        match inp.get("npc_emit_budget") {
+            None => {}
+            Some(b) if whole(b) => cx.npc_emit_budget = Value::from_json(b),
+            Some(_) => cx
+                .input_problems
+                .push(wrong("npc_emit_budget", "a whole number")),
+        }
+        match inp.get("banner_packs") {
+            None | Some(J::Null) => {}
+            Some(J::Object(bp)) => {
+                let mut ids: Vec<&String> = bp.keys().collect();
+                ids.sort();
+                let mut packs = BTreeMap::new();
+                for id in ids {
+                    let Some(keys) = bp[id].as_array() else {
+                        cx.input_problems
+                            .push(wrong(&format!("banner_packs.{id}"), "a list"));
+                        continue;
+                    };
+                    let mut good = BTreeSet::new();
+                    for (i, k) in keys.iter().enumerate() {
+                        match k.as_str() {
+                            Some(k) => {
+                                good.insert(k.to_string());
+                            }
+                            None => cx
+                                .input_problems
+                                .push(wrong(&format!("banner_packs.{id}[{i}]"), "text")),
+                        }
+                    }
+                    packs.insert(id.clone(), good);
+                }
+                cx.banner_packs = Some(packs);
+            }
+            Some(_) => cx.input_problems.push(wrong("banner_packs", "an object")),
         }
         if let Some(vals) = inp.get("values").and_then(|v| v.as_object()) {
             cx.values = vals
@@ -698,7 +794,8 @@ pub(crate) fn run_file(
 /// The check's result, and the pack with the valid files' contents (for the engine).
 pub(crate) fn check_pack(np: &NpcPack, cx: &CheckContext) -> (Report, Rc<RefCell<Pack>>) {
     let pack = Rc::new(RefCell::new(Pack::new(np, cx)));
-    let mut problems = Vec::new();
+    // npc 0.9.0: the settings' form, any setting_clash, then the other inputs' form
+    let mut problems = cx.settings_problems.clone();
     let standard: Vec<String> = standard_settings()
         .iter()
         .map(|s| s["key"].as_str().unwrap_or("").to_lowercase())
@@ -711,6 +808,7 @@ pub(crate) fn check_pack(np: &NpcPack, cx: &CheckContext) -> (Report, Rc<RefCell
             problems.push(p);
         }
     }
+    problems.extend(cx.input_problems.iter().cloned());
     let has = |p: &str| pack.borrow().files.contains_key(p);
     if has("server/places.toml") {
         problems.extend(npc::check_places(&pack, "server/places.toml"));

@@ -1182,6 +1182,7 @@ impl World {
     /// or the seed, pack id or a region is invalid. Dead NPCs are kept, as
     /// `run_npc` reports every NPC at the end.
     pub fn from_json(inp: &serde_json::Value) -> Result<World, String> {
+        crate::run_input::check(inp, false)?;
         let files = inp
             .get("files")
             .and_then(|f| f.as_object())
@@ -1205,11 +1206,18 @@ impl World {
         };
         let zone = get("zone");
         let zget = |k: &str, d: i64| if zone.has(k) { iv(zone.get(k)) } else { d };
+        // A region hidden by a pack place of the same name is not read (npc
+        // 0.9.0): a malformed one is refused only once the places are known.
         let mut regions = BTreeMap::new();
+        let mut malformed = Vec::new();
         if let Some(r) = get("regions").as_dict() {
             for (name, v) in r {
-                let region = Region::from_value(v).map_err(|e| format!("region {name}: {e}"))?;
-                regions.insert(name.clone(), region);
+                match Region::from_value(v) {
+                    Ok(region) => {
+                        regions.insert(name.clone(), region);
+                    }
+                    Err(e) => malformed.push((name.clone(), e)),
+                }
             }
         }
         let opts = WorldOptions {
@@ -1240,6 +1248,12 @@ impl World {
             Err(WorldError::InvalidPack(_)) => return Err("invalid pack".into()),
             Err(e) => return Err(e.to_string()),
         };
+        if let Some((name, e)) = malformed
+            .into_iter()
+            .find(|(name, _)| !w.places.geo.contains_key(name))
+        {
+            return Err(format!("region {name}: {e}"));
+        }
         let mut spawns: Vec<(usize, Value)> =
             list(&get("spawns")).iter().cloned().enumerate().collect();
         spawns.sort_by_key(|(i, s)| (iv(s.get("tick")), *i));

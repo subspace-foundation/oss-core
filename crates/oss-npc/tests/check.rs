@@ -71,3 +71,66 @@ fn pack_limits() {
     let e = files(17, 1024 * 1024).within_limits().unwrap_err();
     assert_eq!(e.code, "too_large_unpacked");
 }
+
+#[test]
+fn input_problems_come_in_the_spec_order_and_the_check_goes_on() {
+    // npc 0.9.0: the settings' form, then any setting_clash, then regions,
+    // files, reserved_ships, npc_emit_budget and banner_packs, then the files
+    let inp = serde_json::json!({
+        "files": { PATH: npc("", ""), "server/b.toml": 1, "server/a.toml": [] },
+        "settings": [7, { "type": "int" }, { "key": "HpScale", "type": "number", "min": "0" },
+                     { "key": "Difficulty", "type": "int" }],
+        "regions": 5,
+        "reserved_ships": [3, "2"],
+        "npc_emit_budget": null,
+        "banner_packs": { "z": "k", "a": ["k", 1] },
+    });
+    let out = oss_npc::check_npc_pack_json(&inp);
+    let got: Vec<(String, String, String)> = out["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let s = |k: &str| p[k].as_str().unwrap_or("-").to_string();
+            (s("code"), s("file"), s("where"))
+        })
+        .collect();
+    let want = [
+        ("wrong_type", "-", "settings[0]"),
+        ("missing_field", "-", "settings[1].key"),
+        ("wrong_type", "-", "settings[2].min"),
+        ("setting_clash", "-", "settings"),
+        ("wrong_type", "-", "regions"),
+        ("wrong_type", "server/a.toml", "-"),
+        ("wrong_type", "server/b.toml", "-"),
+        ("wrong_type", "-", "reserved_ships[1]"),
+        ("wrong_type", "-", "npc_emit_budget"),
+        ("wrong_type", "-", "banner_packs.a[1]"),
+        ("wrong_type", "-", "banner_packs.z"),
+    ];
+    let want: Vec<(String, String, String)> = want
+        .iter()
+        .map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string()))
+        .collect();
+    assert_eq!(got, want, "{out}");
+    assert_eq!(out["valid"], false);
+    // the file that is text was still checked, and its NPC summarised
+    assert_eq!(out["npcs"][0]["id"], "drone", "{out}");
+    let p = &out["problems"][5];
+    assert_eq!(p["message"], "server/a.toml must be text.");
+}
+
+#[test]
+fn a_well_formed_input_has_no_input_problems() {
+    let inp = serde_json::json!({
+        "files": { PATH: npc("", "") },
+        "settings": [{ "key": "BossHp", "type": "int", "min": 1, "max": 9 }],
+        "regions": ["home"],
+        "reserved_ships": [3],
+        "npc_emit_budget": 60,
+        "banner_packs": null,
+    });
+    let out = oss_npc::check_npc_pack_json(&inp);
+    assert_eq!(out["valid"], true, "{out}");
+    assert_eq!(out["problems"], serde_json::json!([]), "{out}");
+}

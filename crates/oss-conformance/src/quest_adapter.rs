@@ -8,6 +8,7 @@ pub fn run_quest(input: &Value) -> Value {
 
 #[test]
 fn vectors() {
+    let mut cases = 0;
     for text in [
         include_str!("../vectors/quest/run-quest-parts.json"),
         include_str!("../vectors/quest/run-quest-zone.json"),
@@ -15,10 +16,18 @@ fn vectors() {
     ] {
         let suite: Value = serde_json::from_str(text).unwrap();
         for case in suite["cases"].as_array().unwrap() {
+            cases += 1;
             assert_eq!(case["op"], "run_quest");
             let got = run_quest(&case["input"]);
-            let expected = &case["expect"]["ok"];
+            // npc 0.8.0: a refusal is the result `{ "error": ... }` itself
+            let expected = if case["expect"].get("error").is_some() {
+                &case["expect"]
+            } else {
+                &case["expect"]["ok"]
+            };
             assert_eq!(&got, expected, "{}", case["id"]);
         }
     }
+    // every case ran: 28 accepted and 21 refused, at subspace-extensions 78ad6bb
+    assert_eq!(cases, 49);
 }

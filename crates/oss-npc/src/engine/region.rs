@@ -57,9 +57,11 @@ pub enum RegionError {
     BadRect,
     /// An eLVL region's tile data could not be decoded.
     BadTiles,
-    /// A `run_npc` input's tile form that is not `{ "tiles": [[tx, ty, tw,
-    /// th], ...] }`: a member besides `tiles`, `tiles` not a list, or a
-    /// rectangle that is not a list of exactly four whole numbers.
+    /// A `run_npc` or `run_quest` input's region that is in neither form: not
+    /// an object; a tile form with a member besides `tiles`, `tiles` not a
+    /// list, or a rectangle that is not a list of exactly four whole numbers;
+    /// or a pixel form whose members are not exactly `x`, `y`, `w` and `h`,
+    /// each a whole number.
     BadForm,
 }
 
@@ -71,7 +73,7 @@ impl std::fmt::Display for RegionError {
             RegionError::BadRect => "a rectangle must be at least 1×1 and inside the map",
             RegionError::BadTiles => "an eLVL region's tiles could not be decoded",
             RegionError::BadForm => {
-                "a tile-form region is { \"tiles\": [[tx, ty, tw, th], ...] } in whole numbers, with no other member"
+                "a region is an object, { \"tiles\": [[tx, ty, tw, th], ...] } or { \"x\", \"y\", \"w\", \"h\" }, in whole numbers, with no other member"
             }
         })
     }
@@ -209,12 +211,12 @@ impl Region {
         })
     }
 
-    /// A region from a `run_npc` input: `{ "tiles": [[tx, ty, tw, th], ...] }`
-    /// or the older `{ "x", "y", "w", "h" }` in pixels. A tile form with any
-    /// other member, or whose rectangles are not each four whole numbers, is
-    /// [`RegionError::BadForm`], as the npc page says it is not valid input.
+    /// A region from a `run_npc` or `run_quest` input: `{ "tiles": [[tx, ty,
+    /// tw, th], ...] }` or the older `{ "x", "y", "w", "h" }` in pixels. A
+    /// value that is not an object, a form with any other member, or one whose
+    /// numbers are not whole, is [`RegionError::BadForm`]: the npc page (0.9.0)
+    /// says it is not valid input.
     pub fn from_value(v: &Value) -> Result<Region, RegionError> {
-        let n = |v: &Value| v.as_int().unwrap_or(0);
         if let Value::Dict(members) = v
             && members.contains_key("tiles")
         {
@@ -238,7 +240,18 @@ impl Region {
                 .collect::<Result<Vec<_>, _>>()?;
             return Region::from_tile_rects(&rects);
         }
-        Region::from_pixel_rect(n(v.get("x")), n(v.get("y")), n(v.get("w")), n(v.get("h")))
+        // npc 0.9.0: the pixel form is exactly { x, y, w, h }, whole numbers
+        let Value::Dict(members) = v else {
+            return Err(RegionError::BadForm);
+        };
+        let [Some(x), Some(y), Some(w), Some(h)] = ["x", "y", "w", "h"].map(|k| v.get(k).as_int())
+        else {
+            return Err(RegionError::BadForm);
+        };
+        if members.len() != 4 {
+            return Err(RegionError::BadForm);
+        }
+        Region::from_pixel_rect(x, y, w, h)
     }
 
     /// The tile rectangles `(tx, ty, tw, th)` of the region, which do not
@@ -478,6 +491,26 @@ mod tests {
             Region::from_tiles(std::iter::empty()),
             Err(RegionError::Empty)
         );
+        // npc 0.9.0: the pixel form is exactly { x, y, w, h } of whole numbers, on the map
+        let from = |v: serde_json::Value| Region::from_value(&Value::from_json(&v));
+        assert!(from(serde_json::json!({"x": 0, "y": 0, "w": 16384, "h": 16384})).is_ok());
+        for bad in [
+            serde_json::json!({"x": 0, "y": 0, "w": 16}),
+            serde_json::json!({"x": 0, "y": 0, "w": 16, "h": 16, "z": 0}),
+            serde_json::json!({"x": 0, "y": 0, "w": 16.5, "h": 16}),
+            serde_json::json!({"x": 0, "y": 0, "w": true, "h": 16}),
+            serde_json::json!([0, 0, 16, 16]),
+            serde_json::json!(null),
+        ] {
+            assert_eq!(from(bad.clone()), Err(RegionError::BadForm), "{bad}");
+        }
+        for off in [
+            serde_json::json!({"x": -1, "y": 0, "w": 16, "h": 16}),
+            serde_json::json!({"x": 0, "y": 0, "w": 0, "h": 16}),
+            serde_json::json!({"x": 16380, "y": 0, "w": 5, "h": 16}),
+        ] {
+            assert_eq!(from(off.clone()), Err(RegionError::BadRect), "{off}");
+        }
         let many = vec![(0, 0, 1, 1); MAX_REGION_RECTS + 1];
         assert_eq!(
             Region::from_tile_rects(&many),
