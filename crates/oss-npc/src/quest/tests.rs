@@ -561,8 +561,43 @@ fn a_bad_tile_region_is_a_problem_and_a_pack_place_wins_over_a_region() {
     assert_eq!(result["problems"][0]["code"], "bad_region", "{result}");
     assert_eq!(result["problems"][0]["where"], "regions.ell", "{result}");
 
-    // A pack place of the same name hides the region, so its form is not read.
-    data["files"]["server/places.toml"] = "[circle]\nell={x=0,y=0,r=10}".into();
+    // A pack place of the same name hides the region: its form is not read,
+    // and the place's own shape is the one entered, far from the tiles.
+    data["files"]["server/places.toml"] = "[circle]\nell={x=1000,y=1000,r=10}".into();
+    data["players"] =
+        json!([{"pid":1,"track":[{"tick":0,"x":0,"y":0},{"tick":1,"x":1000,"y":1000}]}]);
+    data["script"] = json!([{"tick":0,"ev":"attach","pid":1}]);
+    data["ticks"] = 2.into();
     let result = run_quest_json(&data);
-    assert!(result["events"].is_array(), "{result}");
+    let goals: Vec<_> = result["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["ev"] == "goal")
+        .map(|e| e["tick"].clone())
+        .collect();
+    assert_eq!(goals, [json!(1)], "{result}");
+}
+
+#[test]
+fn a_tile_region_is_near_its_box_centre() {
+    // The L's box is pixels 0..=63 each way, so its centre (32, 32) is in the
+    // missing quarter: near the region there, though not inside it.
+    let mut data = input(
+        r#"goals=[{id="close",on="near",at="ell",radius=1},{id="in",on="enter",region="ell"}]"#,
+    );
+    data["regions"] = json!({"ell":{"tiles":[[0,0,4,2],[0,2,2,2]]}});
+    data["players"] =
+        json!([{"pid":1,"track":[{"tick":0,"x":500,"y":500},{"tick":1,"x":32,"y":32}]}]);
+    data["script"] = json!([{"tick":0,"ev":"attach","pid":1}]);
+    data["ticks"] = 2.into();
+    let result = run_quest_json(&data);
+    let goals: Vec<_> = result["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["ev"] == "goal")
+        .map(|e| e["goal"].clone())
+        .collect();
+    assert_eq!(goals, [json!("close")], "{result}");
 }

@@ -487,7 +487,8 @@ impl Engine {
 /// Run a checked pack through the inclusive final tick.
 ///
 /// `ticks` must be a whole number no more than [MAX_TICKS]; a negative one
-/// runs no ticks. Any other value is refused with a `bad_ticks` problem.
+/// runs no ticks. Any other value is refused with a `bad_ticks` problem, and
+/// a malformed tile-form region (npc 0.7.0) with a `bad_region` problem.
 pub fn run_quest_json(input: &J) -> J {
     let ticks = match input.get("ticks").filter(|t| !t.is_null()) {
         None => 0,
