@@ -379,7 +379,13 @@ fn a_thor_blast_reaches_three_levels_further() {
         ..bullet(1, (1000, 1200), (0, -5000))
     });
     run(&mut w, 1, 100);
-    let blast = Blast::new(&ArenaSettings::default(), ProjectileKind::Thor, 0, false, false);
+    let blast = Blast::new(
+        &ArenaSettings::default(),
+        ProjectileKind::Thor,
+        0,
+        false,
+        false,
+    );
     let got: BTreeMap<i64, i64> = hits(&w)
         .iter()
         .map(|e| (e["npc"].as_i64().unwrap(), e["amount"].as_i64().unwrap()))
@@ -389,13 +395,21 @@ fn a_thor_blast_reaches_three_levels_further() {
     assert!(blast.damage_at(d, None) > 0);
     assert_eq!(
         got,
-        BTreeMap::from([(0, blast.damage_at(15, None)), (1, blast.damage_at(d, None))])
+        BTreeMap::from([
+            (0, blast.damage_at(15, None)),
+            (1, blast.damage_at(d, None))
+        ])
     );
 }
 
 #[test]
 fn a_bouncing_bomb_does_its_reduced_damage() {
+    let settings = ArenaSettings {
+        bbomb_damage_percent: 500,
+        ..ArenaSettings::default()
+    };
     let mut w = idle("");
+    w.set_arena(oss_sim::TileMap::empty(), settings.clone());
     w.step(0);
     w.fire(Fire {
         kind: ProjectileKind::Bomb,
@@ -403,7 +417,9 @@ fn a_bouncing_bomb_does_its_reduced_damage() {
         ..bullet(1, (1000, 1200), (0, -5000))
     });
     run(&mut w, 1, 100);
-    let blast = Blast::new(&ArenaSettings::default(), ProjectileKind::Bomb, 0, false, true);
+    let blast = Blast::new(&settings, ProjectileKind::Bomb, 0, false, true);
+    let full = Blast::new(&settings, ProjectileKind::Bomb, 0, false, false);
+    assert!(blast.damage < full.damage);
     let h = hits(&w);
     assert_eq!(h.len(), 1, "{h:?}");
     assert_eq!(h[0]["amount"], json!(blast.damage_at(15, None)));

@@ -1255,7 +1255,11 @@ impl World {
     /// or thor explodes there, or on a wall, and hits each NPC within its
     /// blast on its nearest circle. NPCs on the player's freq are passed
     /// through. A shot fired up to [`MAX_LAG_TICKS`] before the step is
-    /// replayed against where the NPCs were then.
+    /// replayed against where the NPCs were then, as long as they are alive
+    /// in the same life now. Each hit applies as it is made, so a part an
+    /// earlier hit destroyed is passed through. Steps are expected on
+    /// consecutive ticks: after a gap, projectiles replay at most
+    /// [`MAX_LAG_TICKS`] ticks.
     ///
     /// Weapon events apply after the step's other host calls, so a player
     /// added by [`World::set_player`] in the same step may fire; one the world
@@ -2325,7 +2329,14 @@ impl Targets for ShotTargets<'_> {
         let part = h
             .part
             .map(|k| sv(list(w.npcs[h.npc].d.get("part"))[k].get("id")).to_string());
-        hit(w, h.npc, h.pid, part, h.weapon, h.damage.min(MAX_HIT_DAMAGE));
+        hit(
+            w,
+            h.npc,
+            h.pid,
+            part,
+            h.weapon,
+            h.damage.min(MAX_HIT_DAMAGE),
+        );
     }
 }
 

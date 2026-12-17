@@ -415,7 +415,13 @@ fn first_contact(
         if let Some((s, p)) = hit
             && best.is_none_or(|b| s < b.0)
         {
-            best = Some((s, Contact { npc: c0.npc, part: p }));
+            best = Some((
+                s,
+                Contact {
+                    npc: c0.npc,
+                    part: p,
+                },
+            ));
         }
         k = j;
     }
