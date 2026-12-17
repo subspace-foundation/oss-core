@@ -794,7 +794,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.pack_settings || o.pack_settings)
         && (!g.own_graphics || o.own_graphics)
         && (!g.animated_banners || o.animated_banners)
- && (!g.hud_layout || o.hud_layout)
+        && (!g.hud_layout || o.hud_layout)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
