@@ -57,6 +57,10 @@ pub enum RegionError {
     BadRect,
     /// An eLVL region's tile data could not be decoded.
     BadTiles,
+    /// A `run_npc` input's tile form that is not `{ "tiles": [[tx, ty, tw,
+    /// th], ...] }`: a member besides `tiles`, `tiles` not a list, or a
+    /// rectangle that is not a list of exactly four whole numbers.
+    BadForm,
 }
 
 impl std::fmt::Display for RegionError {
@@ -66,6 +70,9 @@ impl std::fmt::Display for RegionError {
             RegionError::TooManyRects => "a region may have at most 1024 rectangles",
             RegionError::BadRect => "a rectangle must be at least 1×1 and inside the map",
             RegionError::BadTiles => "an eLVL region's tiles could not be decoded",
+            RegionError::BadForm => {
+                "a tile-form region is { \"tiles\": [[tx, ty, tw, th], ...] } in whole numbers, with no other member"
+            }
         })
     }
 }
@@ -203,21 +210,32 @@ impl Region {
     }
 
     /// A region from a `run_npc` input: `{ "tiles": [[tx, ty, tw, th], ...] }`
-    /// or the older `{ "x", "y", "w", "h" }` in pixels.
+    /// or the older `{ "x", "y", "w", "h" }` in pixels. A tile form with any
+    /// other member, or whose rectangles are not each four whole numbers, is
+    /// [`RegionError::BadForm`], as the npc page says it is not valid input.
     pub fn from_value(v: &Value) -> Result<Region, RegionError> {
         let n = |v: &Value| v.as_int().unwrap_or(0);
-        if v.has("tiles") {
-            let rects: Vec<(i64, i64, i64, i64)> = v
+        if let Value::Dict(members) = v
+            && members.contains_key("tiles")
+        {
+            if members.len() != 1 {
+                return Err(RegionError::BadForm);
+            }
+            let rects = v
                 .get("tiles")
                 .as_list()
-                .unwrap_or(&[])
+                .ok_or(RegionError::BadForm)?
                 .iter()
-                .map(|r| {
-                    let r = r.as_list().unwrap_or(&[]);
-                    let at = |k: usize| r.get(k).map_or(0, n);
-                    (at(0), at(1), at(2), at(3))
+                .map(|r| match r.as_list() {
+                    Some([tx, ty, tw, th]) => {
+                        match (tx.as_int(), ty.as_int(), tw.as_int(), th.as_int()) {
+                            (Some(tx), Some(ty), Some(tw), Some(th)) => Ok((tx, ty, tw, th)),
+                            _ => Err(RegionError::BadForm),
+                        }
+                    }
+                    _ => Err(RegionError::BadForm),
                 })
-                .collect();
+                .collect::<Result<Vec<_>, _>>()?;
             return Region::from_tile_rects(&rects);
         }
         Region::from_pixel_rect(n(v.get("x")), n(v.get("y")), n(v.get("w")), n(v.get("h")))
@@ -406,6 +424,42 @@ mod tests {
         let pixels =
             Value::from_json(&serde_json::json!({ "x": i64::MAX, "y": 0, "w": 5, "h": 1 }));
         assert_eq!(Region::from_value(&pixels), Err(RegionError::BadRect));
+    }
+
+    #[test]
+    fn a_tile_form_that_is_not_one_is_refused() {
+        use serde_json::json;
+        let form = |j| Region::from_value(&Value::from_json(&j));
+        for bad in [
+            json!({ "tiles": [[0, 0, 1, 1]], "x": 0, "y": 0, "w": 16, "h": 16 }),
+            json!({ "tiles": [[0, 0, 1, 1]], "name": "yard" }),
+            json!({ "tiles": "0 0 1 1" }),
+            json!({ "tiles": null }),
+            json!({ "tiles": [[0, 0, 1]] }),
+            json!({ "tiles": [[0, 0, 1, 1, 1]] }),
+            json!({ "tiles": [[0, 0, 1, 1], 5] }),
+            json!({ "tiles": [["a", 0, 1, 1]] }),
+            json!({ "tiles": [[0, null, 1, 1]] }),
+            json!({ "tiles": [[0, 0, true, 1]] }),
+            json!({ "tiles": [[0, 0, 1.0, 1]] }),
+            json!({ "tiles": [[0, 0, 1, 1.5]] }),
+        ] {
+            assert_eq!(form(bad.clone()), Err(RegionError::BadForm), "{bad}");
+        }
+        assert_eq!(form(json!({ "tiles": [] })), Err(RegionError::Empty));
+        assert_eq!(
+            form(json!({ "tiles": [[0, 0, 0, 1]] })),
+            Err(RegionError::BadRect)
+        );
+        let one = form(json!({ "tiles": [[2, 3, 1, 1]] })).unwrap();
+        assert_eq!(one.bbox(), (32, 48, 47, 63));
+        let most = vec![json!([1023, 1023, 1, 1]); MAX_REGION_RECTS];
+        assert!(form(json!({ "tiles": most })).is_ok());
+        let over = vec![json!([1023, 1023, 1, 1]); MAX_REGION_RECTS + 1];
+        assert_eq!(
+            form(json!({ "tiles": over })),
+            Err(RegionError::TooManyRects)
+        );
     }
 
     #[test]
