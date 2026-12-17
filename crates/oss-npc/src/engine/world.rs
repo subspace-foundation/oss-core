@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use super::host::*;
 use super::num::*;
-use super::region::Region;
+use super::region::{MAP_TILES, Region, TILE_PX};
 use super::shots::{Circle, Fire, Hit, Pose, Shots, Targets, turn};
 use crate::check::fields::{is_pack_id, tok_find};
 use crate::check::{CheckContext, NpcPack, Pack, check_pack, parse_pack, standard_settings};
@@ -493,6 +493,45 @@ impl Places {
             }
             _ => false,
         }
+    }
+
+    /// The map tiles of area `name`, as tile rectangles `(tx, ty, tw, th)`
+    /// that do not overlap, sorted by row then column, inside the map. A
+    /// region made of tiles gives its own; any other area, every tile whose
+    /// centre pixel is [inside](Places::inside) it, one rectangle per run of
+    /// such tiles in a row.
+    fn tiles(&self, name: &str) -> Vec<(i64, i64, i64, i64)> {
+        let last = MAP_TILES - 1;
+        if let Some(rects) = self.region(name).and_then(Region::tile_rects) {
+            return rects
+                .iter()
+                .filter_map(|&(tx, ty, tw, th)| {
+                    let (x0, y0) = (tx.max(0), ty.max(0));
+                    let (x1, y1) = ((tx + tw - 1).min(last), (ty + th - 1).min(last));
+                    (x0 <= x1 && y0 <= y1).then_some((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+                })
+                .collect();
+        }
+        let (x0, y0, x1, y1) = self.bbox(name);
+        let tile = |p: i64| p.div_euclid(TILE_PX).clamp(0, last);
+        let (tx0, ty0, tx1, ty1) = (tile(x0), tile(y0), tile(x1), tile(y1));
+        let mut out = Vec::new();
+        for ty in ty0..=ty1 {
+            let mut run: Option<i64> = None;
+            for tx in tx0..=tx1 + 1 {
+                let hit = tx <= tx1
+                    && self.inside(name, tx * TILE_PX + TILE_PX / 2, ty * TILE_PX + TILE_PX / 2);
+                match (hit, run) {
+                    (true, None) => run = Some(tx),
+                    (false, Some(start)) => {
+                        out.push((start, ty, tx - start, 1));
+                        run = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
     }
 
     fn random_point(&self, rng: &mut Rng, stream: &str, name: &str) -> Pt {
@@ -1443,6 +1482,29 @@ impl World {
             prominence,
             from,
         });
+    }
+
+    /// The map tiles of an area field of NPC `npc`, as tile rectangles
+    /// `(tx, ty, tw, th)` (a tile is [`TILE_PX`] pixels square) that do not
+    /// overlap, sorted by row then column, within the map's
+    /// [`MAP_TILES`] × [`MAP_TILES`]: for example each area of an
+    /// `encounter` event's `lock`, for the host to brick.
+    ///
+    /// `area` is resolved as the engine resolves the NPC's own area fields:
+    /// a setting reference to the setting's value, a spawn parameter to the
+    /// NPC's, then the name of a circle, rect or polygon place of the pack
+    /// or of a map region (a place of the pack wins over a region of the
+    /// same name). A region made of tiles gives its own tiles; any other
+    /// area, every tile whose centre pixel is inside it, by the same test
+    /// the engine uses for a player inside an area, one rectangle per run
+    /// of such tiles in a row.
+    ///
+    /// `None` when the world holds no NPC `npc` (one that was removed
+    /// included) or `area` is not an area; an area wholly off the map gives no rectangles.
+    pub fn area_tiles(&self, npc: usize, area: &Value) -> Option<Vec<(i64, i64, i64, i64)>> {
+        self.npcs.get(npc)?;
+        let name = self.resolve_area(npc, area)?;
+        Some(self.places.tiles(&name))
     }
 
     /// Removes NPC `npc` without a death: no rewards, no respawn. A respawn
