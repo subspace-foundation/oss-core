@@ -58,6 +58,7 @@
 mod host;
 mod num;
 mod region;
+mod shots;
 mod world;
 
 pub use host::{
@@ -65,6 +66,7 @@ pub use host::{
     PlayerState, WorldError, WorldOptions, ZoneLimits,
 };
 pub use num::{PPM, ROT, Rng, fdiv, isqrt, ppm, rot_of_mdeg, rot_toward, tdiv};
+pub use shots::{Fire, MAX_LAG_TICKS, MAX_PROJECTILES, TRACK_PX};
 pub use region::{MAP_TILES, MAX_REGION_RECTS, Region, RegionError, TILE_PX, map_regions};
 pub use world::{
     Event, JsonScripts, Player, ScriptError, Scripts, Shot, ShotSink, SpawnFrom, Waiting, Waypoint,

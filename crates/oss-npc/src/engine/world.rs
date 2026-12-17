@@ -7,6 +7,7 @@ use std::rc::Rc;
 use super::host::*;
 use super::num::*;
 use super::region::Region;
+use super::shots::{Circle, Fire, Shots, turn};
 use crate::check::fields::{is_pack_id, tok_find};
 use crate::check::{CheckContext, NpcPack, Pack, check_pack, parse_pack, standard_settings};
 use crate::value::Value;
@@ -988,6 +989,9 @@ pub struct World {
     /// no bound beyond its limit.
     room: Option<usize>,
     waiting: Vec<Waiting>,
+    /// Weapon events for the next step, in call order.
+    fires: Vec<Fire>,
+    shots: Shots,
 }
 
 impl World {
@@ -1066,6 +1070,8 @@ impl World {
             reap: opts.reap,
             room: None,
             waiting: Vec::new(),
+            fires: Vec::new(),
+            shots: Shots::new(),
         })
     }
 
@@ -1231,11 +1237,60 @@ impl World {
 
     /// Queues a host call for the next step, unless the queue is full.
     fn queue(&mut self, inp: HostInput) {
-        if self.inputs.len() >= self.max_inputs {
+        if self.inputs.len() + self.fires.len() >= self.max_inputs {
             self.dropped_inputs += 1;
         } else {
             self.inputs.push(inp);
         }
+    }
+
+    /// A weapon player `f.pid` fired: at the next step it becomes a
+    /// projectile, stepped with the world against the arena's map
+    /// ([`World::set_arena`]) and the NPCs' hit circles. The first circle it
+    /// touches is hit as by [`World::hit`]: an active part's before the
+    /// body's, with the weapon's damage from the arena settings. A bomb, mine
+    /// or thor explodes there, or on a wall, and hits each NPC within its
+    /// blast on its nearest circle. NPCs on the player's freq are passed
+    /// through. A shot fired up to [`MAX_LAG_TICKS`] before the step is
+    /// replayed against where the NPCs were then.
+    ///
+    /// Weapon events apply after the step's other host calls, so a player
+    /// added by [`World::set_player`] in the same step may fire; one the world
+    /// does not know is ignored. They count toward
+    /// [`WorldOptions::max_inputs`] with the other calls. At most
+    /// [`MAX_PROJECTILES`] stay in flight: a new one drops the oldest.
+    ///
+    /// [`MAX_LAG_TICKS`]: super::MAX_LAG_TICKS
+    /// [`MAX_PROJECTILES`]: super::MAX_PROJECTILES
+    pub fn fire(&mut self, f: Fire) {
+        if self.inputs.len() + self.fires.len() >= self.max_inputs {
+            self.dropped_inputs += 1;
+        } else {
+            self.fires.push(f);
+        }
+    }
+
+    /// The arena's map and settings for players' shots: walls stop or bounce
+    /// them, and the settings give their life and damage. By default an
+    /// empty map and [`ArenaSettings::default`]. Projectiles already in
+    /// flight keep flying, in the new arena.
+    ///
+    /// [`ArenaSettings::default`]: oss_sim::ArenaSettings::default
+    pub fn set_arena(&mut self, map: oss_sim::TileMap, settings: oss_sim::ArenaSettings) {
+        self.shots.set_arena(map, settings);
+    }
+
+    /// How far a player's projectile may travel, in pixels, before it is
+    /// dropped (at least 1). By default [`TRACK_PX`], the map's width.
+    ///
+    /// [`TRACK_PX`]: super::TRACK_PX
+    pub fn set_track_px(&mut self, px: i64) {
+        self.shots.set_track_px(px);
+    }
+
+    /// How many players' projectiles are in flight.
+    pub fn live_shots(&self) -> usize {
+        self.shots.live()
     }
 
     /// Kills NPC `npc` (at the next step) through the path of a killing hit:
@@ -2136,6 +2191,11 @@ fn tick(w: &mut World) {
     for inp in std::mem::take(&mut w.inputs) {
         apply(w, inp);
     }
+    for f in std::mem::take(&mut w.fires) {
+        if let Some(freq) = w.player(f.pid).map(|p| p.freq) {
+            w.shots.add(f, freq, w.t);
+        }
+    }
     // 1. the script
     let due: Vec<Value> = w
         .script
@@ -2168,6 +2228,9 @@ fn tick(w: &mut World) {
             update(w, i, &signals);
         }
     }
+    // 4. players' shots, against where the NPCs are now (and were, for a
+    // shot fired in the past)
+    shots(w);
     if w.sample != 0 && fmod(w.t, w.sample) == 0 {
         for i in w.npcs.indexes() {
             let n = &w.npcs[i];
@@ -2185,6 +2248,66 @@ fn tick(w: &mut World) {
     }
     if w.reap {
         reap(w);
+    }
+}
+
+/// Records the living NPCs' hit circles for this tick, steps the players'
+/// projectiles and applies their hits, in the order they were made.
+fn shots(w: &mut World) {
+    let mut circles = w.shots.frame_buf();
+    for i in w.npcs.indexes() {
+        let n = &w.npcs[i];
+        if !n.alive {
+            continue;
+        }
+        let freq = iv(n.d.get("stats").get("freq"));
+        for (k, p) in list(n.d.get("part")).iter().enumerate() {
+            let st = &n.parts[sv(p.get("id"))];
+            if !st.active || st.destroyed {
+                continue;
+            }
+            let off = list(p.get("offset"));
+            let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), n.facing);
+            circles.push(Circle {
+                npc: i,
+                born: n.born,
+                freq,
+                part: Some(k),
+                x: n.x + dx,
+                y: n.y + dy,
+                r: iv(p.get("radius")) * 1000,
+            });
+        }
+        circles.push(Circle {
+            npc: i,
+            born: n.born,
+            freq,
+            part: None,
+            x: n.x,
+            y: n.y,
+            r: iv(n.d.get("stats").get("radius")) * 1000,
+        });
+    }
+    w.shots.record(w.t, circles);
+    if w.shots.live() == 0 {
+        return;
+    }
+    let players = &w.players;
+    let t = w.t;
+    let hits = w.shots.step(t, &|pid| {
+        players
+            .iter()
+            .find(|p| p.pid == pid)
+            .map(|p| (p.pos(t).0 * 1000, p.pos(t).1 * 1000))
+    });
+    for h in hits {
+        let Some(n) = w.npcs.get(h.npc).filter(|n| n.alive && n.born == h.born) else {
+            continue;
+        };
+        let part = h
+            .part
+            .map(|k| sv(list(n.d.get("part"))[k].get("id")).to_string());
+        hit(w, h.npc, h.pid, part, h.weapon, h.damage.min(MAX_HIT_DAMAGE));
     }
 }
 

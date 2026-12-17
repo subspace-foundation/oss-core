@@ -592,6 +592,7 @@ version = "0.1.0-dev11"
 dependencies = [
  "criterion",
  "oss-formats",
+ "oss-sim",
  "proptest",
  "serde_json",
  "toml",
