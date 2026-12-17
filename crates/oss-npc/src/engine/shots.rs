@@ -100,8 +100,8 @@ pub(crate) trait Targets {
     /// part is active and not destroyed now. A circle of a recorded frame
     /// counts only if it is.
     fn open(&self, npc: usize, life: u64, part: Option<usize>) -> bool;
-    /// The hit circles of NPCs at `poses`, in their order, each NPC's open
-    /// parts before its body.
+    /// The hit circles of NPCs at `poses` that are alive in that life, in
+    /// their order, each NPC's parts (open or not) before its body.
     fn circles(&self, poses: &[Pose], out: &mut Vec<Circle>);
     /// Player `pid`'s position on tick `t`, in milli-pixels, if known.
     fn shooter(&self, pid: i64, t: i64) -> Option<(i64, i64)>;
@@ -132,8 +132,8 @@ struct Meta {
     bouncing: bool,
 }
 
-/// Where a living NPC was on a tick: its hit circles are built from it, and
-/// its parts' state now, only while projectiles fly.
+/// Where a living NPC was on a tick. Its hit circles are built from it only
+/// while projectiles fly, once per tick.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Pose {
     pub npc: usize,
@@ -149,6 +149,8 @@ pub(crate) struct Pose {
 struct Frame {
     tick: i64,
     poses: Vec<Pose>,
+    /// The poses' circles, once a projectile has needed them.
+    circles: Option<Vec<Circle>>,
 }
 
 /// The players' projectiles of a world and the NPC positions they are
@@ -209,7 +211,11 @@ impl Shots {
 
     /// Records where the living NPCs are on tick `t`.
     pub fn record(&mut self, t: i64, poses: Vec<Pose>) {
-        self.history.push_back(Frame { tick: t, poses });
+        self.history.push_back(Frame {
+            tick: t,
+            poses,
+            circles: None,
+        });
         while self.history.len() > MAX_LAG_TICKS as usize + 1 {
             self.history.pop_front();
         }
@@ -300,13 +306,17 @@ impl Shots {
         let Some(from) = self.meta.iter().map(|m| m.at + 1).min() else {
             return;
         };
-        let (mut scratch, mut circles) = (Vec::new(), Vec::new());
+        let mut scratch = Vec::new();
         for k in from.max(now - MAX_LAG_TICKS)..=now {
-            circles.clear();
-            if let Some(f) = self.history.iter().rev().find(|f| f.tick == k) {
-                to.circles(&f.poses, &mut circles);
-            }
-            let circles = circles.as_slice();
+            let frame = self.history.iter_mut().rev().find(|f| f.tick == k);
+            let circles: &[Circle] = match frame {
+                Some(f) => f.circles.get_or_insert_with(|| {
+                    let mut v = Vec::new();
+                    to.circles(&f.poses, &mut v);
+                    v
+                }),
+                None => &[],
+            };
             let Some(sim) = self.sim.as_mut().filter(|s| !s.projectiles.is_empty()) else {
                 break;
             };

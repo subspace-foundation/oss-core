@@ -2310,10 +2310,6 @@ impl Targets for ShotTargets<'_> {
             };
             let freq = iv(n.d.get("stats").get("freq"));
             for (k, part) in list(n.d.get("part")).iter().enumerate() {
-                let st = &n.parts[sv(part.get("id"))];
-                if !st.active || st.destroyed {
-                    continue;
-                }
                 let off = list(part.get("offset"));
                 let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), p.facing);
                 out.push(Circle {
