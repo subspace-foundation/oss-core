@@ -18,7 +18,9 @@
 //! step, in call order, as `run_npc`'s script entries do. After it, the host
 //! takes the step's events ([`World::take_events`]). A host running several
 //! worlds under one limit bounds each one's spawns with [`World::set_room`],
-//! and reads the spawns it refused with [`World::take_waiting`].
+//! or aims places at particular spawns and keeps them for prominent NPCs
+//! with [`World::set_spawn_room`], and reads the spawns it refused with
+//! [`World::take_waiting`].
 //!
 //! ```
 //! use std::collections::BTreeMap;
@@ -70,6 +72,6 @@ pub use oss_sim::{ArenaSettings, ProjectileKind, TileMap};
 pub use region::{MAP_TILES, MAX_REGION_RECTS, Region, RegionError, TILE_PX, map_regions};
 pub use shots::{Fire, MAX_LAG_TICKS, MAX_PROJECTILES, MAX_SHRAPNEL, TRACK_PX};
 pub use world::{
-    Event, JsonScripts, Player, ScriptError, Scripts, Shot, ShotSink, SpawnFrom, Waiting, Waypoint,
-    World, run_npc_json,
+    Event, JsonScripts, Player, Room, ScriptError, Scripts, Shot, ShotSink, SpawnFrom, Waiting,
+    Waypoint, World, run_npc_json,
 };

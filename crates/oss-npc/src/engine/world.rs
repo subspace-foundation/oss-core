@@ -62,7 +62,9 @@ pub struct Shot {
     pub dy: i64,
 }
 
-/// What asked for a spawn the host's room refused ([`World::set_room`]).
+/// What asked for a spawn: as the host's room refused it
+/// ([`World::take_waiting`]), and as a place of the room is granted to it
+/// ([`Room::grants`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnFrom {
     /// The host's [`World::spawn`].
@@ -88,6 +90,46 @@ pub struct Waiting {
     pub prominence: i64,
     /// What asked for it.
     pub from: SpawnFrom,
+}
+
+/// The room a host gives a world: see [`World::set_spawn_room`].
+///
+/// A spawn takes one of its own source's [`Room::grants`] first; otherwise
+/// one of the [`Room::open`] places, if its prominence is at least
+/// [`Room::min_prominence`]; otherwise it is refused.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Room {
+    /// A place each for a spawn from these sources only; a source may be
+    /// listed more than once, for as many places.
+    pub grants: Vec<SpawnFrom>,
+    /// Places for a spawn from any source.
+    pub open: usize,
+    /// The least prominence (0–4) of a spawn that may take an open place.
+    pub min_prominence: i64,
+}
+
+impl Room {
+    /// `open` places for any spawn, and no grants.
+    pub fn open(open: usize) -> Room {
+        Room {
+            open,
+            ..Room::default()
+        }
+    }
+
+    /// Takes a place for a spawn of `prominence` from `from`; `false` if
+    /// there is none.
+    fn take(&mut self, from: SpawnFrom, prominence: i64) -> bool {
+        if let Some(k) = self.grants.iter().position(|g| *g == from) {
+            self.grants.remove(k);
+            return true;
+        }
+        if self.open > 0 && prominence >= self.min_prominence {
+            self.open -= 1;
+            return true;
+        }
+        false
+    }
 }
 
 /// Where a `kind = "script"` behaviour moves the NPC now.
@@ -1043,9 +1085,9 @@ pub struct World {
     dropped_inputs: u64,
     max_inputs: usize,
     reap: bool,
-    /// The most NPCs it may still add, as the host last set it; `None` for
-    /// no bound beyond its limit.
-    room: Option<usize>,
+    /// The NPCs it may still add, as the host last set it; `None` for no
+    /// bound beyond its limit.
+    room: Option<Room>,
     waiting: Vec<Waiting>,
     /// Weapon events for the next step, in call order.
     fires: Vec<Fire>,
@@ -1446,8 +1488,22 @@ impl World {
     /// limit does, and is listed there as from [`SpawnFrom::Host`].
     ///
     /// A host applying a limit across several worlds sets each one's room
-    /// before its step.
+    /// before its step. `set_room(Some(n))` is
+    /// [`World::set_spawn_room`] with [`Room::open`]`(n)`; to aim places at
+    /// particular spawns, or keep them for prominent NPCs, use that.
     pub fn set_room(&mut self, room: Option<usize>) {
+        self.room = room.map(Room::open);
+    }
+
+    /// Bounds the NPCs this world may add until the next call, as
+    /// [`World::set_room`] does, with places aimed at particular sources
+    /// and an open pool for prominent NPCs only ([`Room`]). Within a step
+    /// the engine spawns for its spawners, then its waiting respawns, then
+    /// its NPCs' summons (from skills, phase changes and parts'
+    /// `on_destroy`); a grant keeps a place for its source whatever
+    /// comes first. Places not taken stay until the next call. `None`: no
+    /// bound beyond its limit, the default.
+    pub fn set_spawn_room(&mut self, room: Option<Room>) {
         self.room = room;
     }
 
@@ -1464,26 +1520,33 @@ impl World {
         std::mem::take(&mut self.waiting)
     }
 
-    /// Takes one place of the room; `false` if there is none.
-    fn use_room(&mut self) -> bool {
+    /// Takes a place of the room for NPC `nid` from `from`; `false` if
+    /// there is none.
+    fn use_room(&mut self, nid: &str, from: SpawnFrom) -> bool {
+        if self.room.is_none() {
+            return true;
+        }
+        let prominence = self.prominence_of(nid);
         match &mut self.room {
+            Some(r) => r.take(from, prominence),
             None => true,
-            Some(0) => false,
-            Some(n) => {
-                *n -= 1;
-                true
-            }
         }
     }
 
-    fn wait(&mut self, nid: &str, from: SpawnFrom) {
+    /// NPC `nid`'s prominence: the arena's `prominence.<id>` value, or its
+    /// definition's, or 0.
+    fn prominence_of(&self, nid: &str) -> i64 {
         let d = self
             .pack
             .borrow()
             .npc_data
             .get(nid)
             .map(|d| iv(d.get("prominence")));
-        let prominence = self.npc_prominence(nid).or(d).unwrap_or(0);
+        self.npc_prominence(nid).or(d).unwrap_or(0)
+    }
+
+    fn wait(&mut self, nid: &str, from: SpawnFrom) {
+        let prominence = self.prominence_of(nid);
         if let Some(w) = self
             .waiting
             .iter_mut()
@@ -1805,7 +1868,7 @@ impl World {
             return None;
         }
         let full = self.npcs.iter().filter(|m| m.alive).count() as i64 >= self.max_npcs;
-        let no_room = !full && !self.use_room();
+        let no_room = !full && !self.use_room(nid, from);
         if no_room {
             self.wait(nid, from);
         }
@@ -2693,7 +2756,7 @@ fn respawns(w: &mut World) {
         let n = &w.npcs[i];
         if !n.alive && n.respawn_at.is_some_and(|r| w.t >= r) {
             let id = n.id.clone();
-            if !w.use_room() {
+            if !w.use_room(&id, SpawnFrom::Respawn(i)) {
                 // it waits, and tries again next tick
                 w.wait(&id, SpawnFrom::Respawn(i));
                 if !std::mem::replace(&mut w.npcs[i].respawn_refused, true) {

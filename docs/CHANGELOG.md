@@ -4,6 +4,13 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (a targeted spawn room)
+
+**Additive.** A host can aim the room it gives a world at particular spawns, and keep part of it for prominent NPCs. Before this, `World::set_room` gave one count, spent within a step on spawners first, then waiting encounter respawns, then the NPCs' summons, so room meant for a waiting boss could go to a spawner due on the same tick.
+
+- `World::set_spawn_room(Option<Room>)` bounds what the world may add until the next call. A `Room` has `grants`, one place each for a spawn from the listed `SpawnFrom` source (a source may repeat), `open` places for any spawn, and `min_prominence`, the least prominence an open place takes (the arena's `prominence.<id>` value, or the definition's). A spawn takes a grant of its own source first, otherwise an open place if its prominence is high enough, otherwise it is refused and listed by `World::take_waiting` as before. Places not taken stay until the next call.
+- `set_room(Some(n))` is unchanged in behaviour: it is `Room::open(n)`, with no grants and no minimum. `None` is still unbounded and the default, so `run_npc` and the vectors don't change.
+
 ### oss-conformance (npc vectors at npc 0.6.1)
 
 **No behaviour change.** The vendored npc vectors move to subspace-extensions ee62953 (npc 0.6.1, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. That version words the `run_npc` input's failing script answer (`{ "error": "failed" | "timeout" }`) more precisely and changes no behaviour; each file's only change is its `spec_version`. The case counts are unchanged.
