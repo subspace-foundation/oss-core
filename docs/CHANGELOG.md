@@ -9,7 +9,7 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 **New, additive on the wire.** The extension frame knows capability `0x0F` `hud_layout` and `msg` `0x1E` `HUD_POLICY` (extension-packet 0.13.0): a zone granted `hud_layout` tells the client which HUD slots packs may take and whether players may use personal HUD styles.
 
 - New `ext::cap::HUD_LAYOUT` and the `Capabilities::hud_layout` flag, offered and granted like `own_graphics`. `check_ack` refuses a grant of `hud_layout` the client did not offer. `Capabilities` is not `#[non_exhaustive]`, so code that builds it with a struct literal must add the field (or use `..Default::default()`).
-- New `ext::msg::HUD_POLICY`, `HudPolicy { version, pack_slots, personal_styles }` and `Message::HudPolicy`. Decoding refuses a `version` other than 0 and trailing bytes; `pack_slots` keeps the ten defined slot bits (`0x03FF`) and `personal_styles` the low bit. Encoding refuses a non-zero `version`.
+- New `ext::msg::HUD_POLICY`, `HudPolicy { version, pack_slots, personal_styles }` and `Message::HudPolicy`. Decoding refuses a `version` other than 0 and a body shorter than 4 bytes (`truncated`), and ignores bytes after the flags; `pack_slots` keeps the ten defined slot bits (`0x03FF`) and `personal_styles` the low bit. Encoding refuses a non-zero `version`.
 - New `ext::hud_policy(granted, frames)` returns the last valid `HUD_POLICY` among `frames`, or `None` when `hud_layout` was not granted or there is none; invalid frames are skipped.
 - `Message` is `#[non_exhaustive]`, so the new variant breaks no match outside the crate.
 - The vendored extension-packet vectors are 0.13.0 (`hud-policy.json` is new), and `tests/ext_vectors.rs` accepts the 0.13 minor.
