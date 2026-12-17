@@ -136,7 +136,22 @@ fn ppm_text(s: &str) -> i64 {
         .chain(frac.chars())
         .filter(char::is_ascii_digit)
         .collect();
-    let d: i128 = digits.trim_start_matches('0').parse().unwrap_or(0);
+    let digits = digits.trim_start_matches('0');
+    // A digit string that fits i128 is used exactly. Longer ones keep 38
+    // significant digits, round with the next digit, and add the discarded
+    // count to the exponent, so they saturate or round like the exact value
+    // instead of becoming 0.
+    let (d, exp) = match digits.parse::<i128>() {
+        Ok(d) => (d, exp),
+        Err(_) if digits.len() > 38 => {
+            let mut d = digits[..38].parse::<i128>().unwrap_or(0);
+            if digits.as_bytes()[38] >= b'5' {
+                d += 1;
+            }
+            (d, exp.saturating_add((digits.len() - 38) as i32))
+        }
+        Err(_) => (0, exp),
+    };
     // value = d × 10^(exp − frac.len()); times 10^6. The shift is taken in i64
     // so that an exponent at either end of i32 cannot overflow it.
     let shift = 6 + i64::from(exp) - frac.len() as i64;
@@ -243,6 +258,25 @@ mod tests {
         // Huge values still saturate, as before; tiny ones still round to 0.
         assert_eq!(ppm_text("7e300"), i64::MAX);
         assert_eq!(ppm_text("0.00000000000000000000000000000000000000001"), 0);
+    }
+
+    #[test]
+    fn ppm_text_long_digit_strings_follow_the_exponent() {
+        // A digit string over 38 digits must not collapse to 0: it saturates
+        // when huge, rounds to 0 when tiny, and stays exact when normal.
+        let huge = format!("1{}", "0".repeat(50));
+        assert_eq!(ppm_text(&huge), i64::MAX);
+        assert_eq!(ppm_text(&format!("-{huge}")), -i64::MAX);
+        let tiny = format!("0.{}e-60", "9".repeat(50));
+        assert_eq!(ppm_text(&tiny), 0);
+        assert_eq!(
+            ppm_text("12345678901234567890123456789012345678901234567890e-45"),
+            12_345_678_901
+        );
+        // 39 digits that still fit i128 are used exactly. Cut to 38 and rounded
+        // with the 39th, the tail 4999…95 would become 5000…0 and round up.
+        let d39 = format!("1{}4{}5e-26", "0".repeat(18), "9".repeat(18));
+        assert_eq!(ppm_text(&d39), 1_000_000_000_000_000_000);
     }
 
     #[test]
