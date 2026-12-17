@@ -4,6 +4,10 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-conformance (npc vectors at npc 0.6.1)
+
+**No behaviour change.** The vendored npc vectors move to subspace-extensions ee62953 (npc 0.6.1, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. That version words the `run_npc` input's failing script answer (`{ "error": "failed" | "timeout" }`) more precisely and changes no behaviour; each file's only change is its `spec_version`. The case counts are unchanged.
+
 ### oss-npc (npc 0.6.0 run inputs and the sustain check)
 
 **Additive, with one behaviour change in checking.** The vendored npc vectors move to subspace-extensions 4fd633e (npc 0.6.0, `vectors::NPC_VECTORS_COMMIT`). They add `run-host.json`, which oss-npc now runs. The suite now has 144 `npc.check_npc_pack` cases and 46 `npc.run_npc` cases, so `oss-conformance vectors` runs 3,951 checks; the docs' counts are updated to match.
