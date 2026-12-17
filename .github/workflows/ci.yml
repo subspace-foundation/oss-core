@@ -61,7 +61,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS runs on the x64 image. GitHub's arm64 macOS pool
+        # (`macos-latest`) is short of capacity: a job it cannot place within
+        # about 15 minutes is cancelled with no log ("not acquired by Runner
+        # of type hosted"), which hid every macOS result (#104). arm64 is
+        # tested on Linux instead (`ubuntu-24.04-arm`). release.yml still
+        # builds the macOS artefacts on arm64, where waiting is acceptable.
+        os: [ubuntu-latest, windows-latest, macos-26-intel, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
