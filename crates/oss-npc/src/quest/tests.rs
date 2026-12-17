@@ -14,28 +14,65 @@ id="one"
     json!({"files":{"server/quests/demo.quest.toml":quest},"players":[{"pid":1},{"pid":2},{"pid":3}]})
 }
 
+fn hit_input(seed: u64, hits: &[i64]) -> J {
+    let mut data = input(
+        r#"goals=[{id="bonus",on="hit_taken",count=4,if="chance:50"}]
+[rewards]
+on_complete=[{do="give_xp",amount=10}]"#,
+    );
+    data["seed"] = seed.into();
+    data["ticks"] = hits.len().into();
+    let mut script = vec![
+        json!({"tick":0,"ev":"attach","pid":1}),
+        json!({"tick":0,"ev":"attach","pid":2}),
+    ];
+    script.extend(
+        hits.iter()
+            .enumerate()
+            .map(|(i, pid)| json!({"tick":i+1,"ev":"hit_taken","pid":pid})),
+    );
+    data["script"] = script.into();
+    data
+}
+
+/// The same run through the live API, draining the log after each batch of ticks.
+fn live_log(data: &J, hits: &[i64], batches: &[usize]) -> Vec<J> {
+    let mut engine = Engine::new(data).unwrap();
+    let mut log = vec![];
+    let mut sizes = batches.iter().cycle();
+    let mut tick = 0;
+    while tick <= hits.len() {
+        let end = (tick + sizes.next().copied().unwrap_or(1)).min(hits.len() + 1);
+        for t in tick..end {
+            if t == 0 {
+                engine.step([Trigger::Attach { pid: 1 }, Trigger::Attach { pid: 2 }]);
+            } else {
+                engine.step([Trigger::HitTaken { pid: hits[t - 1] }]);
+            }
+        }
+        log.extend(engine.take_events().into_iter().map(Event::into_json));
+        tick = end;
+    }
+    log
+}
+
 proptest! {
     #[test]
-    fn identical_log(seed in any::<u64>(), hits in prop::collection::vec(1..=3i64, 0..64)) {
-        let mut data = input(r#"goals=[{id="bonus",on="hit_taken",count=4,if="chance:50"}]
-[rewards]
-on_complete=[{do="give_xp",amount=10}]"#);
-        data["seed"] = seed.into();
-        data["ticks"] = hits.len().into();
-        let mut script = vec![
-            json!({"tick":0,"ev":"attach","pid":1}),
-            json!({"tick":0,"ev":"attach","pid":2}),
-        ];
-        script.extend(hits.into_iter().enumerate().map(|(i, pid)| {
-            json!({"tick":i+1,"ev":"hit_taken","pid":pid})
-        }));
-        data["script"] = script.into();
+    fn identical_log(
+        seed in any::<u64>(),
+        hits in prop::collection::vec(1..=3i64, 0..64),
+        batches in prop::collection::vec(1..8usize, 1..6),
+    ) {
+        let data = hit_input(seed, &hits);
         let replay = || {
             let result = run_quest_json(&data);
             assert_eq!(result["events"][0]["ev"], "start", "{result}");
-            serde_json::to_vec(&result["events"]).unwrap()
+            result["events"].as_array().unwrap().clone()
         };
-        prop_assert_eq!(replay(), replay());
+        let expected = replay();
+        prop_assert_eq!(&expected, &replay());
+        prop_assert_eq!(&expected, &live_log(&data, &hits, &batches));
+        prop_assert_eq!(&expected, &live_log(&data, &hits, &[1]));
     }
 }
 
@@ -143,4 +180,313 @@ goals=[{{id="survive",on="elapsed",seconds=600}}]"#
     }
     eprintln!("mean per tick {:?}", start.elapsed() / 10000);
     assert_eq!(engine.running.len(), 21);
+}
+
+const GRUNT: &str = r#"format=1
+id="grunt"
+name="Grunt"
+attitude="hostile"
+[stats]
+hp=1000
+ship=3
+[behaviour]
+initial="w"
+states=[{id="w",kind="idle"}]"#;
+
+/// An event that spawns an NPC, a group and a ball each time the `go` world flag is set.
+fn spawning_event(rules: &str) -> J {
+    spawning_event_with(rules, r#"{id="hit",on="hit_taken"}"#)
+}
+
+fn spawning_event_with(rules: &str, goals: &str) -> J {
+    let quest = format!(
+        r#"format=1
+id="raid"
+name="Raid"
+kind="event"
+who="arena"
+start={{on="world",flag="go",set=true}}
+[[stage]]
+id="one"
+on_enter=[{{do="spawn",npc="grunt",at=[100,100],ref="boss"}},{{do="spawn_group",npc="grunt",at=[100,100],size=3}},{{do="spawn_ball",at=[0,0],ref="crate"}}]
+rules=[{rules}]
+goals=[{goals}]"#
+    );
+    json!({"files":{"server/quests/raid.quest.toml":quest,"server/npcs/grunt.npc.toml":GRUNT},"players":[{"pid":1}]})
+}
+
+fn indices(events: &[Event], kind: &str) -> Vec<usize> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Action(_, v) if v["do"] == kind => Some(v["index"].clone()),
+            _ => None,
+        })
+        .flat_map(|v| match v {
+            J::Array(a) => a.iter().filter_map(J::as_u64).collect(),
+            v => v.as_u64().into_iter().collect::<Vec<_>>(),
+        })
+        .map(|i| i as usize)
+        .collect()
+}
+
+#[test]
+fn spawns_are_freed_when_the_attempt_ends() {
+    let mut engine = Engine::new(&spawning_event("")).unwrap();
+    let mut last = None;
+    for cycle in 0..500 {
+        // A world flag is seen on the tick after it changes.
+        engine.step([Trigger::World {
+            flag: "go".into(),
+            set: true,
+        }]);
+        engine.step([]);
+        assert_eq!(engine.npcs.len(), 4, "cycle {cycle}");
+        assert_eq!(engine.balls.len(), 1, "cycle {cycle}");
+        engine.step([
+            Trigger::NpcMove {
+                npc: Npc::Id(format!("ghost{cycle}")),
+                x: 1,
+                y: 1,
+            },
+            Trigger::NpcMove {
+                npc: Npc::Id("grunt".into()),
+                x: 1,
+                y: 1,
+            },
+            Trigger::HitTaken { pid: 1 },
+            Trigger::World {
+                flag: "go".into(),
+                set: false,
+            },
+        ]);
+        assert!(engine.running.is_empty(), "cycle {cycle}");
+        assert!(engine.npcs.is_empty(), "cycle {cycle}");
+        assert!(engine.balls.is_empty(), "cycle {cycle}");
+        assert!(engine.named_npcs.len() <= 1, "cycle {cycle}");
+        // Indices are never reused, so a host never confuses an old spawn with a new one.
+        let events = engine.take_events();
+        let spawned = indices(&events, "spawn");
+        assert_eq!(spawned.len(), 1);
+        assert!(last.is_none_or(|l| spawned[0] > l));
+        last = indices(&events, "spawn_group").last().copied();
+        assert_eq!(indices(&events, "spawn_ball"), [cycle]);
+    }
+}
+
+#[test]
+fn despawn_frees_the_named_spawn() {
+    let mut engine = Engine::new(&spawning_event(
+        r#"{on="death",do=[{do="despawn",npc="@boss"}]}"#,
+    ))
+    .unwrap();
+    engine.step([Trigger::World {
+        flag: "go".into(),
+        set: true,
+    }]);
+    engine.step([]);
+    engine.step([Trigger::Death { pid: 1 }]);
+    assert_eq!(engine.running.len(), 1);
+    assert_eq!(engine.npcs.len(), 3);
+    assert!(!engine.npcs.contains_key(&0));
+    let events = engine.take_events();
+    let despawn = events.iter().find_map(|e| match e {
+        Event::Action(Action::Despawn { index, .. }, _) => Some(*index),
+        _ => None,
+    });
+    assert_eq!(despawn, Some(Some(0)));
+}
+
+#[test]
+fn a_despawned_npc_is_seen_until_the_tick_ends() {
+    // The despawn rule runs first; the later rule and the goal still see the NPC,
+    // its hp and its pack id on the same event, as the reference model does.
+    let mut engine = Engine::new(&spawning_event_with(
+        r#"{on="npc_death",npc="@boss",do=[{do="despawn",npc="@boss"}]},{on="npc_death",npc="@boss",if="npc_hp:@boss > 0.5",do=[{do="signal",name="hp_seen"}]}"#,
+        r#"{id="dead",on="npc_death",npc="grunt"}"#,
+    ))
+    .unwrap();
+    engine.step([Trigger::World {
+        flag: "go".into(),
+        set: true,
+    }]);
+    engine.step([]);
+    engine.take_events();
+    engine.step([Trigger::NpcDeath { npc: Npc::Spawn(0) }]);
+    let events: Vec<_> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    let has =
+        |ev: &str, key: &str, value: &str| events.iter().any(|e| e["ev"] == ev && e[key] == value);
+    assert!(has("action", "name", "hp_seen"), "{events:?}");
+    assert!(has("goal", "goal", "dead"), "{events:?}");
+    assert!(has("complete", "quest", "raid"), "{events:?}");
+    // Freed once the tick is over, with the rest of the attempt's spawns.
+    assert!(engine.npcs.is_empty() && engine.balls.is_empty());
+}
+
+#[test]
+fn lerp_matches_the_floor_of_the_exact_ratio() {
+    for a in -7i64..=7 {
+        for b in -7i64..=7 {
+            for span in 1i64..=5 {
+                for step in 1..=span {
+                    let want = a + ((b - a) * step).div_euclid(span);
+                    assert_eq!(
+                        super::arena::lerp(a, b, step.into(), span.into()),
+                        want,
+                        "{a} {b} {step}/{span}"
+                    );
+                }
+            }
+        }
+    }
+    let (lo, hi) = (i64::MIN, i64::MAX);
+    let wide = i128::from(hi) - i128::from(lo);
+    assert_eq!(super::arena::lerp(lo, hi, wide, wide), hi);
+    assert_eq!(super::arena::lerp(hi, lo, 1, wide), hi - 1);
+    assert_eq!(super::arena::lerp(lo, hi, 1, 2), -1);
+}
+
+#[test]
+fn malformed_player_ledgers_do_not_panic() {
+    let mut data = input(
+        r#"goals=[{id="hit",on="hit_taken"}]
+[rewards]
+on_complete=[{do="set_flag",flag="won"},{do="give_xp",amount=10},{do="give_item",item="gem",count=1},{do="standing",faction="dock",amount=5},{do="record",board="fast"},{do="title",id="champ"},{do="look",id="shiny"}]"#,
+    );
+    data["files"]["server/rewards.toml"] = r#"titles=[{id="champ",text="Champ"}]
+looks=[{id="shiny",name="Shiny",sheet="sheets/shiny.png",ships=[1]}]
+items=[{id="gem",name="Gem"}]"#
+        .into();
+    data["players"] = json!([
+        {"pid":1,"flags":"won","titles":7,"looks":{},"banners":null,"quests":[],"items":"x","standing":1,"records":false,"xp":i64::MAX,"level":i64::MAX},
+        7,
+        "pilot",
+    ]);
+    data["script"] = json!([
+        {"tick":0,"ev":"attach","pid":1},
+        {"tick":1,"ev":"hit_taken","pid":1},
+    ]);
+    data["ticks"] = 2.into();
+    let result = run_quest_json(&data);
+    let events = result["events"].as_array().unwrap();
+    assert!(events.iter().any(|e| e["ev"] == "complete"), "{result}");
+    let player = &result["players"][1];
+    assert_eq!(player["flags"], json!(["won"]), "{result}");
+    assert_eq!(player["xp"], i64::MAX, "{result}");
+}
+
+#[test]
+fn huge_tick_counts_are_refused() {
+    for ticks in [
+        json!(i64::MAX),
+        json!(u64::MAX),
+        json!(1e300),
+        json!(MAX_TICKS + 1),
+    ] {
+        let mut data = input("");
+        data["ticks"] = ticks.clone();
+        let result = run_quest_json(&data);
+        assert_eq!(
+            result["problems"][0]["code"], "bad_ticks",
+            "{ticks}: {result}"
+        );
+    }
+    for ticks in [json!("5"), json!(2.5)] {
+        let mut data = input("");
+        data["ticks"] = ticks.clone();
+        assert_eq!(
+            run_quest_json(&data)["problems"][0]["code"],
+            "bad_ticks",
+            "{ticks}"
+        );
+    }
+    // A negative count runs no ticks, as in the reference model.
+    for ticks in [3, -1, i64::MIN] {
+        let mut data = input("");
+        data["ticks"] = ticks.into();
+        assert!(run_quest_json(&data)["events"].is_array(), "{ticks}");
+    }
+}
+
+#[test]
+fn extreme_coordinates_do_not_overflow() {
+    let mut data = input(
+        r#"goals=[{id="near",on="near",at="far",radius=4096},{id="in",on="enter",region="wide"},{id="hold",on="hold",region="wide",seconds=1}]"#,
+    );
+    data["files"]["server/places.toml"] = "[point]\nfar=[0,0]".into();
+    data["regions"] = json!({"wide":{"x":i64::MIN,"y":i64::MIN,"w":i64::MAX,"h":i64::MAX}});
+    let (lo, hi) = (i64::MIN, i64::MAX);
+    data["players"] = json!([
+        {"pid":1,"track":[{"tick":lo,"x":lo,"y":hi},{"tick":hi,"x":hi,"y":lo}]},
+        {"pid":2,"track":[{"tick":0,"x":hi,"y":hi},{"tick":3,"x":lo,"y":lo}]},
+        {"pid":3,"track":[{"tick":0,"x":lo,"y":lo}]},
+    ]);
+    data["clock"] = i64::MAX.into();
+    data["script"] = json!([
+        {"tick":0,"ev":"attach","pid":1},
+        {"tick":0,"ev":"attach","pid":2},
+        {"tick":1,"ev":"npc_move","npc":"grunt","x":lo,"y":hi},
+    ]);
+    data["ticks"] = 4.into();
+    let result = run_quest_json(&data);
+    assert!(result["events"].is_array(), "{result}");
+
+    let mut engine = Engine::new(&input(
+        r#"goals=[{id="near",on="near",at="far",radius=4096}]"#,
+    ))
+    .unwrap();
+    engine
+        .places
+        .insert("far".into(), ("point".into(), json!([lo, hi])));
+    engine.places.insert(
+        "poly".into(),
+        (
+            "polygon".into(),
+            json!([[lo, lo], [hi, lo], [hi, hi], [lo, hi]]),
+        ),
+    );
+    engine.places.insert(
+        "disc".into(),
+        ("circle".into(), json!({"x":lo,"y":lo,"r":hi})),
+    );
+    engine.step([Trigger::Attach { pid: 1 }]);
+    for (x, y) in [(hi, lo), (lo, lo), (hi, hi), (0, 0)] {
+        engine.set_position(1, x, y);
+        engine.step([]);
+        for name in ["poly", "disc", "far"] {
+            engine.contains(name, (x, y));
+        }
+        let a = &engine.running[0];
+        assert_eq!(engine.point(a, &json!("poly")).map(|_| ()), Some(()));
+    }
+}
+
+#[test]
+fn a_player_is_queued_once_per_quest() {
+    let mut engine = Engine::new(&input(r#"goals=[{id="hit",on="hit_taken"}]"#)).unwrap();
+    engine.set_queue_limit(5);
+    engine.step((1..=3).map(|pid| Trigger::Attach { pid }));
+    engine.step([
+        Trigger::Attach { pid: 3 },
+        Trigger::StartQuest {
+            pid: 3,
+            quest: "demo".into(),
+        },
+    ]);
+    assert_eq!(engine.queue.len(), 1);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    engine.step([]);
+    assert!(engine.queue.is_empty());
+    assert_eq!(engine.running[1].members, [3]);
+    let refused = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .filter(|e| e["ev"] == "refused")
+        .count();
+    assert_eq!(refused, 0);
 }

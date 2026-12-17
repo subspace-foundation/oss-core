@@ -14,9 +14,9 @@ fn size(v: &J, party: usize) -> i64 {
         .parse::<i64>()
         .unwrap_or_default();
     match op.as_bytes().first() {
-        Some(b'+') => n + k,
-        Some(b'-') => n - k,
-        Some(b'*') => n * k,
+        Some(b'+') => n.saturating_add(k),
+        Some(b'-') => n.saturating_sub(k),
+        Some(b'*') => n.saturating_mul(k),
         _ => n,
     }
     .clamp(1, 16)
@@ -39,7 +39,9 @@ impl Engine {
                 continue;
             }
             let mut row = x.clone();
-            row.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+            if let Some(fields) = row.as_object_mut() {
+                fields.retain(|_, v| !v.is_null());
+            }
             row["inst"] = a.id.into();
             let reference = format!("@{}", s(&x["ref"]));
             match kind {
@@ -68,7 +70,7 @@ impl Engine {
                     continue;
                 }
                 "spawn" | "spawn_group" => {
-                    let first = self.npcs.len();
+                    let first = self.spawned;
                     let count = if kind == "spawn" {
                         1
                     } else {
@@ -76,15 +78,18 @@ impl Engine {
                     };
                     let pos = self.point(a, &x["at"]).unwrap_or_default();
                     for _ in 0..count {
-                        self.npcs.push(Spawn {
+                        let spawn = Spawn {
                             pos,
                             id: s(&x["npc"]).into(),
                             hp: PPM,
-                        })
+                            inst: Some(a.id),
+                        };
+                        self.npcs.insert(self.spawned, spawn);
+                        self.spawned += 1;
                     }
                     if kind == "spawn_group" {
                         row["size"] = count.into();
-                        row["index"] = json!((first..self.npcs.len()).collect::<Vec<_>>())
+                        row["index"] = json!((first..self.spawned).collect::<Vec<_>>())
                     } else {
                         row["index"] = first.into();
                         if x["ref"].is_string() {
@@ -93,8 +98,9 @@ impl Engine {
                     }
                 }
                 "spawn_ball" | "spawn_flag" => {
-                    let index = self.balls.len();
-                    self.balls.push(None);
+                    let index = self.balls_made;
+                    self.balls.insert(index, (a.id, None));
+                    self.balls_made += 1;
                     row["index"] = index.into();
                     if x["ref"].is_string() {
                         a.refs.insert(reference, index);
@@ -130,7 +136,13 @@ impl Engine {
                 "banner" | "message" => row["text"] = self.subst(a, &x["text"]),
                 "despawn" | "npc_path" | "npc_state" | "bark" | "npc_attitude" => {
                     if s(&x["npc"]).starts_with('@') {
-                        row["index"] = json!(a.refs.get(s(&x["npc"])))
+                        let index = a.refs.get(s(&x["npc"])).copied();
+                        row["index"] = json!(index);
+                        if kind == "despawn"
+                            && let Some(i) = index
+                        {
+                            self.despawned.push(i);
+                        }
                     }
                 }
                 "set_flag" | "clear_flag" | "unlock" | "give_xp" | "give_credits" | "give_item"
@@ -157,10 +169,14 @@ impl Engine {
         let day = self.day();
         let kind = s(&x["do"]);
         let amount = n(&x["amount"]);
-        let p = self.players.get_mut(&pid).unwrap();
+        let Some(p) = self.players.get_mut(&pid) else {
+            return;
+        };
         match kind {
             "set_flag" | "clear_flag" | "unlock" => {
-                let flags = p.data["flags"].as_array_mut().unwrap();
+                let Some(flags) = p.data["flags"].as_array_mut() else {
+                    return;
+                };
                 let flag = &x["flag"];
                 let set = kind != "clear_flag";
                 if flags.contains(flag) == set {
@@ -178,7 +194,7 @@ impl Engine {
                     return;
                 }
                 let key = &kind[5..];
-                let total = n(&p.data[key]) + amount;
+                let total = n(&p.data[key]).saturating_add(amount);
                 p.data[key] = total.into();
                 self.emit(
                     key,
@@ -189,18 +205,22 @@ impl Engine {
                 let item = s(&x["item"]);
                 let have = n(&p.data["items"][item]);
                 let count = n(&x["count"]);
-                let count = if kind == "take_item" {
-                    -have.min(count)
+                let (count, total) = if kind == "take_item" {
+                    let take = have.min(count);
+                    (take.saturating_neg(), have.saturating_sub(take))
                 } else {
-                    count
+                    (count, have.saturating_add(count))
                 };
-                p.data["items"][item] = (have + count).into();
+                p.data["items"][item] = total.into();
                 self.emit("item", json!({"pid":pid,"item":item,"count":count}))
             }
             "standing" => {
                 let faction = self.faction(s(&x["faction"]));
-                let v = &mut self.players.get_mut(&pid).unwrap().data["standing"][&faction];
-                let value = (n(v) + amount).clamp(-1000, 1000);
+                let Some(p) = self.players.get_mut(&pid) else {
+                    return;
+                };
+                let v = &mut p.data["standing"][&faction];
+                let value = n(v).saturating_add(amount).clamp(-1000, 1000);
                 *v = value.into();
                 self.emit(
                     "standing",
@@ -233,8 +253,12 @@ impl Engine {
         }
     }
     fn grant(&mut self, pid: Pid, kind: &str, pool: &str, item: &str) {
-        let p = &mut self.players.get_mut(&pid).unwrap().data;
-        let items = p[pool].as_array_mut().unwrap();
+        let Some(p) = self.players.get_mut(&pid).map(|p| &mut p.data) else {
+            return;
+        };
+        let Some(items) = p[pool].as_array_mut() else {
+            return;
+        };
         if items.iter().any(|v| v == item) {
             return;
         }
