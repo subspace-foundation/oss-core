@@ -51,9 +51,17 @@ that talks to it. It documents what they do; it is not yet a versioned protocol.
 - Each WebTransport datagram on the session carries exactly one SubSpace datagram, with no framing
   and no header. The gateway forwards each one to the zone as one UDP datagram, and each UDP datagram
   from the zone back as one WebTransport datagram.
-- **Size:** 1 to 520 bytes. Larger or empty datagrams are dropped silently in both directions. (This
-  is enough for VIE. OpenSec's largest datagrams are bigger; a gateway that carries OpenSec must raise
-  the limit, and the client's own limit with it, to the transport's maximum datagram size.)
+- **Size:** 1 to 1152 bytes. Larger or empty datagrams are dropped silently in both directions.
+  That carries VIE and OpenSec alike, and lets a granted `max_datagram` (extension spec) download
+  packs in larger slices.
+  - Why 1152: the gateway's QUIC packets are 1200 bytes, and one carries a WebTransport datagram of
+    up to 1177 bytes with the smallest headers. The rest is margin for the headers that can grow
+    (a longer connection ID or session stream ID). The margin matters: an implementation that
+    queues a datagram too large for any packet may hold every later datagram behind it.
+  - The browser client offers the zone `max_datagram` of at most `min(1152,
+    datagrams.maxDatagramSize)`, read once the session is ready (browsers report a smaller size
+    before the handshake; one that reports nothing usable is taken to carry 1024). So the zone never
+    sends a datagram the gateway or the browser would drop, and the client never sends one either.
 - **Rate:** browser to zone is limited per session by a token bucket, 250 datagrams a second with a
   burst of 64; datagrams over the limit are dropped. Zone to browser is not limited.
 - The browser client keeps at most 16 datagram writes in flight and drops further sends until they
