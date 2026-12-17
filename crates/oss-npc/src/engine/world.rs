@@ -7,6 +7,7 @@ use std::rc::Rc;
 use super::host::*;
 use super::num::*;
 use super::region::Region;
+use super::shots::{Circle, Fire, Hit, Pose, Shots, Targets, turn};
 use crate::check::fields::{is_pack_id, tok_find};
 use crate::check::{CheckContext, NpcPack, Pack, check_pack, parse_pack, standard_settings};
 use crate::value::Value;
@@ -793,6 +794,9 @@ struct Npc {
     facing: usize,
     alive: bool,
     born: i64,
+    /// Counts its spawns, resets and respawns: players' shots replayed from
+    /// an earlier life must not hit it.
+    life: u64,
     base_hp: i64,
     diff_hp: i64,
     diff_rate: i64,
@@ -988,6 +992,9 @@ pub struct World {
     /// no bound beyond its limit.
     room: Option<usize>,
     waiting: Vec<Waiting>,
+    /// Weapon events for the next step, in call order.
+    fires: Vec<Fire>,
+    shots: Shots,
 }
 
 impl World {
@@ -1066,6 +1073,8 @@ impl World {
             reap: opts.reap,
             room: None,
             waiting: Vec::new(),
+            fires: Vec::new(),
+            shots: Shots::new(),
         })
     }
 
@@ -1231,11 +1240,69 @@ impl World {
 
     /// Queues a host call for the next step, unless the queue is full.
     fn queue(&mut self, inp: HostInput) {
-        if self.inputs.len() >= self.max_inputs {
+        if self.inputs.len() + self.fires.len() >= self.max_inputs {
             self.dropped_inputs += 1;
         } else {
             self.inputs.push(inp);
         }
+    }
+
+    /// A weapon player `f.pid` fired: at the next step it becomes a
+    /// projectile, stepped with the world against the arena's map
+    /// ([`World::set_arena`]) and the NPCs' hit circles. The first circle it
+    /// touches is hit as by [`World::hit`]: an active part's before the
+    /// body's, with the weapon's damage from the arena settings. A bomb, mine
+    /// or thor explodes there, or on a wall. Every circle of each NPC within
+    /// its blast is considered and the nearest counts: the NPC is hit once,
+    /// on that circle. The distance is the one to the circle's centre less
+    /// the circle's radius beyond the `Ship:Radius` of the NPC's
+    /// `stats.ship` (at least 0), as if a ship-sized target sat just inside
+    /// the circle's edge; a circle no larger than that ship is measured from
+    /// its centre, as oss-sim measures ships. NPCs on the player's freq are
+    /// passed through. A shot fired up to [`MAX_LAG_TICKS`] before the step
+    /// is replayed against where the NPCs were then, as long as they have
+    /// not died, respawned or been reset since. Each hit applies as it is
+    /// made, so a part an earlier hit destroyed is passed through. Steps are expected on
+    /// consecutive ticks: after a gap, projectiles replay at most
+    /// [`MAX_LAG_TICKS`] ticks.
+    ///
+    /// Weapon events apply after the step's other host calls, so a player
+    /// added by [`World::set_player`] in the same step may fire; one the world
+    /// does not know, or who is dead or not present, is ignored. They count toward
+    /// [`WorldOptions::max_inputs`] with the other calls. At most
+    /// [`MAX_PROJECTILES`] stay in flight: a new one drops the oldest.
+    ///
+    /// [`MAX_LAG_TICKS`]: super::MAX_LAG_TICKS
+    /// [`MAX_PROJECTILES`]: super::MAX_PROJECTILES
+    pub fn fire(&mut self, f: Fire) {
+        if self.inputs.len() + self.fires.len() >= self.max_inputs {
+            self.dropped_inputs += 1;
+        } else {
+            self.fires.push(f);
+        }
+    }
+
+    /// The arena's map and settings for players' shots: walls stop or bounce
+    /// them, and the settings give their life and damage. By default an
+    /// empty map and [`ArenaSettings::default`]. Projectiles already in
+    /// flight keep flying, in the new arena.
+    ///
+    /// [`ArenaSettings::default`]: oss_sim::ArenaSettings::default
+    pub fn set_arena(&mut self, map: oss_sim::TileMap, settings: oss_sim::ArenaSettings) {
+        self.shots.set_arena(map, settings);
+    }
+
+    /// How far a player's projectile may travel, in pixels, before it is
+    /// dropped (at least 1). By default [`TRACK_PX`], the map's width.
+    ///
+    /// [`TRACK_PX`]: super::TRACK_PX
+    pub fn set_track_px(&mut self, px: i64) {
+        self.shots.set_track_px(px);
+    }
+
+    /// How many players' projectiles are in flight.
+    pub fn live_shots(&self) -> usize {
+        self.shots.live()
     }
 
     /// Kills NPC `npc` (at the next step) through the path of a killing hit:
@@ -1688,6 +1755,7 @@ impl World {
             facing: 20,
             alive: true,
             born: self.t,
+            life: 0,
             base_hp: 0,
             diff_hp: 0,
             diff_rate: 0,
@@ -1775,6 +1843,8 @@ impl World {
     }
 
     fn reset_npc(&mut self, i: usize) {
+        // a respawned or reset NPC is not where players' replayed shots saw it
+        self.npcs[i].life += 1;
         let diff = self.std_str("Difficulty");
         let (dh, dr) = DIFFICULTY
             .iter()
@@ -2136,6 +2206,15 @@ fn tick(w: &mut World) {
     for inp in std::mem::take(&mut w.inputs) {
         apply(w, inp);
     }
+    for f in std::mem::take(&mut w.fires) {
+        if let Some(freq) = w
+            .player(f.pid)
+            .filter(|p| p.alive && p.present)
+            .map(|p| p.freq)
+        {
+            w.shots.add(f, freq, w.t);
+        }
+    }
     // 1. the script
     let due: Vec<Value> = w
         .script
@@ -2168,6 +2247,9 @@ fn tick(w: &mut World) {
             update(w, i, &signals);
         }
     }
+    // 4. players' shots, against where the NPCs are now (and were, for a
+    // shot fired in the past)
+    shots(w);
     if w.sample != 0 && fmod(w.t, w.sample) == 0 {
         for i in w.npcs.indexes() {
             let n = &w.npcs[i];
@@ -2185,6 +2267,105 @@ fn tick(w: &mut World) {
     }
     if w.reap {
         reap(w);
+    }
+}
+
+/// Records the living NPCs' hit circles for this tick, steps the players'
+/// projectiles and applies their hits, in the order they were made.
+fn shots(w: &mut World) {
+    let mut poses = w.shots.frame_buf();
+    for i in w.npcs.indexes() {
+        let n = &w.npcs[i];
+        if n.alive {
+            poses.push(Pose {
+                npc: i,
+                life: n.life,
+                x: n.x,
+                y: n.y,
+                facing: n.facing,
+            });
+        }
+    }
+    w.shots.record(w.t, poses);
+    if w.shots.live() == 0 {
+        return;
+    }
+    let mut shots = std::mem::replace(&mut w.shots, Shots::new());
+    shots.step(w.t, &mut ShotTargets(w));
+    w.shots = shots;
+}
+
+/// The world as players' projectiles see it: hits apply at once.
+struct ShotTargets<'a>(&'a mut World);
+
+impl Targets for ShotTargets<'_> {
+    fn open(&self, npc: usize, life: u64, part: Option<usize>) -> bool {
+        let Some(n) = self.0.npcs.get(npc).filter(|n| n.alive && n.life == life) else {
+            return false;
+        };
+        part.is_none_or(|k| {
+            let st = &n.parts[sv(list(n.d.get("part"))[k].get("id"))];
+            st.active && !st.destroyed
+        })
+    }
+
+    fn circles(&self, poses: &[Pose], out: &mut Vec<Circle>) {
+        for p in poses {
+            let Some(n) = self
+                .0
+                .npcs
+                .get(p.npc)
+                .filter(|n| n.alive && n.life == p.life)
+            else {
+                continue;
+            };
+            let freq = iv(n.d.get("stats").get("freq"));
+            let ship = (iv(n.d.get("stats").get("ship")) - 1).clamp(0, 7) as usize;
+            for (k, part) in list(n.d.get("part")).iter().enumerate() {
+                let off = list(part.get("offset"));
+                let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), p.facing);
+                out.push(Circle {
+                    npc: p.npc,
+                    life: p.life,
+                    freq,
+                    ship,
+                    part: Some(k),
+                    x: p.x + dx,
+                    y: p.y + dy,
+                    r: iv(part.get("radius")) * 1000,
+                });
+            }
+            out.push(Circle {
+                npc: p.npc,
+                life: p.life,
+                freq,
+                ship,
+                part: None,
+                x: p.x,
+                y: p.y,
+                r: iv(n.d.get("stats").get("radius")) * 1000,
+            });
+        }
+    }
+
+    fn shooter(&self, pid: i64, t: i64) -> Option<(i64, i64)> {
+        let (x, y) = self.0.player(pid)?.pos(t);
+        Some((x * 1000, y * 1000))
+    }
+
+    fn hit(&mut self, h: Hit) {
+        let w = &mut *self.0;
+        let part = h
+            .part
+            .map(|k| sv(list(w.npcs[h.npc].d.get("part"))[k].get("id")).to_string());
+        hit(
+            w,
+            h.npc,
+            h.pid,
+            part,
+            h.weapon,
+            h.damage.min(MAX_HIT_DAMAGE),
+        );
     }
 }
 
