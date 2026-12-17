@@ -744,4 +744,7 @@ fn players_start_present() {
         ))
     };
     assert_eq!(run(p(json!(false))), run(json!([{"pid": 1}])));
+    // nor are records: a run's records start empty
+    let records = json!([{"pid": 1, "records": {"fast": 5}}]);
+    assert_eq!(run(records), run(json!([{"pid": 1}])));
 }

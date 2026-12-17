@@ -17,7 +17,7 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
   `run_npc` also refuses a spawn of an NPC the pack does not have, and a spawn whose `params` is not an object of text or whose `group` is not text.
 - **NPC indices not yet made.** An entry whose `do` or `ev` lists `npc` and names an index the run has not made yet does nothing, in `run_npc` (`World::from_json`'s script) and in the quest engine (`run_quest` and `Engine::step`). A tick's script runs before its spawns. Before, a `run_quest` `kill` on such an index still fired kill triggers with no `npc` filter.
-- **Players start present.** A player's `present` member, which the spec never defined, is no longer read, in `World::from_json` or the quest engine.
+- **Players start present, with no records.** A player's `present` member, which the spec never defined, is no longer read, in `World::from_json` or the quest engine; nor is a quest player's `records`, which the reference model never read: a run's records start empty.
 - **For hosts.** `World::from_json` checks the same forms and references. `World::new` and the host calls are unchanged. Every accepted `run_npc` case (60) still replays bit-identically through the host calls.
 
 ### oss-npc, oss-conformance (npc 0.9.0: run and check inputs have defined forms)

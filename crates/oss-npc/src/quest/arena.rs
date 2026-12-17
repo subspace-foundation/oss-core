@@ -42,6 +42,8 @@ impl Player {
                 data[k] = v.clone()
             }
         }
+        // records are the run's own: the input gives none, as in the model
+        data["records"] = json!({});
         Self {
             // a player starts present (npc 0.10.0: `present` is not read)
             present: true,

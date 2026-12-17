@@ -64,7 +64,7 @@ opensec.record                    60       0       0
 settings.layout                 1692       0       0
 vie.decrypt                      768       0       0
 vie.encrypt                      768       0       0
-3954 passed, 0 failed, 0 skipped
+4072 passed, 0 failed, 0 skipped
 ```
 
 **Every protocol page says how far it has been verified.** [`docs/protocol/verification.md`](docs/protocol/verification.md)
