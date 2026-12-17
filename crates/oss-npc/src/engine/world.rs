@@ -61,6 +61,34 @@ pub struct Shot {
     pub dy: i64,
 }
 
+/// What asked for a spawn the host's room refused ([`World::set_room`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpawnFrom {
+    /// The host's [`World::spawn`].
+    Host,
+    /// A `run_npc` script's spawn entry.
+    Script,
+    /// Spawner `k` of the pack, in pack order.
+    Spawner(usize),
+    /// A `summon` step of NPC `npc`.
+    Summon(usize),
+    /// NPC `npc`'s encounter respawn, which waits and is tried again each
+    /// tick until there is room.
+    Respawn(usize),
+}
+
+/// A spawn the host's room refused: see [`World::take_waiting`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    /// The NPC's id.
+    pub id: String,
+    /// Its prominence (0–4): the arena's `prominence.<id>` value, or its
+    /// definition's.
+    pub prominence: i64,
+    /// What asked for it.
+    pub from: SpawnFrom,
+}
+
 /// Where a `kind = "script"` behaviour moves the NPC now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Waypoint {
@@ -805,6 +833,8 @@ struct Npc {
     encounter: Option<&'static str>,
     hp_prev: i64,
     respawn_at: Option<i64>,
+    /// Its respawn was refused for room, and was logged.
+    respawn_refused: bool,
     dash_done: bool,
     state_move: Option<Move>,
     // kept across resets
@@ -954,6 +984,10 @@ pub struct World {
     dropped_inputs: u64,
     max_inputs: usize,
     reap: bool,
+    /// The most NPCs it may still add, as the host last set it; `None` for
+    /// no bound beyond its limit.
+    room: Option<usize>,
+    waiting: Vec<Waiting>,
 }
 
 impl World {
@@ -1030,6 +1064,8 @@ impl World {
             dropped_inputs: 0,
             max_inputs: opts.max_inputs,
             reap: opts.reap,
+            room: None,
+            waiting: Vec::new(),
         })
     }
 
@@ -1264,7 +1300,73 @@ impl World {
         at: (i64, i64),
         params: BTreeMap<String, Value>,
     ) -> Option<usize> {
-        self.spawn_full(id, (at.0 * 1000, at.1 * 1000), params, None, None, None)
+        self.spawn_full(
+            id,
+            (at.0 * 1000, at.1 * 1000),
+            params,
+            None,
+            None,
+            SpawnFrom::Host,
+        )
+    }
+
+    /// Bounds the NPCs this world may add, by spawn or respawn, until the
+    /// next call: at most `room` more (`None`: no bound beyond its limit,
+    /// the default). A spawn past it is refused as one past the limit is
+    /// (`spawn_refused`, `why = "limit"`, logged once per spawner, and once
+    /// per waiting respawn), and is reported by [`World::take_waiting`]. A
+    /// spawn refused for the world's own limit (`ZoneLimits`) is not
+    /// reported there: only the room's refusals are.
+    ///
+    /// A host applying a limit across several worlds sets each one's room
+    /// before its step.
+    pub fn set_room(&mut self, room: Option<usize>) {
+        self.room = room;
+    }
+
+    /// The spawns the room refused since the last call, once each per source
+    /// and NPC id, in the order first refused. A spawner short of NPCs, and a
+    /// waiting respawn, try again at their next chance; one refused again
+    /// before this call is not listed twice, so the list is bounded by the
+    /// pack's spawners, NPCs and ids however long the host waits to call.
+    pub fn take_waiting(&mut self) -> Vec<Waiting> {
+        std::mem::take(&mut self.waiting)
+    }
+
+    /// Takes one place of the room; `false` if there is none.
+    fn use_room(&mut self) -> bool {
+        match &mut self.room {
+            None => true,
+            Some(0) => false,
+            Some(n) => {
+                *n -= 1;
+                true
+            }
+        }
+    }
+
+    fn wait(&mut self, nid: &str, from: SpawnFrom) {
+        let d = self
+            .pack
+            .borrow()
+            .npc_data
+            .get(nid)
+            .map(|d| iv(d.get("prominence")));
+        let prominence = self.npc_prominence(nid).or(d).unwrap_or(0);
+        if let Some(w) = self
+            .waiting
+            .iter_mut()
+            .find(|w| w.from == from && w.id == nid)
+        {
+            // its prominence may have changed meanwhile
+            w.prominence = prominence;
+            return;
+        }
+        self.waiting.push(Waiting {
+            id: nid.to_string(),
+            prominence,
+            from,
+        });
     }
 
     /// Removes NPC `npc` without a death: no rewards, no respawn.
@@ -1529,13 +1631,22 @@ impl World {
         params: BTreeMap<String, Value>,
         group: Option<String>,
         by: Option<usize>,
-        spawner: Option<usize>,
+        from: SpawnFrom,
     ) -> Option<usize> {
+        let spawner = match from {
+            SpawnFrom::Spawner(k) => Some(k),
+            _ => None,
+        };
         let d = Rc::new(self.pack.borrow().npc_data.get(nid)?.clone());
         if !self.npc_enabled(nid) {
             return None;
         }
-        if self.npcs.iter().filter(|m| m.alive).count() as i64 >= self.max_npcs {
+        let full = self.npcs.iter().filter(|m| m.alive).count() as i64 >= self.max_npcs;
+        let no_room = !full && !self.use_room();
+        if no_room {
+            self.wait(nid, from);
+        }
+        if full || no_room {
             // a spawner logs a refusal once, until one of its spawns succeeds
             let logged =
                 spawner.is_some_and(|k| std::mem::replace(&mut self.spawners[k].refused, true));
@@ -1600,6 +1711,7 @@ impl World {
             encounter: None,
             hp_prev: 0,
             respawn_at: None,
+            respawn_refused: false,
             dash_done: false,
             state_move: None,
             dialog: BTreeMap::new(),
@@ -2029,7 +2141,7 @@ fn tick(w: &mut World) {
         let at = (iv(&at[0]) * 1000, iv(&at[1]) * 1000);
         let params = s.get("params").as_dict().cloned().unwrap_or_default();
         let group = s.get("group").as_str().map(String::from);
-        w.spawn_full(sv(s.get("npc")), at, params, group, None, None);
+        w.spawn_full(sv(s.get("npc")), at, params, group, None, SpawnFrom::Script);
     }
     spawners(w);
     respawns(w);
@@ -2283,7 +2395,7 @@ fn spawners(w: &mut World) {
                     params.clone(),
                     Some(group.clone()),
                     None,
-                    Some(sp.i),
+                    SpawnFrom::Spawner(sp.i),
                 );
                 if let Some(m) = m {
                     w.spawners[k].alive.push(m);
@@ -2302,6 +2414,16 @@ fn respawns(w: &mut World) {
     for i in w.npcs.indexes() {
         let n = &w.npcs[i];
         if !n.alive && n.respawn_at.is_some_and(|r| w.t >= r) {
+            let id = n.id.clone();
+            if !w.use_room() {
+                // it waits, and tries again next tick
+                w.wait(&id, SpawnFrom::Respawn(i));
+                if !std::mem::replace(&mut w.npcs[i].respawn_refused, true) {
+                    w.emit("spawn_refused", fields!(id = id, why = "limit"));
+                }
+                continue;
+            }
+            w.npcs[i].respawn_refused = false;
             w.npcs[i].respawn_at = None;
             w.npcs[i].alive = true;
             w.reset_npc(i);
@@ -3628,7 +3750,7 @@ fn do_step(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>)
                     params.clone(),
                     Some(format!("summon{i}")),
                     Some(i),
-                    None,
+                    SpawnFrom::Summon(i),
                 );
             }
         }
