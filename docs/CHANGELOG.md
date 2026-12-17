@@ -4,6 +4,22 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.10.0: run-input bounds, references and member forms)
+
+**Behaviour change: more wrong run input is refused.** The vendored npc and quest vectors move to subspace-extensions 64c0337 (npc 0.10.0, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. 58 cases are new and no earlier case changes. The suite now has 166 `npc.check_npc_pack` cases and 145 `npc.run_npc` cases, and the quest engine passes all 76 `run_quest` cases, so `oss-conformance vectors` runs 4,072 checks.
+
+- **Refused with `{ "error": "bad_input" }`.** Both runs now refuse:
+  - a `ticks` above 8,640,000 (`run_input::MAX_RUN_TICKS`);
+  - two players with one `pid`;
+  - a script entry whose `pid` names no player;
+  - a player member of the wrong form: `name`, `level` (1 or more), `ship` (1–8), `freq`, `flags`, `titles`, `items`, `standing`, `quests`, and for `run_quest` also `xp`, `credits`, `looks`, `banners`, `wearing`;
+  - a script member of the wrong form, by its name, in any entry. A `run_quest` `npc_hp` whose `hp` is outside 0–1 is refused, where before it was accepted.
+
+  `run_npc` also refuses a spawn of an NPC the pack does not have, and a spawn whose `params` is not an object of text or whose `group` is not text.
+- **NPC indices not yet made.** An entry whose `do` or `ev` lists `npc` and names an index the run has not made yet does nothing, in `run_npc` (`World::from_json`'s script) and in the quest engine (`run_quest` and `Engine::step`). A tick's script runs before its spawns. Before, a `run_quest` `kill` on such an index still fired kill triggers with no `npc` filter.
+- **Players start present.** A player's `present` member, which the spec never defined, is no longer read, in `World::from_json` or the quest engine.
+- **For hosts.** `World::from_json` checks the same forms and references. `World::new` and the host calls are unchanged. Every accepted `run_npc` case (60) still replays bit-identically through the host calls.
+
 ### oss-npc, oss-conformance (npc 0.9.0: run and check inputs have defined forms)
 
 **Behaviour change: wrong input is refused or reported, not guessed at.** The vendored npc and quest vectors move to subspace-extensions 78ad6bb (npc 0.9.0, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. npc 0.8.0 answers a refused run with the result `{ "error": "bad_input" }`, and npc 0.9.0 gives every input member a form. oss-npc follows both. 109 cases are new and no earlier case changes. The suite now has 165 `npc.check_npc_pack` cases and 115 `npc.run_npc` cases, and the quest engine passes all 49 `run_quest` cases, so `oss-conformance vectors` runs 4,041 checks.

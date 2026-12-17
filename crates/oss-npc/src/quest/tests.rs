@@ -402,15 +402,29 @@ items=[{id="gem",name="Gem"}]"#
         data["ticks"] = 2.into();
         assert_eq!(run_quest_json(&data), json!({"error": "bad_input"}));
     }
-    // the ledger members the spec gives no type, malformed, do not panic
+    // malformed ledger members: run_quest refuses them (npc 0.10.0 gives each a
+    // form), and the host's Engine, which does not check forms, does not panic
     data["players"] = json!([
         {"pid":1,"flags":"won","titles":7,"looks":{},"banners":null,"quests":[],"items":"x","standing":1,"records":false,"xp":i64::MAX,"level":i64::MAX},
     ]);
+    data["script"] = json!([]);
+    data["ticks"] = 2.into();
+    assert_eq!(run_quest_json(&data), json!({"error": "bad_input"}));
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    assert!(log.iter().any(|e| e["ev"] == "complete"), "{log:?}");
+    // the same ledgers, well formed, run, and an xp at the top of its range holds
+    data["players"] = json!([{"pid":1,"xp":i64::MAX,"level":i64::MAX}]);
     data["script"] = json!([
         {"tick":0,"ev":"attach","pid":1},
         {"tick":1,"ev":"hit_taken","pid":1},
     ]);
-    data["ticks"] = 2.into();
     let result = run_quest_json(&data);
     let events = result["events"].as_array().unwrap();
     assert!(events.iter().any(|e| e["ev"] == "complete"), "{result}");
@@ -651,4 +665,83 @@ fn a_rect_place_centre_rounds_down() {
     engine.step([Trigger::Attach { pid: 1 }]);
     let a = &engine.running[0];
     assert_eq!(engine.point(a, &json!("odd")), Some((8, 12)));
+}
+
+/// A quest that starts on any kill and then waits.
+fn hunt(script: J, players: J) -> J {
+    let quest = r#"format=1
+id="hunt"
+name="Hunt"
+start={on="kill"}
+[[stage]]
+id="one"
+goals=[{id="wait",on="elapsed",seconds=60}]"#;
+    json!({"files":{"server/quests/hunt.quest.toml":quest},"players":players,"script":script,"ticks":20})
+}
+
+#[test]
+fn an_npc_index_not_yet_made_does_nothing() {
+    // npc 0.10.0: a kill on an index the quests have not spawned fires no trigger,
+    // though the quest starts on any kill; one naming an id the pack lacks does
+    let p = json!([{"pid": 1}]);
+    let starts = |npc: J| {
+        let out = run_quest_json(&hunt(
+            json!([{"tick": 5, "ev": "kill", "pid": 1, "npc": npc}]),
+            p.clone(),
+        ));
+        list(&out["events"])
+            .iter()
+            .filter(|e| e["ev"] == "start")
+            .count()
+    };
+    assert_eq!(starts(json!(7)), 0);
+    assert_eq!(starts(json!("ghost")), 1);
+    // an entry whose ev does not list npc runs whatever its npc
+    let leave = |extra: J| {
+        let mut l = json!({"tick": 8, "ev": "leave_arena", "pid": 1});
+        if !extra.is_null() {
+            l["npc"] = extra;
+        }
+        run_quest_json(&hunt(
+            json!([{"tick": 5, "ev": "kill", "pid": 1, "npc": "ghost"}, l]),
+            p.clone(),
+        ))
+    };
+    assert_eq!(leave(json!(7)), leave(J::Null));
+    // the host's step takes the same rule
+    let data = hunt(json!([]), p);
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::Kill {
+        pid: 1,
+        npc: Npc::Spawn(7),
+    }]);
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    assert!(!log.iter().any(|e| e["ev"] == "start"), "{log:?}");
+    engine.step([Trigger::Kill {
+        pid: 1,
+        npc: Npc::Id("ghost".into()),
+    }]);
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    assert!(log.iter().any(|e| e["ev"] == "start"), "{log:?}");
+}
+
+#[test]
+fn players_start_present() {
+    // npc 0.10.0: a player's present is not read
+    let p = |present: J| json!([{"pid": 1, "present": present}]);
+    let run = |players: J| {
+        run_quest_json(&hunt(
+            json!([{"tick": 5, "ev": "kill", "pid": 1, "npc": "ghost"}]),
+            players,
+        ))
+    };
+    assert_eq!(run(p(json!(false))), run(json!([{"pid": 1}])));
 }

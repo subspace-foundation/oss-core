@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.9.0",
+  "spec_version": "0.10.0",
   "description": "check_npc_pack: one case for each error, and the order rules.",
   "cases": [
     {
@@ -7088,6 +7088,183 @@
         "ok": {
           "valid": false,
           "problems": [
+            {
+              "code": "wrong_type",
+              "severity": "error",
+              "file": null,
+              "where": "banner_packs.example.dock[1]",
+              "message": "banner_packs.example.dock[1] must be text."
+            }
+          ],
+          "npcs": [
+            {
+              "id": "drone",
+              "file": "server/npcs/drone.npc.toml",
+              "prominence": 0,
+              "params": [],
+              "settings": []
+            }
+          ],
+          "quests": [],
+          "settings": [
+            {
+              "key": "Difficulty",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "story",
+                "normal",
+                "hard",
+                "heroic"
+              ]
+            },
+            {
+              "key": "HpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0.1,
+              "max": 10
+            },
+            {
+              "key": "PlayerScaling",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "RespawnScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 10
+            },
+            {
+              "key": "LootTable",
+              "type": "choice",
+              "default": "normal",
+              "choices": [
+                "normal",
+                "generous",
+                "off"
+              ]
+            },
+            {
+              "key": "LootScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "XpScale",
+              "type": "number",
+              "default": 1,
+              "min": 0,
+              "max": 5
+            },
+            {
+              "key": "LateJoin",
+              "type": "choice",
+              "default": "locked",
+              "choices": [
+                "locked",
+                "open"
+              ]
+            },
+            {
+              "key": "Prominence.drone",
+              "type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 4
+            },
+            {
+              "key": "Enabled.drone",
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "input-groups-in-order",
+      "description": "Problems in every input group are reported in one order: the settings' form, any setting_clash, then regions, files, reserved_ships, npc_emit_budget and banner_packs, and the pack's files after (since 0.9.0).",
+      "section": "operations",
+      "op": "check_npc_pack",
+      "input": {
+        "files": {
+          "server/npcs/drone.npc.toml": "format = 1\nid = \"drone\"\nname = \"Test Drone\"\n\n[stats]\nhp = 500\nship = 3\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"idle\" } ]\n",
+          "server/places.toml": 5
+        },
+        "settings": [
+          {
+            "key": "Difficulty",
+            "type": "int"
+          },
+          7
+        ],
+        "regions": 5,
+        "reserved_ships": [
+          3,
+          "2"
+        ],
+        "npc_emit_budget": null,
+        "banner_packs": {
+          "example.dock": [
+            "anchor",
+            2
+          ]
+        }
+      },
+      "expect": {
+        "ok": {
+          "valid": false,
+          "problems": [
+            {
+              "code": "wrong_type",
+              "severity": "error",
+              "file": null,
+              "where": "settings[1]",
+              "message": "settings[1] must be an object."
+            },
+            {
+              "code": "setting_clash",
+              "severity": "error",
+              "file": null,
+              "where": "settings",
+              "message": "The pack setting \"Difficulty\" has the name of a standard NPC setting."
+            },
+            {
+              "code": "wrong_type",
+              "severity": "error",
+              "file": null,
+              "where": "regions",
+              "message": "regions must be a list of names or an object."
+            },
+            {
+              "code": "wrong_type",
+              "severity": "error",
+              "file": "server/places.toml",
+              "where": null,
+              "message": "server/places.toml must be text."
+            },
+            {
+              "code": "wrong_type",
+              "severity": "error",
+              "file": null,
+              "where": "reserved_ships[1]",
+              "message": "reserved_ships[1] must be a whole number."
+            },
+            {
+              "code": "wrong_type",
+              "severity": "error",
+              "file": null,
+              "where": "npc_emit_budget",
+              "message": "npc_emit_budget must be a whole number."
+            },
             {
               "code": "wrong_type",
               "severity": "error",

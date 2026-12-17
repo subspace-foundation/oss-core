@@ -1,4 +1,4 @@
-//! The forms of the `run_npc` and `run_quest` inputs (npc 0.9.0), checked
+//! The forms of the `run_npc` and `run_quest` inputs (npc 0.10.0), checked
 //! before the pack. A wrong one makes the run answer `{ "error": "bad_input" }`.
 //!
 //! The pack's own inputs (`files`, `settings`, `reserved_ships`,
@@ -9,9 +9,13 @@
 
 use serde_json::{Map, Value as J};
 
+/// The most ticks a run covers, one day at 100 Hz (npc 0.10.0): the quest
+/// engine's [`crate::quest::MAX_TICKS`], for `run_npc` too.
+pub(crate) const MAX_RUN_TICKS: u64 = crate::quest::MAX_TICKS as u64;
+
 /// The members each `run_npc` script entry needs, by its `do`, as the spec
 /// lists them.
-fn npc_needs(kind: &str) -> &'static [&'static str] {
+pub(crate) fn npc_needs(kind: &str) -> &'static [&'static str] {
     match kind {
         "hit" => &["pid", "npc", "damage"],
         "death" | "respawn" | "leave" | "enter" => &["pid"],
@@ -27,7 +31,7 @@ fn npc_needs(kind: &str) -> &'static [&'static str] {
 
 /// The members each `run_quest` script entry needs, by its `ev`, as the spec
 /// lists them.
-fn quest_needs(kind: &str) -> &'static [&'static str] {
+pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
     match kind {
         "talk" => &["pid", "npc", "node"],
         "choice" => &["pid", "npc", "node", "option"],
@@ -59,6 +63,65 @@ fn whole(v: &J) -> bool {
 /// A whole number, 0 or more.
 fn count(v: &J) -> bool {
     v.is_u64()
+}
+
+/// Text.
+fn text(v: &J) -> bool {
+    v.is_string()
+}
+
+/// A list of text.
+fn texts(v: &J) -> bool {
+    v.as_array().is_some_and(|l| l.iter().all(J::is_string))
+}
+
+/// An object whose every value passes `test`.
+fn object_of(v: &J, test: fn(&J) -> bool) -> bool {
+    v.as_object().is_some_and(|o| o.values().all(test))
+}
+
+/// A ship, a whole number from 1 to 8.
+fn ship(v: &J) -> bool {
+    v.as_u64().is_some_and(|s| (1..=8).contains(&s))
+}
+
+/// The form of a player's member, when given (npc 0.10.0); `None` for a
+/// member without one.
+fn player_form(m: &str, quest: bool) -> Option<fn(&J) -> bool> {
+    Some(match m {
+        "name" => text,
+        "level" => |v| v.as_u64().is_some_and(|l| l >= 1),
+        "ship" => ship,
+        "freq" => whole,
+        "flags" | "titles" => texts,
+        "items" | "standing" => |v| object_of(v, whole),
+        "quests" => |v| object_of(v, text),
+        "xp" | "credits" if quest => count,
+        "looks" | "banners" if quest => texts,
+        "wearing" if quest => text,
+        _ => return None,
+    })
+}
+
+/// The form of a script entry's member, by its name, in any entry, when given
+/// and not null (npc 0.10.0); `None` for a member without one here. `kind` is
+/// the entry's `do` or `ev`.
+fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
+    Some(match (quest, m) {
+        (false, "part" | "weapon" | "name") => text,
+        (false, "damage" | "amount") => whole,
+        (false, "node" | "option") => count,
+        (true, "npc") => |v| count(v) || text(v),
+        (true, "node" | "quest" | "kind" | "at" | "phase" | "state" | "name") => text,
+        (true, "option" | "ball") => count,
+        (true, "flag") if kind == "world" => text,
+        (true, "flag") => count,
+        (true, "ship") => ship,
+        // a fraction of the NPC's health
+        (true, "hp") => |v| v.as_f64().is_some_and(|h| (0.0..=1.0).contains(&h)),
+        (true, "x" | "y") => whole,
+        _ => return None,
+    })
 }
 
 /// A member that is absent or `null`: in a script entry, a member its list
@@ -113,9 +176,22 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         Some(_) => return bad("scripts must be an object"),
     }
     list_of("world", &J::is_string)?;
-    for p in list_of("players", &J::is_object)? {
-        if !p.get("pid").is_some_and(whole) {
+    let mut pids = std::collections::HashSet::new();
+    for p in list_of("players", &J::is_object)?
+        .iter()
+        .filter_map(J::as_object)
+    {
+        let Some(pid) = p.get("pid").filter(|v| whole(v)) else {
             return bad("a player needs a whole-number pid");
+        };
+        // since 0.10.0: one player a pid
+        if !pids.insert(pid.to_string()) {
+            return bad("a pid is given to one player only");
+        }
+        if p.iter()
+            .any(|(m, v)| player_form(m, quest).is_some_and(|test| !test(v)))
+        {
+            return bad("a player's member has the wrong form");
         }
         if let Some(track) = p.get("track") {
             let keyframe = |k: &J| {
@@ -155,6 +231,16 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         if given("pid").is_some_and(|v| !whole(v)) {
             return bad("a script entry's pid is a whole number");
         }
+        // since 0.10.0: a pid names one of the run's players
+        if given("pid").is_some_and(|v| !pids.contains(&v.to_string())) {
+            return bad("a script entry's pid names no player");
+        }
+        // since 0.10.0: every member of a listed name has its form
+        if e.iter()
+            .any(|(m, v)| !v.is_null() && script_form(m, kind, quest).is_some_and(|test| !test(v)))
+        {
+            return Err(format!("a {kind} entry's member has the wrong form"));
+        }
         if !quest && given("npc").is_some_and(|v| !count(v)) {
             return bad("a run_npc script entry's npc is an index, a whole number, 0 or more");
         }
@@ -166,8 +252,12 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
             return bad("a world entry's flag is text and its set, default true, true or false");
         }
     }
-    if !inp.get("ticks").is_some_and(count) {
-        return bad("ticks must be a whole number, 0 or more");
+    if !inp
+        .get("ticks")
+        .and_then(J::as_u64)
+        .is_some_and(|t| t <= MAX_RUN_TICKS)
+    {
+        return bad("ticks must be a whole number from 0 to 8,640,000");
     }
     if quest {
         if inp.get("clock").is_some_and(|c| !whole(c)) {
@@ -183,6 +273,12 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
             return bad(
                 "a spawn needs an npc id, an at [x, y] of whole numbers and a whole-number tick",
             );
+        }
+        // since 0.10.0: params an object of text, group text
+        if s.get("params").is_some_and(|v| !object_of(v, text))
+            || s.get("group").is_some_and(|v| !text(v))
+        {
+            return bad("a spawn's params is an object of text and its group text");
         }
     }
     if inp.get("sample_every").is_some_and(|s| !count(s)) {
@@ -289,6 +385,78 @@ mod tests {
         no_ticks.as_object_mut().unwrap().remove("ticks");
         assert!(check(&no_ticks, false).is_err());
         assert!(check(&no_ticks, true).is_err());
+    }
+
+    #[test]
+    fn npc_0_10_0_bounds_references_and_member_forms() {
+        use super::MAX_RUN_TICKS;
+        // ticks: up to one day of ticks
+        assert_eq!(check(&with("ticks", json!(MAX_RUN_TICKS)), false), Ok(()));
+        assert!(check(&with("ticks", json!(MAX_RUN_TICKS + 1)), false).is_err());
+        assert!(check(&with("ticks", json!(MAX_RUN_TICKS + 1)), true).is_err());
+        let p1 = json!({"pid": 1, "track": [{"tick": 0, "x": 1, "y": 2}]});
+        // one player a pid; a script pid names a player
+        assert!(check(&with("players", json!([p1, p1])), false).is_err());
+        let leave = |pid: i64| json!([{"tick": 0, "do": "leave", "pid": pid}]);
+        assert_eq!(check(&with("script", leave(1)), false), Ok(()));
+        assert!(check(&with("script", leave(2)), false).is_err());
+        // each player member's form
+        let player = |m: &str, v: J| {
+            let mut p = p1.clone();
+            p[m] = v;
+            with("players", json!([p]))
+        };
+        for (m, good, wrong) in [
+            ("name", json!("Ace"), json!(5)),
+            ("level", json!(1), json!(0)),
+            ("ship", json!(8), json!(9)),
+            ("freq", json!(-1), json!(1.5)),
+            ("flags", json!(["won"]), json!("won")),
+            ("titles", json!([]), json!([1])),
+            ("items", json!({"gem": 2}), json!({"gem": "2"})),
+            ("standing", json!({"a/b": -5}), json!({"a/b": 1.5})),
+            ("quests", json!({"q": "active"}), json!({"q": 1})),
+        ] {
+            assert_eq!(check(&player(m, good), false), Ok(()), "{m}");
+            assert!(check(&player(m, wrong), false).is_err(), "{m}");
+        }
+        // run_quest's own player members; run_npc does not read them
+        assert!(check(&player("xp", json!(-1)), true).is_err());
+        assert_eq!(check(&player("xp", json!(-1)), false), Ok(()));
+        assert!(check(&player("wearing", json!(1)), true).is_err());
+        // a spawn's params, an object of text, and group, text
+        let spawn = |m: &str, v: J| with("spawns", json!([{"npc": "drone", "at": [1, 2], m: v}]));
+        assert_eq!(
+            check(&spawn("params", json!({"at": "yard"})), false),
+            Ok(())
+        );
+        assert!(check(&spawn("params", json!({"at": 5})), false).is_err());
+        assert!(check(&spawn("group", json!(1)), false).is_err());
+        // a script member's form, by name, in any entry; damage of either sign
+        let entry = |e: J| with("script", json!([e]));
+        let hit = json!({"tick": 0, "do": "hit", "pid": 1, "npc": 0, "damage": -50});
+        assert_eq!(check(&entry(hit.clone()), false), Ok(()));
+        let mut frac = hit.clone();
+        frac["damage"] = json!(1.5);
+        assert!(check(&entry(frac), false).is_err());
+        let stray = json!({"tick": 0, "do": "leave", "pid": 1, "part": 5});
+        assert!(check(&entry(stray), false).is_err());
+        let quest = |e: J| {
+            let mut b = with("script", json!([e]));
+            b.as_object_mut().unwrap().remove("spawns");
+            check(&b, true)
+        };
+        let hp = |h: J| quest(json!({"tick": 0, "ev": "npc_hp", "npc": 0, "hp": h}));
+        assert_eq!(hp(json!(0.4)), Ok(()));
+        assert_eq!(hp(json!(1e-7)), Ok(()));
+        assert!(hp(json!(1.5)).is_err());
+        let flag = |kind: &str, f: J| quest(json!({"tick": 0, "ev": kind, "pid": 1, "flag": f}));
+        assert_eq!(flag("flag_pickup", json!(0)), Ok(()));
+        assert!(flag("flag_pickup", json!("red")).is_err());
+        let kill = |npc: J| quest(json!({"tick": 0, "ev": "kill", "pid": 1, "npc": npc}));
+        assert_eq!(kill(json!("ghost")), Ok(()));
+        assert_eq!(kill(json!(7)), Ok(()));
+        assert!(kill(json!(1.5)).is_err());
     }
 
     #[test]

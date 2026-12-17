@@ -43,7 +43,8 @@ impl Player {
             }
         }
         Self {
-            present: data["present"] != false,
+            // a player starts present (npc 0.10.0: `present` is not read)
+            present: true,
             alive: true,
             track,
             pos: (0, 0),
@@ -278,6 +279,13 @@ impl Engine {
     fn update_input(&mut self, e: &mut J) -> bool {
         let pid = n(&e["pid"]);
         let kind = s(&e["ev"]);
+        // npc 0.10.0: an entry whose ev lists npc, naming an index the run has
+        // not made yet, does nothing
+        if crate::run_input::quest_needs(kind).contains(&"npc")
+            && e["npc"].as_u64().is_some_and(|i| i >= self.spawned as u64)
+        {
+            return false;
+        }
         if let Some(p) = self.players.get_mut(&pid) {
             match kind {
                 "death" => p.alive = false,

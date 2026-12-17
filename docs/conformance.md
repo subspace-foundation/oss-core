@@ -65,14 +65,14 @@ A minimal adapter can therefore answer `unsupported` to everything and add comma
 | `packet.roundtrip <s2b or b2s> <packet>` | a billing packet decoded and encoded again | 12 packets as the reference server sends them, short forms included |
 | `packet.roundtrip directory <packet>` | a zone registration decoded and encoded again | 7 packets the reference server built |
 | `relay.frame <frame>` | the frame decoded and encoded again, or `error` | 13 relay frames |
-| `npc.check_npc_pack <input>` | the result of `check_npc_pack` on the input, both as one line of JSON | 165 cases of the npc spec's vectors |
-| `npc.run_npc <input>` | the result of `run_npc` on the input (`events`, `npcs`), both as one line of JSON | 115 cases of the npc spec's vectors |
+| `npc.check_npc_pack <input>` | the result of `check_npc_pack` on the input, both as one line of JSON | 166 cases of the npc spec's vectors |
+| `npc.run_npc <input>` | the result of `run_npc` on the input (`events`, `npcs`), both as one line of JSON | 145 cases of the npc spec's vectors |
 
 **`packet.roundtrip`.** This tests the codec end to end: decoding must accept the packet, and encoding the decoded value must give back exactly the same bytes. An implementation that only reads packets can still pass by echoing the input for packets it accepts and answering `error` for ones it rejects. That still shows it accepts every canonical form.
 
 **`npc.check_npc_pack`.** The rest of the line after the command is the vector's `input` object, as compact JSON; the answer is the result object (`valid`, `problems`, `npcs`, `quests`, `settings`) as JSON on one line. It is compared as JSON, so key order and spacing do not matter and numbers compare by value. The cases are the npc spec's own vectors (`conformance/vectors/npc/` in subspace-extensions), copied unchanged; `oss-npc` is the reference.
 
-**`npc.run_npc`.** The same, for `run_npc`: the input holds the pack's files, the arena's players, spawns, scripted events and the number of ticks, and the answer is the event log and each NPC's final state. An input the npc page refuses (a malformed input since npc 0.9.0, a pack that is not valid, a region in neither form) is answered with the result `{"error":"bad_input"}` (npc 0.8.0), compared as JSON like any other. These are the `run-*.json` files except the quest engine's (`run-quest*.json`).
+**`npc.run_npc`.** The same, for `run_npc`: the input holds the pack's files, the arena's players, spawns, scripted events and the number of ticks, and the answer is the event log and each NPC's final state. An input the npc page refuses (a malformed input since npc 0.9.0, a reference to what the run lacks or a `ticks` above 8,640,000 since npc 0.10.0, a pack that is not valid, a region in neither form) is answered with the result `{"error":"bad_input"}` (npc 0.8.0), compared as JSON like any other. These are the `run-*.json` files except the quest engine's (`run-quest*.json`).
 
 **`settings.locate`.** This is the check server implementers most need: building a settings packet from configuration means putting every key at its exact bit position. The vectors list each key's position as the reference server writes it.
 

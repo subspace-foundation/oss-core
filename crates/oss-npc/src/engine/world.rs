@@ -799,7 +799,8 @@ impl Player {
             }),
             track,
             alive: true,
-            present: !matches!(d.get("present"), Value::Bool(false)),
+            // a player starts present (npc 0.10.0: `present` is not read)
+            present: true,
         }
     }
 
@@ -1254,6 +1255,13 @@ impl World {
             .find(|(name, _)| !w.places.geo.contains_key(name))
         {
             return Err(format!("region {name}: {e}"));
+        }
+        // npc 0.10.0: a spawn names an NPC of the pack
+        if list(&get("spawns"))
+            .iter()
+            .any(|s| !w.pack.borrow().npc_data.contains_key(sv(s.get("npc"))))
+        {
+            return Err("a spawn names an NPC the pack does not have".into());
         }
         let mut spawns: Vec<(usize, Value)> =
             list(&get("spawns")).iter().cloned().enumerate().collect();
@@ -2801,6 +2809,11 @@ fn respawns(w: &mut World) {
 fn script_entry(w: &mut World, s: &Value) {
     let npc = iv(s.get("npc")) as usize;
     let pid = iv(s.get("pid"));
+    // npc 0.10.0: an entry whose do lists npc, naming an index the run has not
+    // made yet, does nothing (the script runs before a tick's spawns)
+    if crate::run_input::npc_needs(sv(s.get("do"))).contains(&"npc") && npc >= w.npcs.next {
+        return;
+    }
     let inp = match sv(s.get("do")) {
         "hit" => HostInput::Hit {
             npc,

@@ -165,7 +165,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 54);
+    assert_eq!(all.len(), 60);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }
@@ -1433,4 +1433,48 @@ fn the_arena_s_prominence_for_an_npc_counts_for_the_open_places() {
         waiting.iter().map(|w| w.prominence).collect::<Vec<_>>(),
         vec![2]
     );
+}
+
+#[test]
+fn npc_0_10_0_references_and_indices_not_yet_made() {
+    let base = || {
+        let mut inp = quiet();
+        inp["players"] = json!([{"pid": 1, "track": [{"tick": 0, "x": 2100, "y": 2100}]}]);
+        inp["spawns"] = json!([{"npc": "scrap-drone", "at": [2200, 2200]}]);
+        inp["ticks"] = json!(20);
+        inp
+    };
+    let run = |script: Value| {
+        let mut inp = base();
+        inp["script"] = script;
+        run_npc_json(&inp)
+    };
+    // a spawn of an NPC the pack does not have is refused
+    let mut ghost = base();
+    ghost["spawns"] = json!([{"npc": "ghost", "at": [2200, 2200]}]);
+    assert!(run_npc_json(&ghost).is_err());
+    // a hit at the spawn's own tick comes before the spawn: it does nothing
+    let none = run(json!([])).unwrap();
+    let early = json!([{"tick": 0, "do": "hit", "pid": 1, "npc": 0, "damage": 40}]);
+    assert_eq!(run(early).unwrap(), none);
+    // the same hit a tick later lands
+    let later = json!([{"tick": 1, "do": "hit", "pid": 1, "npc": 0, "damage": 40}]);
+    let later = run(later).unwrap();
+    assert!(
+        !evs(later["events"].as_array().unwrap(), "hit").is_empty(),
+        "{later}"
+    );
+    // an entry whose do does not list npc runs whatever its npc
+    let death = |npc: Option<i64>| {
+        let mut e = json!({"tick": 5, "do": "death", "pid": 1});
+        if let Some(n) = npc {
+            e["npc"] = n.into();
+        }
+        run(json!([e])).unwrap()
+    };
+    assert_eq!(death(Some(9)), death(None));
+    // a player starts present: present is not read
+    let mut absent = base();
+    absent["players"][0]["present"] = json!(false);
+    assert_eq!(run_npc_json(&absent).unwrap(), none);
 }

@@ -35,7 +35,7 @@ projects that have nothing else to do with this one.
 | `oss-sim` | Deterministic 100 Hz integer simulation of ships, weapons and collision: client prediction and the server's plausibility checks, from one body of code ([`SETTINGS.md`](crates/oss-sim/SETTINGS.md)) |
 | `oss-bot-sdk` | Zone bots in a few lines: login, arena, players, chat, kills |
 | `oss-npc` | NPC packs for zones: the npc spec's pack checker and its deterministic NPC engine (`World`, `oss-npc run`) |
-| `oss-conformance` | Conformance suite for any implementation: 3,954 vector checks through a language-neutral adapter, plus live client and server checks |
+| `oss-conformance` | Conformance suite for any implementation: 4,072 vector checks through a language-neutral adapter, plus live client and server checks |
 
 `oss-proto`, `oss-formats`, `oss-net` and `oss-npc` also build for `wasm32-unknown-unknown`, with a
 WebSocket relay path for a client running in a browser (`oss-net`'s `browser` example). CI
@@ -46,7 +46,7 @@ builds all of it, with and without default features, on every push.
 This project's habit is that a claim names its evidence. These are the ones worth checking
 first.
 
-**3,954 recorded checks, and one command runs them.** The vectors are output captured from
+**4,072 recorded checks, and one command runs them.** The vectors are output captured from
 unmodified reference implementations — ASSS 1.4.4's own modules compiled as-is, nullspace's
 exe checksum — not from this code. They cover VIE key exchange and encryption, the settings
 packet layout, position and weapon checksums, the billing and directory protocols, map
