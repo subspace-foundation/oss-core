@@ -128,6 +128,41 @@ fn sustained_proximity_resets() {
 }
 
 #[test]
+fn sustain_is_checked_not_dropped() {
+    // near, hold and ball_carry goals take sustain without a warning
+    let mut data = input(r#"goals=[{id="stay",on="near",at="base",radius=10,sustain=1}]"#);
+    data["files"]["server/places.toml"] = "[point]\nbase=[0,0]".into();
+    let engine = Engine::new(&data).unwrap();
+    assert!(engine.warnings.is_empty(), "{:?}", engine.warnings);
+    // a sustained ball_carry needs a destination
+    let carry = input(r#"goals=[{id="run",on="ball_carry",sustain=5}]"#);
+    let problems = Engine::new(&carry).err().unwrap();
+    assert_eq!(
+        (problems[0].code, problems[0].field.as_deref()),
+        ("missing_field", Some("stage[0].goals[0].to"))
+    );
+    // out of range is refused, not left out
+    let mut long = input(r#"goals=[{id="stay",on="near",at="base",sustain=86401}]"#);
+    long["files"]["server/places.toml"] = "[point]\nbase=[0,0]".into();
+    let problems = Engine::new(&long).err().unwrap();
+    assert_eq!(
+        problems[0].field.as_deref(),
+        Some("stage[0].goals[0].sustain")
+    );
+}
+
+#[test]
+fn tracks_are_clamped_to_the_map() {
+    let mut data = input(r#"goals=[{id="stay",on="near",at="corner",radius=5}]"#);
+    data["files"]["server/places.toml"] = "[point]\ncorner=[16383,0]".into();
+    data["players"] = json!([{"pid":1,"track":[{"tick":0,"x":20000,"y":-400}]}]);
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([]);
+    assert!(engine.running.is_empty());
+}
+
+#[test]
 fn warn_on_untrusted_rewards() {
     let data = input(
         r#"goals=[{id="clean",on="elapsed",seconds=1,if="hits_taken = 0"}]

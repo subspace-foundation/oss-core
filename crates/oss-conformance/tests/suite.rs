@@ -34,9 +34,9 @@ fn vectors_pass_in_process() {
         .iter()
         .filter(|c| c.group == "npc.check_npc_pack")
         .count();
-    assert_eq!(npc, 130, "npc check vectors");
+    assert_eq!(npc, 144, "npc check vectors");
     let run = cases.iter().filter(|c| c.group == "npc.run_npc").count();
-    assert_eq!(run, 36, "npc run vectors");
+    assert_eq!(run, 46, "npc run vectors");
 }
 
 #[test]

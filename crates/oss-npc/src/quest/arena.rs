@@ -23,7 +23,11 @@ impl Player {
         }
         let mut track: Vec<_> = list(&data["track"])
             .iter()
-            .map(|v| (n(&v["tick"]), (n(&v["x"]), n(&v["y"]))))
+            .map(|v| {
+                // positions are clamped to the map, as `run_npc` clamps them
+                let on_map = |c: &J| n(c).clamp(0, crate::engine::MAP_PX - 1);
+                (n(&v["tick"]), (on_map(&v["x"]), on_map(&v["y"])))
+            })
             .collect();
         track.sort_by_key(|x| x.0);
         // A ledger of the wrong shape is replaced by its default.
@@ -102,10 +106,9 @@ impl Player {
 impl Engine {
     /// Check a pack and initialize an arena from the run_quest input.
     pub fn new(input: &J) -> Result<Self, Vec<Problem>> {
-        let mut files =
+        let files =
             crate::parse_pack(fields(&input["files"]).map(|(k, v)| (k.clone(), s(v).to_owned())));
         files.within_limits().map_err(|e| vec![e])?;
-        let sustained = super::triggers::sustain(&mut files);
         let (report, pack) = crate::check::check_pack(&files, &CheckContext::from_json(input));
         if !report.valid {
             return Err(report.problems);
@@ -180,12 +183,7 @@ impl Engine {
             queue_limit: 0,
         };
         for (id, data) in &pack.quest_data {
-            let mut q = data.to_json();
-            for ((quest, i, j), seconds) in &sustained {
-                if quest == id {
-                    q["stage"][*i]["goals"][*j]["sustain"] = (*seconds).into()
-                }
-            }
+            let q = data.to_json();
             let start = &q["start"];
             if start["on"] == "schedule" {
                 engine.schedule(id, start)

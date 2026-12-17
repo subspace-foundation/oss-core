@@ -137,6 +137,8 @@ fn replay(inp: &Value) -> Value {
                     s["npc"].as_u64().map(|n| n as usize),
                     s["name"].as_str().unwrap(),
                 ),
+                "heal" => w.heal(npc, s["amount"].as_i64().unwrap_or(0)),
+                "reset" => w.reset(npc),
                 "engage" => w.engage(npc),
                 "open" => w.open_dialog(npc, pid),
                 "pick" => w.pick(
@@ -160,7 +162,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 36);
+    assert_eq!(all.len(), 46);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }

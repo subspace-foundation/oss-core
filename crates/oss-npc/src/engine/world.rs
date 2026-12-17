@@ -205,13 +205,31 @@ pub trait Scripts {
 
 /// Script answers given as the `scripts` object of a `run_npc` input: a
 /// condition's value, a pattern's list of firings (each a list of shots), or a
-/// behaviour's list of `{ tick, to, speed? }` waypoints. It never fails.
+/// behaviour's list of `{ tick, to, speed? }` waypoints. An answer
+/// `{ "error": "failed" }` or `{ "error": "timeout" }` makes a call fail: as a
+/// condition's answer, as one firing in a pattern's list, or as a waypoint
+/// `{ tick, error }`, which fails each call while it is the last one whose
+/// `tick` has come.
 #[derive(Debug, Clone, Default)]
 pub struct JsonScripts(pub BTreeMap<String, Value>);
 
+/// The failure an answer stands for, if it is `{ "error": "failed" | "timeout" }`.
+fn answer_failure(answer: &Value) -> Result<(), ScriptError> {
+    match answer
+        .as_dict()
+        .map(|d| d.get("error").and_then(Value::as_str))
+    {
+        Some(Some("failed")) => Err(ScriptError::Failed("failed".into())),
+        Some(Some("timeout")) => Err(ScriptError::Timeout),
+        _ => Ok(()),
+    }
+}
+
 impl Scripts for JsonScripts {
     fn condition(&mut self, name: &str) -> Result<bool, ScriptError> {
-        Ok(self.0.get(name).is_some_and(Value::truthy))
+        let answer = self.0.get(name).unwrap_or(&Value::Null);
+        answer_failure(answer)?;
+        Ok(answer.truthy())
     }
 
     fn pattern(
@@ -224,7 +242,9 @@ impl Scripts for JsonScripts {
         let Some(Value::List(calls)) = self.0.get(name) else {
             return Ok(());
         };
-        for s in list(calls.get(call).unwrap_or(&Value::Null)) {
+        let firing = calls.get(call).unwrap_or(&Value::Null);
+        answer_failure(firing)?;
+        for s in list(firing) {
             out.push(Shot {
                 rot: iv(s.get("rot")),
                 dx: iv(s.get("dx")),
@@ -245,6 +265,9 @@ impl Scripts for JsonScripts {
             if iv(mv.get("tick")) <= elapsed {
                 cur = Some(mv);
             }
+        }
+        if let Some(mv) = cur {
+            answer_failure(mv)?;
         }
         Ok(cur.map(|mv| Waypoint {
             to: (
@@ -701,7 +724,10 @@ impl Player {
         };
         let mut track: Vec<(i64, i64, i64)> = list(d.get("track"))
             .iter()
-            .map(|k| (iv(k.get("tick")), iv(k.get("x")), iv(k.get("y"))))
+            .map(|k| {
+                let on_map = |v: &Value| iv(v).clamp(0, MAP_PX - 1);
+                (iv(k.get("tick")), on_map(k.get("x")), on_map(k.get("y")))
+            })
             .collect();
         if track.is_empty() {
             track.push((0, 0, 0));
@@ -2723,6 +2749,8 @@ fn script_entry(w: &mut World, s: &Value) {
             s.get("npc").as_int().map(|x| x as usize),
             sv(s.get("name")).to_string(),
         ),
+        "heal" => HostInput::Heal(npc, iv(s.get("amount"))),
+        "reset" => HostInput::Reset(npc),
         "engage" => HostInput::Engage(npc),
         "open" => HostInput::Open(npc, pid),
         "pick" => HostInput::Pick(npc, pid, iv(s.get("node")), iv(s.get("option"))),

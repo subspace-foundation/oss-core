@@ -1,42 +1,5 @@
 use super::*;
 
-// The published grammar predates sustain. Extract only valid durations,
-// leaving malformed fields for the pack checker to reject.
-pub(super) fn sustain(files: &mut crate::NpcPack) -> Map<(String, usize, usize), i64> {
-    let mut out = Map::new();
-    for (path, text) in &mut files.files {
-        if !path.ends_with(".quest.toml") || !text.contains("sustain") {
-            continue;
-        }
-        let Ok(mut doc) = text.parse::<toml::Table>() else {
-            continue;
-        };
-        let id = doc
-            .get("id")
-            .and_then(toml::Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let Some(stages) = doc.get_mut("stage").and_then(toml::Value::as_array_mut) else {
-            continue;
-        };
-        for (i, st) in stages.iter_mut().enumerate() {
-            let Some(goals) = st.get_mut("goals").and_then(toml::Value::as_array_mut) else {
-                continue;
-            };
-            for (j, g) in goals.iter_mut().enumerate() {
-                if let Some(t @ 1..=86400) = g.get("sustain").and_then(toml::Value::as_integer) {
-                    g.as_table_mut().unwrap().remove("sustain");
-                    out.insert((id.clone(), i, j), t);
-                }
-            }
-        }
-        if let Ok(updated) = toml::to_string(&doc) {
-            *text = updated
-        }
-    }
-    out
-}
-
 impl Engine {
     pub(super) fn point(&self, a: &Attempt, at: &J) -> Option<Point> {
         if at.is_array() {
