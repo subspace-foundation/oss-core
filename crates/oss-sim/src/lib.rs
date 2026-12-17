@@ -35,7 +35,10 @@ pub use validate::{
     CAPABILITY_STATUS, ClientClock, Context, Finding, Limits, MotionMap, MotionVerdict,
     STATUS_FLASH, Sample, Tolerance, WallCheck, check_motion, energy_bounds, least_fire_cost,
 };
-pub use weapons::{Fired, Projectile, ProjectileKind, ProxTrigger, fire_cost, flagger_cost};
+pub use weapons::{
+    Blast, Fired, Outcome, Projectile, ProjectileKind, ProxTrigger, direct_damage, fire_cost,
+    flagger_cost,
+};
 pub use world::{Brick, Event, World};
 
 #[cfg(test)]

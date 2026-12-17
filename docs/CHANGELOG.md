@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-sim (projectile and damage API)
+
+**Additive only.** A consumer can fly projectiles with no ships and work out their damage as oss-sim does for ships. This is for NPC hits in oss-npc. No existing signature or behaviour changes.
+
+- `direct_damage(settings, kind, level, age)`: a direct hit's damage by a bullet, shrapnel (weak for its first 25 ticks) or burst, before `ExactDamage` randomisation. It is 0 for bombs, mines and thors.
+- `Blast::new(settings, kind, level, emp, bouncing)` gives a bomb's, mine's or thor's full damage and radius in pixels. `Blast::damage_at(distance, shooter)` gives the damage at a distance, softened when the shooter is close to their own bomb.
+- `World::step_projectile(i)` flies one projectile on one tick and returns its `Outcome` (`Continue`, `Vanish`, `Explode { at, target }`). `World::detonate(i, at, target, events)` removes it and explodes it as a step does, releasing its shrapnel.
+- `explode()` and the world's step use these, and a test checks the damage against the previous formulas across weapon kinds, levels, distances and settings.
+
 ### oss-npc (the engine's host API)
 
 **Additive, with two changes to the engine's API below.** The NPC engine can be run by a game server, not only from `run_npc` inputs.
