@@ -137,14 +137,22 @@ fn ppm_text(s: &str) -> i64 {
         .filter(char::is_ascii_digit)
         .collect();
     let d: i128 = digits.trim_start_matches('0').parse().unwrap_or(0);
-    // value = d × 10^(exp − frac.len()); times 10^6
-    let shift = 6 + exp - frac.len() as i32;
+    // value = d × 10^(exp − frac.len()); times 10^6. The shift is taken in i64
+    // so that an exponent at either end of i32 cannot overflow it.
+    let shift = 6 + i64::from(exp) - frac.len() as i64;
     let v = if shift >= 0 {
         d.saturating_mul(10i128.saturating_pow(shift as u32))
     } else {
-        let p = 10i128.checked_pow((-shift) as u32).unwrap_or(i128::MAX);
-        let (q, r) = (d / p, d % p);
-        if 2 * r >= p { q + 1 } else { q }
+        match 10i128.checked_pow(u32::try_from(-shift).unwrap_or(u32::MAX)) {
+            // r ≥ p − r is 2r ≥ p without overflowing 2r.
+            Some(p) => {
+                let (q, r) = (d / p, d % p);
+                if r >= p - r { q + 1 } else { q }
+            }
+            // The power is past i128, hence past every d, and d is less than
+            // half of it, so the value rounds to 0.
+            None => 0,
+        }
     };
     let v = v.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
     if neg { -v } else { v }
@@ -220,6 +228,72 @@ mod tests {
         assert_eq!(num_text("3"), 3_000_000);
         assert_eq!(ppm_text("1e-7"), 0);
         assert_eq!(ppm_text("5e-7"), 1);
+    }
+
+    #[test]
+    fn ppm_text_extremes_saturate_and_round() {
+        // Exponents at either end of i32 must not overflow the shift.
+        assert_eq!(ppm_text("1e2147483647"), i64::MAX);
+        assert_eq!(ppm_text("-1e2147483647"), -i64::MAX);
+        assert_eq!(ppm_text("1.0000000000e-2147483648"), 0);
+        // A long digit string against a power past i128 must not overflow 2r,
+        // and the tiny value rounds to 0.
+        assert_eq!(ppm_text("99999999999999999999999999999999999999e-100"), 0);
+        assert_eq!(ppm_text("-99999999999999999999999999999999999999e-100"), 0);
+        // Huge values still saturate, as before; tiny ones still round to 0.
+        assert_eq!(ppm_text("7e300"), i64::MAX);
+        assert_eq!(ppm_text("0.00000000000000000000000000000000000000001"), 0);
+    }
+
+    #[test]
+    fn ppm_is_total_on_arbitrary_text() {
+        // A deterministic stream, so no dependencies: strings shaped like
+        // numbers, and strings of arbitrary characters, must all convert.
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut word = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            state ^ (state >> 33)
+        };
+        let shaped = [
+            "",
+            "0",
+            "1",
+            "5",
+            "9",
+            ".",
+            "e",
+            "E",
+            "-",
+            "+",
+            "2147483647",
+            "2147483648",
+            "99999999999999999999999999999999999999",
+            "1e2147483647",
+            "1.0000000000e-2147483648",
+            "0.00000000000000000000000000000000000000001",
+        ];
+        let chars: Vec<char> = "0123456789.-+eE \t"
+            .chars()
+            .chain('a'..='z')
+            .chain('A'..='Z')
+            .collect();
+        for round in 0..2000 {
+            let text = if round % 2 == 0 {
+                let mut s = String::new();
+                for _ in 0..(word() % 12) {
+                    s.push_str(shaped[(word() % shaped.len() as u64) as usize]);
+                }
+                s
+            } else {
+                (0..word() % 40)
+                    .map(|_| chars[(word() % chars.len() as u64) as usize])
+                    .collect()
+            };
+            let _ = ppm(&Value::Str(text));
+            let _ = ppm(&Value::Float(f64::from_bits(word())));
+        }
     }
 
     #[test]
