@@ -7,7 +7,7 @@ use std::rc::Rc;
 use super::host::*;
 use super::num::*;
 use super::region::Region;
-use super::shots::{Circle, Fire, Hit, Shots, Targets, turn};
+use super::shots::{Circle, Fire, Hit, Pose, Shots, Targets, turn};
 use crate::check::fields::{is_pack_id, tok_find};
 use crate::check::{CheckContext, NpcPack, Pack, check_pack, parse_pack, standard_settings};
 use crate::value::Value;
@@ -2262,41 +2262,20 @@ fn tick(w: &mut World) {
 /// Records the living NPCs' hit circles for this tick, steps the players'
 /// projectiles and applies their hits, in the order they were made.
 fn shots(w: &mut World) {
-    let mut circles = w.shots.frame_buf();
+    let mut poses = w.shots.frame_buf();
     for i in w.npcs.indexes() {
         let n = &w.npcs[i];
-        if !n.alive {
-            continue;
-        }
-        let freq = iv(n.d.get("stats").get("freq"));
-        for (k, p) in list(n.d.get("part")).iter().enumerate() {
-            let st = &n.parts[sv(p.get("id"))];
-            if !st.active || st.destroyed {
-                continue;
-            }
-            let off = list(p.get("offset"));
-            let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), n.facing);
-            circles.push(Circle {
+        if n.alive {
+            poses.push(Pose {
                 npc: i,
                 life: n.life,
-                freq,
-                part: Some(k),
-                x: n.x + dx,
-                y: n.y + dy,
-                r: iv(p.get("radius")) * 1000,
+                x: n.x,
+                y: n.y,
+                facing: n.facing,
             });
         }
-        circles.push(Circle {
-            npc: i,
-            life: n.life,
-            freq,
-            part: None,
-            x: n.x,
-            y: n.y,
-            r: iv(n.d.get("stats").get("radius")) * 1000,
-        });
     }
-    w.shots.record(w.t, circles);
+    w.shots.record(w.t, poses);
     if w.shots.live() == 0 {
         return;
     }
@@ -2317,6 +2296,46 @@ impl Targets for ShotTargets<'_> {
             let st = &n.parts[sv(list(n.d.get("part"))[k].get("id"))];
             st.active && !st.destroyed
         })
+    }
+
+    fn circles(&self, poses: &[Pose], out: &mut Vec<Circle>) {
+        for p in poses {
+            let Some(n) = self
+                .0
+                .npcs
+                .get(p.npc)
+                .filter(|n| n.alive && n.life == p.life)
+            else {
+                continue;
+            };
+            let freq = iv(n.d.get("stats").get("freq"));
+            for (k, part) in list(n.d.get("part")).iter().enumerate() {
+                let st = &n.parts[sv(part.get("id"))];
+                if !st.active || st.destroyed {
+                    continue;
+                }
+                let off = list(part.get("offset"));
+                let (dx, dy) = turn((iv(&off[0]), iv(&off[1])), p.facing);
+                out.push(Circle {
+                    npc: p.npc,
+                    life: p.life,
+                    freq,
+                    part: Some(k),
+                    x: p.x + dx,
+                    y: p.y + dy,
+                    r: iv(part.get("radius")) * 1000,
+                });
+            }
+            out.push(Circle {
+                npc: p.npc,
+                life: p.life,
+                freq,
+                part: None,
+                x: p.x,
+                y: p.y,
+                r: iv(n.d.get("stats").get("radius")) * 1000,
+            });
+        }
     }
 
     fn shooter(&self, pid: i64, t: i64) -> Option<(i64, i64)> {
