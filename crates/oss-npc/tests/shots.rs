@@ -41,7 +41,8 @@ fn world_of(stats: &str, behaviour: &str, extra: &str, scripts: Value) -> World 
 }
 
 const IDLE: &str = "initial = \"s\"\nstates = [ { id = \"s\", kind = \"idle\" } ]";
-const DRIFT: &str = "initial = \"s\"\nstates = [ { id = \"s\", kind = \"script\", fn = \"drift\" } ]";
+const DRIFT: &str =
+    "initial = \"s\"\nstates = [ { id = \"s\", kind = \"script\", fn = \"drift\" } ]";
 
 /// An idle NPC at (1000, 1000), facing down (rotation 20), body radius 14.
 fn idle(extra: &str) -> World {
@@ -150,9 +151,7 @@ fn a_shot_from_an_unknown_player_is_ignored() {
 
 /// A part 30 px ahead of the nose: below the centre while the NPC faces down.
 fn gun(active: bool, hp: &str) -> String {
-    format!(
-        "[[part]]\nid = \"gun\"\noffset = [0, -30]\nradius = 6\nactive = {active}\n{hp}\n"
-    )
+    format!("[[part]]\nid = \"gun\"\noffset = [0, -30]\nradius = 6\nactive = {active}\n{hp}\n")
 }
 
 #[test]
@@ -332,14 +331,23 @@ fn a_bomb_damages_every_npc_in_its_blast() {
     let h = hits(&w);
     // it enters the first body moving from y 1015 to 1010, and explodes
     // where it was before: 15 px from the first, 42 from the second
-    let blast = Blast::new(&ArenaSettings::default(), ProjectileKind::Bomb, 0, false, false);
+    let blast = Blast::new(
+        &ArenaSettings::default(),
+        ProjectileKind::Bomb,
+        0,
+        false,
+        false,
+    );
     let got: BTreeMap<i64, i64> = h
         .iter()
         .map(|e| (e["npc"].as_i64().unwrap(), e["amount"].as_i64().unwrap()))
         .collect();
     assert_eq!(
         got,
-        BTreeMap::from([(0, blast.damage_at(15, None)), (1, blast.damage_at(42, None))]),
+        BTreeMap::from([
+            (0, blast.damage_at(15, None)),
+            (1, blast.damage_at(42, None))
+        ]),
         "{h:?}"
     );
     assert_eq!(w.live_shots(), 0);

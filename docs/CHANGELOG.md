@@ -4,6 +4,18 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (players' shots hit NPCs)
+
+**Additive.** A host can pass the players' weapon fire to the NPC engine and let it work out the hits, instead of passing ready-made hits to `World::hit`. oss-npc now depends on oss-sim.
+
+- `World::fire(Fire)` passes a weapon event: player, fire tick, position (pixels), velocity (pixels per 10 seconds, as on the wire), `ProjectileKind`, level, bounces, EMP and shrapnel. At the next step it becomes an oss-sim projectile, stepped at 100 Hz with the world. Weapon events apply after the step's other host calls, count toward `max_inputs`, and a player the world does not know is ignored, as is a decoy.
+- Hits: the first circle a projectile touches is hit as by `World::hit`. An active part's circle (its offset turned with the NPC's facing, written for rotation 0, up) counts before the body's (`stats.radius`). The damage is the weapon's as oss-sim computes it (`direct_damage`, before `ExactDamage` randomisation). A bomb, mine or thor explodes there, or where oss-sim explodes it (a wall, its last bounce), and hits each NPC in its blast on that NPC's nearest circle (`Blast::damage_at`, by the distance to the circle's centre). NPCs on the shooter's freq are passed through.
+- Lag compensation: a shot fired up to `MAX_LAG_TICKS` (20 ticks, 200 ms) before the step is replayed from its fire tick against the NPCs' recorded circles. An older shot counts from 200 ms ago, and a later one from the step.
+- Limits: at most `MAX_PROJECTILES` (2048) in flight, with the oldest dropped first. A projectile is dropped after travelling `set_track_px` pixels (default `TRACK_PX`, 16,384, the map's width; the spec fixes no value).
+- `World::set_arena(TileMap, ArenaSettings)` gives the map whose walls stop or bounce shots, and the settings for their life and damage. The default is an empty map with `ArenaSettings::default()`. `World::live_shots()` counts the projectiles in flight.
+- Tests cover hits, misses, parts (inactive, destroyed, turning with the NPC), freq, lag compensation, the cap, the track limit, walls and blasts, plus a property test that the same shots give a bit-identical log. On an M-series Mac the bench's 24 NPCs and 20 players take about 150 µs a tick with 200 shots in flight (about 95 µs without).
+- oss-sim: `World::detonate`'s documentation says it is for worlds you drive yourself, never a server's authoritative world.
+
 ### oss-sim (projectile and damage API)
 
 **Additive only.** A consumer can fly projectiles with no ships and work out their damage as oss-sim does for ships. This is for NPC hits in oss-npc. No existing signature or behaviour changes.

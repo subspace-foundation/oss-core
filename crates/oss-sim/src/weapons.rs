@@ -706,6 +706,10 @@ impl World {
     /// to the ships in a bomb's blast, and its shrapnel, pushed onto
     /// [`World::projectiles`]. The last projectile takes index `i`. Panics if
     /// there is no projectile `i`.
+    ///
+    /// It is for worlds you drive yourself (an NPC engine's projectiles, a
+    /// tool), never a server's authoritative world, whose step explodes its
+    /// projectiles itself.
     pub fn detonate(&mut self, i: usize, at: Pos, target: Option<u16>, events: &mut Vec<Event>) {
         let pr = self.projectiles.swap_remove(i);
         self.explode(&pr, at, target, events);

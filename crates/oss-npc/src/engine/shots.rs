@@ -149,8 +149,9 @@ impl Shots {
     }
 
     fn sim(&mut self) -> &mut Sim {
-        self.sim
-            .get_or_insert_with(|| Box::new(Sim::new(TileMap::empty(), ArenaSettings::default(), 0)))
+        self.sim.get_or_insert_with(|| {
+            Box::new(Sim::new(TileMap::empty(), ArenaSettings::default(), 0))
+        })
     }
 
     pub fn set_arena(&mut self, map: TileMap, settings: ArenaSettings) {

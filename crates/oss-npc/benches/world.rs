@@ -1,5 +1,6 @@
 //! The engine's cost per tick: 24 NPCs (a boss, guards and a drone swarm)
-//! against 20 moving players that keep hitting them.
+//! against 20 moving players that keep hitting them, and the same with 200
+//! of the players' projectiles in flight.
 //!
 //! Run with `cargo bench -p oss-npc`.
 
@@ -8,6 +9,8 @@ use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use oss_npc::World;
+use oss_npc::engine::Fire;
+use oss_sim::ProjectileKind;
 use serde_json::{Value, json};
 
 fn world() -> World {
@@ -66,5 +69,42 @@ fn ticks(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, ticks);
+fn shots(c: &mut Criterion) {
+    let mut w = world();
+    let mut t = 0;
+    let mut k: i64 = 0;
+    c.bench_function("world_tick_24_npcs_20_players_200_shots", |b| {
+        b.iter(|| {
+            t += 1;
+            // keep 200 in flight: bullets and the odd bomb from around the
+            // rift, in all directions, so most fly past the NPCs and are
+            // tested against all of them on every tick
+            for _ in w.live_shots()..200 {
+                k += 1;
+                let (x, y) = (3000 + (k * 97) % 3000, 3000 + (k * 61) % 3000);
+                let (vx, vy) = ((k * 37) % 6000 - 3000, (k * 53) % 6000 - 3000);
+                w.fire(Fire {
+                    pid: k % 20 + 1,
+                    fired: t - k % 10,
+                    at: (x, y),
+                    vel: (vx, vy),
+                    kind: if k % 10 == 0 {
+                        ProjectileKind::Bomb
+                    } else {
+                        ProjectileKind::Bullet
+                    },
+                    level: (k % 4) as u8,
+                    ..Fire::default()
+                });
+            }
+            w.hit((t % 24) as usize, t % 20 + 1, None, "bullet", 1);
+            w.step(black_box(t));
+            if t % 1000 == 0 {
+                w.take_events();
+            }
+        })
+    });
+}
+
+criterion_group!(benches, ticks, shots);
 criterion_main!(benches);

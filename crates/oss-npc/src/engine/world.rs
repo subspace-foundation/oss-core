@@ -2307,7 +2307,14 @@ fn shots(w: &mut World) {
         let part = h
             .part
             .map(|k| sv(list(n.d.get("part"))[k].get("id")).to_string());
-        hit(w, h.npc, h.pid, part, h.weapon, h.damage.min(MAX_HIT_DAMAGE));
+        hit(
+            w,
+            h.npc,
+            h.pid,
+            part,
+            h.weapon,
+            h.damage.min(MAX_HIT_DAMAGE),
+        );
     }
 }
 
