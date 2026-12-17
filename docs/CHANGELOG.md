@@ -6,7 +6,7 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ### oss-npc (npc 0.6.0 run inputs and the sustain check)
 
-**Additive, with one behaviour change in checking.** The vendored npc vectors move to subspace-extensions 4fd633e (npc 0.6.0, `vectors::NPC_VECTORS_COMMIT`). They add `run-host.json`, which oss-npc now runs.
+**Additive, with one behaviour change in checking.** The vendored npc vectors move to subspace-extensions 4fd633e (npc 0.6.0, `vectors::NPC_VECTORS_COMMIT`). They add `run-host.json`, which oss-npc now runs. The suite now has 144 `npc.check_npc_pack` cases and 46 `npc.run_npc` cases, so `oss-conformance vectors` runs 3,951 checks; the docs' counts are updated to match.
 
 - `run_npc` accepts the script entries `heal` (`npc`, `amount`) and `reset` (`npc`), which act as `World::heal` and `World::reset` do.
 - `JsonScripts` answers can fail. `{ "error": "failed" }` or `{ "error": "timeout" }` can be a condition's answer, one firing in a pattern's list, or a waypoint `{ tick, error }` that fails while it is the last one whose `tick` has come. Each failure gives `ScriptError::Failed` or `ScriptError::Timeout`.
