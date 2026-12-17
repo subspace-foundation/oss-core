@@ -5,7 +5,10 @@ impl Engine {
         if at.is_array() {
             return Some((n(&at[0]), n(&at[1])));
         }
-        let (kind, v) = self.places.get(a.area(s(at)))?;
+        let name = a.area(s(at));
+        let Some((kind, v)) = self.places.get(name) else {
+            return self.regions.get(name).map(|r| r.centre());
+        };
         Some(match kind.as_str() {
             "point" => (n(&v[0]), n(&v[1])),
             "polygon" => {
@@ -25,7 +28,10 @@ impl Engine {
     }
     pub(super) fn contains(&self, name: &str, pos: Point) -> bool {
         let Some((kind, v)) = self.places.get(name) else {
-            return false;
+            return self
+                .regions
+                .get(name)
+                .is_some_and(|r| r.contains(pos.0, pos.1));
         };
         let (x, y) = pos;
         let origin = (n(&v["x"]), n(&v["y"]));
