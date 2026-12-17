@@ -128,10 +128,32 @@ impl Engine {
             .iter()
             .map(|(id, (kind, v))| (id.clone(), (kind.clone(), v.to_json())))
             .collect();
+        // The map's regions, for names no pack place takes. The pixel form
+        // `{ x, y, w, h }` is a rect, as before; the tile form (npc 0.7.0) is a
+        // `Region`, which tests a point by its tile.
+        let mut regions = Map::new();
         for (k, v) in fields(&input["regions"]) {
-            places
-                .entry(k.clone())
-                .or_insert(("rect".into(), v.clone()));
+            if places.contains_key(k) {
+                continue;
+            }
+            if v.get("tiles").is_none() {
+                places.insert(k.clone(), ("rect".into(), v.clone()));
+                continue;
+            }
+            match crate::engine::Region::from_value(&Value::from_json(v)) {
+                Ok(r) => {
+                    regions.insert(k.clone(), r);
+                }
+                Err(e) => {
+                    return Err(vec![Problem {
+                        code: "bad_region",
+                        severity: Severity::Error,
+                        file: None,
+                        field: Some(format!("regions.{k}")),
+                        message: format!("region {k}: {e}"),
+                    }]);
+                }
+            }
         }
         let mut engine = Self {
             tick: 0,
@@ -160,6 +182,7 @@ impl Engine {
                 .map(|(k, v)| (k.clone(), v.to_json()))
                 .collect(),
             places,
+            regions,
             banners,
             warnings: report.problems,
             quests: Map::new(),
@@ -464,7 +487,8 @@ impl Engine {
 /// Run a checked pack through the inclusive final tick.
 ///
 /// `ticks` must be a whole number no more than [MAX_TICKS]; a negative one
-/// runs no ticks. Any other value is refused with a `bad_ticks` problem.
+/// runs no ticks. Any other value is refused with a `bad_ticks` problem, and
+/// a malformed tile-form region (npc 0.7.0) with a `bad_region` problem.
 pub fn run_quest_json(input: &J) -> J {
     let ticks = match input.get("ticks").filter(|t| !t.is_null()) {
         None => 0,
