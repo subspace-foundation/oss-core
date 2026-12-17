@@ -36,7 +36,7 @@ fn vectors_pass_in_process() {
         .count();
     assert_eq!(npc, 144, "npc check vectors");
     let run = cases.iter().filter(|c| c.group == "npc.run_npc").count();
-    assert_eq!(run, 46, "npc run vectors");
+    assert_eq!(run, 49, "npc run vectors");
 }
 
 #[test]

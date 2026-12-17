@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.6.1",
+  "spec_version": "0.7.0",
   "description": "run_npc: each behaviour kind and transition event.",
   "cases": [
     {
@@ -430,6 +430,1492 @@
               "state": "w",
               "phase": 0,
               "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "region-l-shape-wander",
+      "description": "wander in an L-shaped map region (two tile rectangles): draws that land in the missing quarter of its box are drawn again, so every point it stops at is inside the L, in both of its arms.",
+      "section": "random-numbers",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/drift.npc.toml": "format = 1\nid = \"drift\"\nname = \"Drift\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"wander\", region = \"ell\", speed = 400, pause_ms = 2000 } ]\n"
+        },
+        "regions": {
+          "ell": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ],
+              [
+                64,
+                84,
+                20,
+                20
+              ]
+            ]
+          }
+        },
+        "seed": 5,
+        "spawns": [
+          {
+            "npc": "drift",
+            "at": [
+              1100,
+              1100
+            ]
+          }
+        ],
+        "ticks": 3000,
+        "sample_every": 25
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "drift",
+              "x": 1100,
+              "y": 1100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1098,
+              "y": 1096,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 25,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 75,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 125,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 175,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1060,
+              "y": 1026,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 225,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1066,
+              "y": 1044,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1101,
+              "y": 1138,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 275,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1170,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 325,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1205,
+              "y": 1419,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 375,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 425,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 450,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 475,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 525,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1211,
+              "y": 1435,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 550,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1166,
+              "y": 1506,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 575,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 600,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 625,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 650,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 675,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 700,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 725,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 750,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1129,
+              "y": 1566,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 775,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1128,
+              "y": 1534,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 800,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1127,
+              "y": 1434,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 825,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1334,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 850,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 875,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 900,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 925,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 950,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 975,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1000,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1025,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1125,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1050,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1075,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1125,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1175,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1225,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1083,
+              "y": 1276,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1089,
+              "y": 1272,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1275,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1176,
+              "y": 1222,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1263,
+              "y": 1172,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1325,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1350,
+              "y": 1122,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1375,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1425,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1450,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1475,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1525,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1355,
+              "y": 1120,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1550,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1271,
+              "y": 1166,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1575,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1184,
+              "y": 1215,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1600,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1625,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1650,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1675,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1700,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1725,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1750,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1775,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1155,
+              "y": 1232,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1800,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1183,
+              "y": 1293,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1825,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1224,
+              "y": 1384,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1850,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1266,
+              "y": 1475,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1875,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1900,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1925,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1950,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 1975,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2000,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2025,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2050,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1285,
+              "y": 1517,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2075,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1268,
+              "y": 1463,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1237,
+              "y": 1368,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2125,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1207,
+              "y": 1273,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1177,
+              "y": 1177,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2175,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2225,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2275,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2325,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1160,
+              "y": 1124,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2375,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1177,
+              "y": 1164,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1217,
+              "y": 1256,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2425,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2450,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2475,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2525,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2550,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2575,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2600,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1248,
+              "y": 1326,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2625,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1225,
+              "y": 1316,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2650,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2675,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2700,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2725,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2750,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2775,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2800,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2825,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1136,
+              "y": 1280,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2850,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1135,
+              "y": 1283,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2875,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1126,
+              "y": 1383,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2900,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1116,
+              "y": 1483,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2925,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1107,
+              "y": 1582,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2950,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1105,
+              "y": 1607,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 2975,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1105,
+              "y": 1607,
+              "hp": 1000,
+              "state": "w"
+            },
+            {
+              "tick": 3000,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1105,
+              "y": 1607,
+              "hp": 1000,
+              "state": "w"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "drift",
+              "alive": true,
+              "x": 1105,
+              "y": 1607,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "region-hole-leash",
+      "description": "An NPC leashed to a ring-shaped map region (four tile rectangles around a hole) chases a pilot into the hole: leash fires when it enters the hole, though it is still inside the region's box.",
+      "section": "aggro-threat-and-leash",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"guard\"\naggro_radius = 600\nleash = { region = \"ring\" }\nstates = [\n  { id = \"guard\", kind = \"idle\" },\n  { id = \"fight\", kind = \"chase\", keep = [0, 20], speed = 300 },\n  { id = \"back\", kind = \"idle\" },\n]\non = [\n  { from = \"guard\", when = \"aggro\", to = \"fight\" },\n  { from = \"*\", when = \"leash\", to = \"back\" },\n]\n"
+        },
+        "regions": {
+          "ring": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                12
+              ],
+              [
+                64,
+                92,
+                40,
+                12
+              ],
+              [
+                64,
+                64,
+                12,
+                40
+              ],
+              [
+                92,
+                64,
+                12,
+                40
+              ]
+            ]
+          }
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1340,
+                "y": 1150
+              },
+              {
+                "tick": 300,
+                "x": 1340,
+                "y": 1340
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              1340,
+              1100
+            ]
+          }
+        ],
+        "ticks": 160,
+        "sample_every": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 1340,
+              "y": 1100,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "state",
+              "npc": 0,
+              "from": "guard",
+              "to": "fight",
+              "why": "aggro"
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1103,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1142,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1157,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1169,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1181,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1193,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1208,
+              "hp": 1000,
+              "state": "fight"
+            },
+            {
+              "tick": 136,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 136,
+              "ev": "state",
+              "npc": 0,
+              "from": "fight",
+              "to": "back",
+              "why": "leash"
+            },
+            {
+              "tick": 137,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 138,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 139,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 140,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1217,
+              "hp": 1000,
+              "state": "back"
+            },
+            {
+              "tick": 141,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 142,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 143,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 144,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 145,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 146,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 147,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 148,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 149,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 150,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 151,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 152,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 153,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 154,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 155,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 156,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 157,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 158,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 159,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 160,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1340,
+              "y": 1217,
+              "hp": 1000,
+              "state": "back"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 1340,
+              "y": 1217,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "back",
+              "phase": 0,
+              "target": 1
             }
           ]
         }
