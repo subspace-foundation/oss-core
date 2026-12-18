@@ -38,8 +38,9 @@
 //! `npc_death` triggers match too, crediting no one.
 //! A `near` naming an NPC id centres on the last [Trigger::NpcMove] for
 //! that id, and has none before one; quest spawns are named by `@ref`.
-//! An NPC id is dead after a death (npc 0.13.0): a second one does nothing
-//! until a [Trigger::NpcMove], or a [Trigger::NpcHp] above 0, brings it back.
+//! An NPC id of the pack is dead after a death (npc 0.13.0): a second one
+//! does nothing until a [Trigger::NpcMove], or a [Trigger::NpcHp] above 0,
+//! brings it back.
 //! Positions and distances use widened arithmetic, so no coordinate overflows.
 use crate::{
     CheckContext, Problem, Severity, Value,
