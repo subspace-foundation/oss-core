@@ -191,7 +191,7 @@ impl Engine {
                     // host's last npc_move for it, never a quest spawn of that id
                     match a.refs.get(id) {
                         Some(i) => self.npcs.get(i).map(|x| x.pos),
-                        None => self.named_npcs.get(id).and_then(|x| x.0),
+                        None => self.named_npcs.get(id).and_then(|x| x.pos),
                     }
                 } else {
                     self.point(a, &t["at"])

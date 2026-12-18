@@ -38,6 +38,9 @@
 //! `npc_death` triggers match too, crediting no one.
 //! A `near` naming an NPC id centres on the last [Trigger::NpcMove] for
 //! that id, and has none before one; quest spawns are named by `@ref`.
+//! An NPC id of the pack is dead after a death (npc 0.13.0): a second one
+//! does nothing until a [Trigger::NpcMove], or a [Trigger::NpcHp] above 0,
+//! brings it back.
 //! Positions and distances use widened arithmetic, so no coordinate overflows.
 use crate::{
     CheckContext, Problem, Severity, Value,
@@ -189,6 +192,26 @@ struct Player {
     day: Map<String, i64>,
     xp_day: Map<(String, usize), i64>,
 }
+/// An NPC the host reports by id (npc 0.12.0).
+#[derive(Clone, Copy)]
+struct Named {
+    /// The position of its last `npc_move`, none before one.
+    pos: Option<Point>,
+    /// Its health, from full, apart from any quest spawn of that id.
+    hp: i64,
+    /// Dead after a death (npc 0.13.0): a second one does nothing until an
+    /// `npc_move`, or an `npc_hp` above 0, brings it back.
+    dead: bool,
+}
+impl Default for Named {
+    fn default() -> Self {
+        Named {
+            pos: None,
+            hp: crate::engine::PPM,
+            dead: false,
+        }
+    }
+}
 struct Spawn {
     id: String,
     pos: Point,
@@ -222,9 +245,8 @@ pub struct Engine {
     npcs: Map<usize, Spawn>,
     spawned: usize,
     // NPCs the host reports by id (npc 0.12.0), limited to the ids in
-    // `known_npcs`: the position of its last `npc_move`, none before one, and
-    // its health, from full, apart from any quest spawn of that id.
-    named_npcs: Map<String, (Option<Point>, i64)>,
+    // `known_npcs`.
+    named_npcs: Map<String, Named>,
     known_npcs: Set<String>,
     // Live balls and flags by index: the attempt that spawned it, and its carrier.
     balls: Map<usize, (usize, Option<Pid>)>,
