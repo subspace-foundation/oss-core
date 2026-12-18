@@ -143,6 +143,8 @@ struct Attempt {
     entries: usize,
     pending: Option<usize>,
     done: bool,
+    // `@<ref>` names, an NPC's and a ball's or flag's in one map: the check
+    // binds each name of a file once, whatever spawns it, so they never meet.
     refs: Map<String, usize>,
     stats: Map<Pid, [i64; 3]>,
     timers: Map<String, (i64, i64)>,

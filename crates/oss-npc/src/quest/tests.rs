@@ -1050,7 +1050,7 @@ fn why_refused(engine: &mut Engine) -> Option<J> {
 }
 
 #[test]
-fn a_player_s_repeat_state_goes_with_them() {
+fn the_repeat_state_is_honoured_in_another_arena() {
     for (repeat, why) in [("always", "cooldown"), ("daily", "repeat")] {
         // arena A: the player completes the quest, then leaves
         let mut a = Engine::new(&repeating(repeat, 1_000_000)).unwrap();
@@ -1168,4 +1168,40 @@ fn a_past_end_converts_to_the_new_clock() {
     let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
     assert!(engine.set_run_state(1, &json!({"last_end": {"demo": 0}})));
     assert_eq!(why_refused(&mut engine), None);
+}
+
+#[test]
+fn one_ref_name_is_never_both_an_npc_and_a_ball() {
+    // The engine keeps NPC and ball refs in one map; that is sound because the
+    // check refuses a name bound twice in a file, in one stage or across two.
+    for (one, two) in [
+        (
+            r#"on_enter=[{do="spawn",npc="grunt",at=[100,100],ref="x"},{do="spawn_ball",at=[0,0],ref="x"}]"#,
+            "",
+        ),
+        (
+            r#"on_enter=[{do="spawn",npc="grunt",at=[100,100],ref="x"}]
+goals=[{id="g",on="signal",name="next"}]"#,
+            r#"
+[[stage]]
+id="two"
+on_enter=[{do="spawn_flag",at=[0,0],ref="x"}]"#,
+        ),
+    ] {
+        let quest = format!(
+            r#"format=1
+id="raid"
+name="Raid"
+start={{on="attach"}}
+[[stage]]
+id="one"
+{one}{two}"#
+        );
+        let data = json!({"files":{"server/quests/raid.quest.toml":quest,"server/npcs/grunt.npc.toml":GRUNT},"players":[{"pid":1}]});
+        let problems = Engine::new(&data).err().expect("refused");
+        assert!(
+            problems.iter().any(|p| p.code == "duplicate_id"),
+            "{problems:?}"
+        );
+    }
 }
