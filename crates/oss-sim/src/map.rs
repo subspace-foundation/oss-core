@@ -1,26 +1,44 @@
 //! Tile map used for collision. 1024×1024 tiles of 16×16 pixels; anything outside the
 //! map counts as solid wall.
 
+#![deny(missing_docs)]
+
 /// Map width/height in tiles.
 pub const MAP_TILES: usize = 1024;
 
 /// Well-known tile ids.
 pub mod tile {
+    /// Empty tile: passable floor, nothing drawn.
     pub const EMPTY: u8 = 0;
+    /// First door tile id; doors are 162..=169 and solid while closed.
     pub const FIRST_DOOR: u8 = 162;
+    /// Last door tile id; open doors become [`FLAG`].
     pub const LAST_DOOR: u8 = 169;
+    /// Turf flag tile (animated); open doors are set to this id.
     pub const FLAG: u8 = 170;
+    /// Safe-zone tile: ships on it cannot fire, take damage or be repelled.
     pub const SAFE: u8 = 171;
+    /// Soccer goal tile (animated).
     pub const GOAL: u8 = 172;
+    /// First fly-over tile id (173..=175); passable.
     pub const FIRST_FLY_OVER: u8 = 173;
+    /// Last fly-over tile id (173..=175).
     pub const LAST_FLY_OVER: u8 = 175;
+    /// First fly-under tile id (176..=190); passable.
     pub const FIRST_FLY_UNDER: u8 = 176;
+    /// Last fly-under tile id (176..=190).
     pub const LAST_FLY_UNDER: u8 = 190;
+    /// Small asteroid (animated).
     pub const ASTEROID_SMALL_1: u8 = 216;
+    /// Large asteroid (animated), 2×2 tiles.
     pub const ASTEROID_LARGE: u8 = 217;
+    /// Small asteroid, second kind (animated).
     pub const ASTEROID_SMALL_2: u8 = 218;
+    /// Space station (animated), 6×6 tiles.
     pub const SPACE_STATION: u8 = 219;
+    /// Wormhole (animated), 5×5 tiles; not solid.
     pub const WORMHOLE: u8 = 220;
+    /// Brick (placed by players at run time); solid until it expires.
     pub const BRICK: u8 = 250;
     /// Returned for coordinates outside the map.
     pub const OUTSIDE: u8 = 20;
@@ -66,8 +84,11 @@ pub const fn is_animated_object(id: u8) -> bool {
 /// An animated map object's top-left tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MapObject {
+    /// Tile x of the top-left tile.
     pub x: u16,
+    /// Tile y of the top-left tile.
     pub y: u16,
+    /// The object's tile id.
     pub id: u8,
 }
 
@@ -130,6 +151,7 @@ impl TileMap {
         (m, objects)
     }
 
+    /// The map's cells, row-major (`y * 1024 + x`).
     pub fn cells(&self) -> &[u8] {
         &self.tiles
     }
@@ -142,12 +164,14 @@ impl TileMap {
         self.tiles[y as usize * MAP_TILES + x as usize]
     }
 
+    /// Sets the tile at (x, y); coordinates outside the map are ignored.
     pub fn set(&mut self, x: i32, y: i32, id: u8) {
         if x >= 0 && y >= 0 && x < MAP_TILES as i32 && y < MAP_TILES as i32 {
             self.tiles[y as usize * MAP_TILES + x as usize] = id;
         }
     }
 
+    /// Whether the tile at (x, y) is solid; outside the map counts as solid.
     pub fn is_solid(&self, x: i32, y: i32) -> bool {
         is_solid_id(self.get(x, y))
     }

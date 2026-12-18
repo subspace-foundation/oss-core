@@ -12,6 +12,8 @@
 //! - Energy/recharge: recharge `r` is energy per 10 seconds, i.e. `r/1000` energy per
 //!   tick; energy is stored in milli-units ([`ENERGY_SCALE`]) so a tick adds `r`.
 
+#![deny(missing_docs)]
+
 /// Simulation rate.
 pub const TICKS_PER_SECOND: u32 = 100;
 /// Micro-pixels per pixel.
@@ -33,11 +35,14 @@ pub const UNIT_ONE: i32 = 1 << UNIT_BITS;
 /// Integer 2D vector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Vec2<T> {
+    /// x component.
     pub x: T,
+    /// y component.
     pub y: T,
 }
 
 impl<T> Vec2<T> {
+    /// Builds a vector from its x and y components.
     pub const fn new(x: T, y: T) -> Self {
         Self { x, y }
     }
@@ -183,9 +188,12 @@ pub const fn scale_unit(unit: Vec2<i32>, magnitude: i64) -> Vec2<i64> {
 pub struct Rng(u32);
 
 impl Rng {
+    /// New RNG with the given seed. Seed 0 is replaced by the fixed non-zero seed
+    /// `0x9E37_79B9`, because xorshift32 never leaves the all-zero state.
     pub const fn new(seed: u32) -> Self {
         Self(if seed == 0 { 0x9E37_79B9 } else { seed })
     }
+    /// Advances the state by one xorshift32 step and returns the new value.
     pub fn next_u32(&mut self) -> u32 {
         let mut x = self.0;
         x ^= x << 13;
