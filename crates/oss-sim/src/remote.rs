@@ -5,6 +5,8 @@
 //! (they bounce off walls but never respawn, warp or take damage locally); the weapons
 //! they fire are recreated from weapon packets so every client sees the same shots.
 
+#![deny(missing_docs)]
+
 use crate::fixed::{DIRECTION_HEADINGS, POS_SCALE, Pos, VEL_SCALE, Vec2, Vel, heading, scale_unit};
 use crate::ship::{Ship, ShipState, toggle};
 use crate::weapons::{ProjectileKind, shrap_seed, vel};
@@ -35,25 +37,38 @@ const SNAP_DISTANCE: i64 = 64 * POS_SCALE;
 /// What a weapon packet says was fired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteWeaponKind {
+    /// Bullet: dies on the first wall it hits.
     Bullet,
+    /// Bullet that bounces off walls instead of dying on impact.
     BouncingBullet,
+    /// Bomb: explodes on impact or when its life runs out.
     Bomb,
+    /// Bomb with a proximity fuse: also explodes near ships.
     ProximityBomb,
+    /// Repel: acts at once on the ship, pushing nearby ships away; no projectile.
     Repel,
+    /// Decoy: a bouncing projectile that flies on with the ship's velocity.
     Decoy,
+    /// Burst: a ring of bouncing shrapnel in all directions.
     Burst,
+    /// Thor missile: detonates near ships; the weapon level does not apply.
     Thor,
 }
 
+/// A weapon packet: the weapon a remote ship fired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteWeapon {
+    /// Which weapon was fired.
     pub kind: RemoteWeaponKind,
     /// 0..=3.
     pub level: u8,
     /// Multifire for bullets, mine for bombs.
     pub alternate: bool,
+    /// Shrapnel pieces the bomb releases when it explodes.
     pub shrap: u8,
+    /// Shrapnel weapon level, clamped to 0..=3.
     pub shrap_level: u8,
+    /// Whether the shrapnel bounces off walls.
     pub shrap_bouncing: bool,
 }
 
@@ -62,18 +77,25 @@ pub struct RemoteWeapon {
 pub struct RemoteState {
     /// Pixels.
     pub x: i32,
+    /// Pixels.
     pub y: i32,
     /// Pixels per 10 s.
     pub x_speed: i32,
+    /// Pixels per 10 s.
     pub y_speed: i32,
     /// 0..40.
     pub direction: u8,
+    /// [`toggle`] bits, as the server reports them.
     pub toggles: u8,
+    /// Bounty points; copied to the ship as reported.
     pub bounty: u32,
+    /// Current energy in points, or `None` if the report carries none (the ship
+    /// keeps its current energy).
     pub energy: Option<u32>,
 }
 
 impl World {
+    /// Index of the ship with this id, or `None` if there is none.
     pub fn ship_index(&self, id: u16) -> Option<usize> {
         self.ships.iter().position(|s| s.id == id)
     }
@@ -94,6 +116,7 @@ impl World {
         self.ships.len() - 1
     }
 
+    /// Removes every ship with this id.
     pub fn remove_ship(&mut self, id: u16) {
         self.ships.retain(|s| s.id != id);
     }
