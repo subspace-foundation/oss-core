@@ -277,6 +277,98 @@ impl Engine {
         Ok(engine)
     }
 
+    // The player leaves every attempt they are in, as `leave_arena` does.
+    fn leave(&mut self, pid: Pid) {
+        let Some(p) = self.players.get_mut(&pid) else {
+            return;
+        };
+        p.present = false;
+        for i in 0..self.running.len() {
+            if !self.running[i].members.contains(&pid) || self.running[i].done {
+                continue;
+            }
+            let mut a = std::mem::take(&mut self.running[i]);
+            a.members.retain(|&m| m != pid);
+            self.emit("leave", json!({"inst":a.id,"pid":pid,"why":"left"}));
+            if let Some(p) = self.players.get_mut(&pid) {
+                p.data["quests"][a.name()] = "failed".into();
+                p.last.insert(a.name().into(), self.tick);
+            }
+            if a.members.is_empty() && a.q["kind"] == "quest" {
+                self.end(&mut a, false, json!({"silent":true}))
+            }
+            self.running[i] = a;
+        }
+    }
+
+    /// Add a player who joins the arena, with the same form and defaults as a
+    /// `run_quest` input player: `name`, `ship`, `freq`, an optional `track`,
+    /// and the ledger fields [Engine::set_player_data] can later replace.
+    /// A player added before the first [Engine::step] is the same as one given
+    /// in the input. Returns `false`, changing nothing, if `pid` is already here.
+    pub fn add_player(&mut self, pid: i64, data: &J) -> bool {
+        if self.players.contains_key(&pid) {
+            return false;
+        }
+        let mut data = data.clone();
+        if data.is_object() {
+            data["pid"] = pid.into();
+        }
+        self.players.insert(pid, Player::new(pid, data));
+        true
+    }
+
+    /// Remove a player who left the arena. They leave every attempt they are
+    /// in, as with a `leave_arena` trigger (events come from the next
+    /// [Engine::take_events]), and then are forgotten with their run state, so
+    /// a later trigger naming them does nothing. Returns `false` if `pid` is
+    /// not here.
+    pub fn remove_player(&mut self, pid: i64) -> bool {
+        if !self.players.contains_key(&pid) {
+            return false;
+        }
+        self.leave(pid);
+        self.players.remove(&pid);
+        self.inside.retain(|(p, _)| *p != pid);
+        self.queue.retain(|(_, p)| *p != pid);
+        true
+    }
+
+    /// Replace the ledger fields the zone owns: `level`, `xp`, `credits`,
+    /// `flags`, `standing`, `quests`, `titles`, `looks`, `banners`, `wearing`
+    /// and `items`. Only the fields `data` has are replaced, and one of the
+    /// wrong form gets its default, as in an input player. The engine's own
+    /// run state (repeat times, daily XP and `records`) is kept. Returns
+    /// `false` if `pid` is not here.
+    pub fn set_player_data(&mut self, pid: i64, data: &J) -> bool {
+        let Some(p) = self.players.get_mut(&pid) else {
+            return false;
+        };
+        let defaults = Player::new(pid, json!({ "pid": pid })).data;
+        for k in LEDGER {
+            if let Some(v) = data.get(k) {
+                let d = &defaults[k];
+                p.data[k] = if v.is_null()
+                    || (d.is_array() && !v.is_array())
+                    || (d.is_object() && !v.is_object())
+                {
+                    d.clone()
+                } else {
+                    v.clone()
+                };
+            }
+        }
+        true
+    }
+
+    /// Set the arena's clock, in seconds since the Unix epoch, as of the
+    /// current tick; it then advances with the ticks, one second per 100. A
+    /// host sets it before the first [Engine::step], as `run_quest`'s `clock`,
+    /// and may set it again to follow the real time for `daily` repeats.
+    pub fn set_clock(&mut self, unix_seconds: i64) {
+        self.clock = unix_seconds.saturating_sub(self.tick / 100);
+    }
+
     fn update_input(&mut self, e: &mut J) -> bool {
         let pid = n(&e["pid"]);
         let kind = s(&e["ev"]);
@@ -303,25 +395,7 @@ impl Engine {
                 "respawn" => p.alive = true,
                 "ship_change" => p.data["ship"] = e["ship"].clone(),
                 "enter_arena" => p.present = true,
-                "leave_arena" => {
-                    p.present = false;
-                    for i in 0..self.running.len() {
-                        if !self.running[i].members.contains(&pid) || self.running[i].done {
-                            continue;
-                        }
-                        let mut a = std::mem::take(&mut self.running[i]);
-                        a.members.retain(|&m| m != pid);
-                        self.emit("leave", json!({"inst":a.id,"pid":pid,"why":"left"}));
-                        if let Some(p) = self.players.get_mut(&pid) {
-                            p.data["quests"][a.name()] = "failed".into();
-                            p.last.insert(a.name().into(), self.tick);
-                        }
-                        if a.members.is_empty() && a.q["kind"] == "quest" {
-                            self.end(&mut a, false, json!({"silent":true}))
-                        }
-                        self.running[i] = a;
-                    }
-                }
+                "leave_arena" => self.leave(pid),
                 _ => (),
             }
         }
@@ -523,9 +597,21 @@ pub fn run_quest_json(input: &J) -> J {
         Some(t) => t,
         None => return refused(),
     };
-    let Ok(mut engine) = Engine::new(input) else {
+    let Ok(engine) = Engine::new(input) else {
         return refused();
     };
+    run(engine, input, ticks)
+}
+
+// The ledger fields the zone owns, which [Engine::set_player_data] replaces.
+pub(super) const LEDGER: [&str; 11] = [
+    "level", "xp", "credits", "flags", "standing", "quests", "titles", "looks", "banners",
+    "wearing", "items",
+];
+
+// Step an engine through a run input's script for `ticks`, and give the
+// run_quest output.
+pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));
     let mut entries = script.into_iter().peekable();

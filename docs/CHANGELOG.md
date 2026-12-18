@@ -4,6 +4,19 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (the quest engine's live-host API)
+
+**New: a host can keep one quest `Engine` per arena for the arena's life.** Before, an engine had only the players and clock of its input, as `run_quest` needs. Players and a clock given through these calls before the first tick give the same run as the same values in the input. A test checks this on every accepted `run_quest` vector.
+
+- **`Engine::add_player(pid, data)`** adds a player who joins. `data` takes the form and defaults of a `run_quest` input player. It returns `false`, changing nothing, if the player is already there.
+- **`Engine::remove_player(pid)`** removes a player who left. They leave their attempts as with `leave_arena`, then are forgotten with their run state, so a later trigger naming them does nothing.
+- **`Engine::set_player_data(pid, data)`** replaces the ledger fields the zone owns: level, xp, credits, flags, standing, quests, titles, looks, banners, wearing and items.
+  - Only the fields given are replaced, and a field of the wrong form gets its default.
+  - The engine's own run state is kept: repeat times, daily XP and `records`.
+  - A host applies the engine's change events to its ledger, then sends the zone's changes here.
+- **`Engine::set_clock(unix_seconds)`** sets the clock as of the current tick; it then advances one second per 100 ticks.
+- **`oss-conformance`:** `vectors/npc-blobs.txt` records the git blob id of every vendored npc and quest vector file. A test checks the files against it, so a reviewer can compare it with `git ls-tree` at `NPC_VECTORS_COMMIT`.
+
 ### oss-npc, oss-conformance (npc 0.11.0: when a quest NPC is forgotten)
 
 **Behaviour change: a quest NPC outlives its attempt while it is alive.** The vendored npc and quest vectors move to subspace-extensions 59c70f6 (npc 0.11.0, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. 6 `run_quest` cases are new and no earlier case changes. The quest engine passes all 82 `run_quest` cases. `oss-conformance vectors` still runs 4,072 checks, because it does not run `run_quest` cases.
@@ -11,7 +24,7 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 - **Kept while alive.** Before, the quest `Engine` freed every NPC an attempt spawned when the attempt ended. Now a live one is kept: it keeps its index, id and hp, and a `Kill` or `NpcDeath` naming it still fires triggers.
 - **Forgotten once gone and its attempt over.** A quest NPC is gone once a `despawn` action names it by `@ref`, or a `Kill` or `NpcDeath` names its index. It is forgotten at the end of the first tick in which it is gone and its attempt is not running. Before, a despawned NPC was freed at the end of its tick even while its attempt ran. Now `@ref` and `npc_hp:@ref` still read it until the attempt ends.
 - **Ignored.** A trigger naming a forgotten index does nothing, as one naming an index not yet made does. A second `Kill` or `NpcDeath` on an NPC already dead also does nothing.
-- **What a host must do.** An `NpcHp` of 0 is not a death, and the NPC stays alive and kept. A host sends `NpcDeath` when an NPC's health reaches 0, or its quest NPCs are never forgotten.
+- **What a host must do.** An `NpcHp` of 0 is not a death, and the NPC stays alive and kept. A host sends `NpcDeath` when an NPC's health reaches 0. Without it the NPC stays kept unless a `despawn` names it by `@ref`.
 - **Memory.** The engine's quest NPCs are bounded by the live NPCs plus those of running attempts. Indices are never reused.
 
 ### oss-npc, oss-conformance (npc 0.10.0: run-input bounds, references and member forms)
