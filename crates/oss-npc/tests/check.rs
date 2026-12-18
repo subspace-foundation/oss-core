@@ -148,6 +148,10 @@ on_enter = [ {{ {action} }} ]
     );
     let pack = parse_pack([
         ("server/quests/q.quest.toml".to_string(), quest),
+        (
+            "server/places.toml".to_string(),
+            "[path]\nvault_door = [[9900, 1880], [10100, 1880]]".to_string(),
+        ),
         (PATH.to_string(), npc("", "")),
     ]);
     check(&pack, ctx)
@@ -191,6 +195,8 @@ fn bricks_require_a_path() {
         ctx.regions = None;
         assert!(quest_action(&action, &ctx).is_empty());
         ctx.regions = Some(["home".to_string()].into());
+        let valid = format!("do='{name}', id='vault_door'");
+        assert!(quest_action(&valid, &ctx).is_empty());
         let p = quest_action(&action, &ctx);
         assert_eq!(
             (p[0].code, &p[0].severity),

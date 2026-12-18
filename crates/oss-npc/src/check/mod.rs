@@ -472,9 +472,7 @@ fn message(code: &str) -> &'static str {
         "phase_no_end" => {
             "{f} needs until_hp, until_parts or until_ms: only the last phase may run to the end."
         }
-        "bad_number" => {
-            "{f} \"{v}\" must be a whole number from {lo} to {hi}, written as text."
-        }
+        "bad_number" => "{f} \"{v}\" must be a whole number from {lo} to {hi}, written as text.",
         "bad_size" => {
             "{f} \"{v}\" is not a size: use a whole number, or \"party\" with +, - or * and a whole number."
         }
