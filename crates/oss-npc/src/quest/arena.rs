@@ -457,7 +457,7 @@ impl Engine {
 
     fn update_input(&mut self, e: &mut J) -> bool {
         let pid = n(&e["pid"]);
-        let kind = s(&e["ev"]);
+        let kind = &*s(&e["ev"]).to_string();
         // npc 0.10.0: an entry whose ev lists npc, naming an index the run has
         // not made yet, does nothing; npc 0.11.0: nor does one naming an index
         // it has forgotten, or a second death of an NPC already dead
@@ -475,6 +475,11 @@ impl Engine {
                 x.gone = true;
             }
         }
+        // npc 0.12.0: a kill is also the NPC's death, one event that `npc_death`
+        // triggers match too, crediting no one
+        if kind == "kill" && !e["npc"].is_null() {
+            e["_death"] = true.into();
+        }
         if let Some(p) = self.players.get_mut(&pid) {
             match kind {
                 "death" => p.alive = false,
@@ -491,39 +496,36 @@ impl Engine {
                 return false;
             }
             "npc_move" | "npc_hp" => {
-                // Only NPC ids the pack defines or its quests name are tracked.
-                let mut other = Spawn {
-                    id: String::new(),
-                    pos: (0, 0),
-                    hp: crate::engine::PPM,
-                    inst: None,
-                    gone: false,
-                    dead: false,
-                };
-                let x = if let Some(id) = e["npc"].as_str() {
-                    if self.known_npcs.contains(id) {
-                        self.named_npcs.entry(id.into()).or_insert_with(|| Spawn {
-                            id: id.into(),
-                            ..other
-                        })
+                // npc 0.12.0: an NPC reported by id is kept only for the ids
+                // the pack defines or its quests name; an npc_hp gives it no
+                // position, and one for any other id reads its old health as full
+                let mut other = (None, crate::engine::PPM);
+                let (pos, hp) = if let Some(id) = e["npc"].as_str() {
+                    let x = if self.known_npcs.contains(id) {
+                        self.named_npcs.entry(id.into()).or_insert(other)
                     } else {
                         &mut other
-                    }
+                    };
+                    (&mut x.0, &mut x.1)
                 } else if let Some(x) = e["npc"]
                     .as_u64()
                     .and_then(|i| self.npcs.get_mut(&(i as usize)))
                 {
-                    x
+                    if kind == "npc_move" {
+                        x.pos = (n(&e["x"]), n(&e["y"]));
+                        return false;
+                    }
+                    (&mut None, &mut x.hp)
                 } else {
                     return false;
                 };
                 if kind == "npc_move" {
-                    x.pos = (n(&e["x"]), n(&e["y"]));
+                    *pos = Some((n(&e["x"]), n(&e["y"])));
                     return false;
                 }
-                e["old"] = x.hp.into();
-                x.hp = fixed(&e["hp"]);
-                e["new"] = x.hp.into();
+                e["old"] = (*hp).into();
+                *hp = fixed(&e["hp"]);
+                e["new"] = (*hp).into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
                 if let Some((_, b)) = e["ball"]
@@ -633,7 +635,8 @@ impl Engine {
                     self.matches(None, start, e)
                 };
                 if matches {
-                    let pid = e["pid"].as_i64();
+                    // npc 0.12.0: a kill's death, like an npc_death entry, has no player
+                    let pid = e["pid"].as_i64().filter(|_| start["on"] != "npc_death");
                     if pid.is_none() && yes(&q["auto_join"]) {
                         let ids: Vec<_> = self
                             .players

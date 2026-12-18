@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.11.0",
+  "spec_version": "0.12.0",
   "description": "run_quest: triggers, goal modifiers, timers, world flags and lasting results one by one.",
   "cases": [
     {

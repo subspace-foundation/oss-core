@@ -78,7 +78,8 @@ impl Engine {
                     .is_some_and(|c| close(c, p.pos, n(&a.q["join_range"]))))
     }
     pub(super) fn matches(&self, a: Option<&Attempt>, t: &J, e: &J) -> bool {
-        if t["on"] != e["ev"] {
+        // npc 0.12.0: a kill is also the NPC's death, which npc_death triggers match
+        if t["on"] != e["ev"] && !(t["on"] == "npc_death" && e["_death"] == true) {
             return false;
         }
         let reference = |key: &str| {
@@ -136,7 +137,8 @@ impl Engine {
     }
 
     fn fires(&self, a: &mut Attempt, i: usize, t: &J, e: &J) -> Vec<Option<Pid>> {
-        let pid = e["pid"].as_i64();
+        // npc 0.12.0: a kill's death credits no one
+        let pid = e["pid"].as_i64().filter(|_| t["on"] != "npc_death");
         if pid.is_some_and(|m| !a.members.contains(&m)) {
             return vec![];
         }
@@ -183,12 +185,12 @@ impl Engine {
             "elapsed" if tick && self.tick - a.since == seconds => return vec![None],
             "near" if tick => {
                 let centre = if let Some(id) = t["npc"].as_str() {
-                    a.refs
-                        .get(id)
-                        .and_then(|i| self.npcs.get(i))
-                        .or_else(|| self.named_npcs.get(id))
-                        .or_else(|| self.npcs.values().find(|x| x.id == id))
-                        .map(|x| x.pos)
+                    // npc 0.12.0: a quest spawn by its @ref; an NPC id is the
+                    // host's last npc_move for it, never a quest spawn of that id
+                    match a.refs.get(id) {
+                        Some(i) => self.npcs.get(i).map(|x| x.pos),
+                        None => self.named_npcs.get(id).and_then(|x| x.0),
+                    }
                 } else {
                     self.point(a, &t["at"])
                 };

@@ -34,6 +34,10 @@
 //! by `@ref`.
 //! Spawn indices are never reused, so a later host event about a forgotten
 //! spawn is ignored, and a trigger or condition no longer sees it.
+//! A [Trigger::Kill] is also the NPC's death (npc 0.12.0): one event, which
+//! `npc_death` triggers match too, crediting no one.
+//! A `near` naming an NPC id centres on the last [Trigger::NpcMove] for
+//! that id, and has none before one; quest spawns are named by `@ref`.
 //! Positions and distances use widened arithmetic, so no coordinate overflows.
 use crate::{
     CheckContext, Problem, Severity, Value,
@@ -217,8 +221,10 @@ pub struct Engine {
     // `spawned` and `balls_made` count every index handed out, never reused.
     npcs: Map<usize, Spawn>,
     spawned: usize,
-    // Host-reported pack NPCs, limited to the ids in `known_npcs`.
-    named_npcs: Map<String, Spawn>,
+    // NPCs the host reports by id (npc 0.12.0), limited to the ids in
+    // `known_npcs`: the position of its last `npc_move`, none before one, and
+    // its health, from full, apart from any quest spawn of that id.
+    named_npcs: Map<String, (Option<Point>, i64)>,
     known_npcs: Set<String>,
     // Live balls and flags by index: the attempt that spawned it, and its carrier.
     balls: Map<usize, (usize, Option<Pid>)>,
