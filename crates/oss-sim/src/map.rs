@@ -38,7 +38,7 @@ pub mod tile {
     pub const SPACE_STATION: u8 = 219;
     /// Wormhole (animated), 5×5 tiles; not solid.
     pub const WORMHOLE: u8 = 220;
-    /// Brick (placed by players at run time); solid until it expires.
+    /// Brick (placed by players at run time); solid to other teams until it expires.
     pub const BRICK: u8 = 250;
     /// Returned for coordinates outside the map.
     pub const OUTSIDE: u8 = 20;
