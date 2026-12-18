@@ -1151,7 +1151,9 @@ fn leaving_and_rejoining_one_arena_keeps_the_repeat_state() {
 
 #[test]
 fn a_past_end_converts_to_the_new_clock() {
-    // the end was 30 s before this engine's clock: 300 s of the cooldown remain
+    // the end was 300 s before this engine's clock: 300 s of the cooldown remain,
+    // so a start is refused up to tick 29,999 and allowed at 30,000
+    // (`why_refused` steps once, checking the tick it starts at)
     let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
     assert!(engine.set_run_state(1, &json!({"last_end": {"demo": 1_999_700}})));
     assert_eq!(engine.players[&1].last["demo"], -30_000);
@@ -1160,7 +1162,7 @@ fn a_past_end_converts_to_the_new_clock() {
         engine.step([]);
     }
     assert_eq!(why_refused(&mut engine), Some(json!("cooldown")));
-    engine.step([]);
+    assert_eq!(engine.tick, 30_000);
     assert_eq!(why_refused(&mut engine), None);
     // an end long before, beyond the cooldown, does not block
     let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
