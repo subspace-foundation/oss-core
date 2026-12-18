@@ -367,7 +367,7 @@ fn a_second_death_does_nothing() {
     // npc 0.11.0: a second death of an NPC already dead, its attempt still
     // running, counts toward no trigger.
     let mut engine = Engine::new(&spawning_event_with(
-        "",
+        r#"{on="kill",npc="grunt",do=[{do="signal",name="killed"}]}"#,
         r#"{id="dead",on="npc_death",npc="grunt",count=2}"#,
     ))
     .unwrap();
@@ -382,7 +382,7 @@ fn a_second_death_does_nothing() {
             .take_events()
             .into_iter()
             .map(Event::into_json)
-            .filter(|e| e["ev"] == "goal" || e["ev"] == "complete")
+            .filter(|e| e["ev"] == "goal" || e["ev"] == "complete" || e["name"] == "killed")
             .collect()
     };
     engine.step([Trigger::NpcDeath { npc: Npc::Spawn(0) }]);

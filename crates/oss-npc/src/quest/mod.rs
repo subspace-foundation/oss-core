@@ -8,9 +8,15 @@
 //! A goal's optional `sustain` duration counts consecutive qualifying seconds
 //! (1–86400) per player, resetting when a tick is missed.
 //!
-//! The NPCs, balls and flags an attempt spawns are forgotten at the end of the
-//! tick in which the attempt ends, and an NPC also at the end of the tick in
-//! which a `despawn` names it by `@ref`. Until then they behave as before.
+//! The balls and flags an attempt spawns are forgotten at the end of the tick
+//! in which the attempt ends. An NPC it spawns (npc 0.11.0) is kept while it
+//! is alive, even after its attempt ends, so a kill on it still counts. It is
+//! forgotten at the end of the first tick in which it is gone (a `despawn`
+//! named it by `@ref`, or a [Trigger::Kill] or [Trigger::NpcDeath] named its
+//! index) and its attempt is not running; until then `@ref` still reads it.
+//! A second `Kill` or `NpcDeath` on an NPC already dead does nothing. A
+//! [Trigger::NpcHp] of 0 is not a death, so a host sends `NpcDeath` when an
+//! NPC's health reaches 0, or its quest NPCs are never forgotten.
 //! Spawn indices are never reused, so a later host event about a forgotten
 //! spawn is ignored, and a trigger or condition no longer sees it.
 //! Positions and distances use widened arithmetic, so no coordinate overflows.
