@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.12.0",
+  "spec_version": "0.13.0",
   "description": "run_quest: the five example quests and world events, played through.",
   "cases": [
     {
@@ -5520,7 +5520,7 @@
     },
     {
       "id": "second-death-does-nothing",
-      "description": "While escort runs, its raider is killed twice: the second kill does nothing, so a goal of two kills is not met: its progress is one kill, at the first (since 0.11.0).",
+      "description": "While escort runs, its raider is killed twice: the second kill does nothing, so a goal of two kills is not met: the goal records one kill, at tick 40 (since 0.11.0).",
       "section": "running-quests",
       "op": "run_quest",
       "input": {
@@ -7791,6 +7791,1105 @@
               "pid": null,
               "count": 1,
               "met": true
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-kill-then-death-is-one-death",
+      "description": "A kill on the smuggler by id, then an npc_death for it: the kill was its death, so the npc_death does nothing and the death rule signals once (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          },
+          {
+            "tick": 50,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-hp-0-does-not-bring-it-back",
+      "description": "A kill on the smuggler by id, an npc_hp of 0 for it and an npc_death, in one tick: health 0 leaves it dead, so the npc_death does nothing (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          },
+          {
+            "tick": 40,
+            "ev": "npc_hp",
+            "npc": "smuggler",
+            "hp": 0
+          },
+          {
+            "tick": 40,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-move-brings-it-back",
+      "description": "The smuggler dies by id, the host moves it, then a player kills it: the move brought it back, so the kill is a second death (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          },
+          {
+            "tick": 50,
+            "ev": "npc_move",
+            "npc": "smuggler",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "tick": 60,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            },
+            {
+              "tick": 60,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-hp-brings-it-back",
+      "description": "The smuggler dies by id, the host reports its health as 0.5, then a player kills it: health above 0 brought it back, so the kill is a second death (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          },
+          {
+            "tick": 50,
+            "ev": "npc_hp",
+            "npc": "smuggler",
+            "hp": 0.5
+          },
+          {
+            "tick": 60,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            },
+            {
+              "tick": 60,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-revival-then-kill-in-one-tick",
+      "description": "The smuggler dies by id; later, in one tick, the host reports its health as 0.5 and a player kills it: entries apply in input order, so the report brings it back and the kill is a second death (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          },
+          {
+            "tick": 50,
+            "ev": "npc_hp",
+            "npc": "smuggler",
+            "hp": 0.5
+          },
+          {
+            "tick": 50,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            },
+            {
+              "tick": 50,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-death-then-revival-in-one-tick",
+      "description": "In one tick a player kills the smuggler by id and the host then reports its health as 0.5: entries apply in input order, so it ends the tick alive and a later npc_death is a second death (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          },
+          {
+            "tick": 40,
+            "ev": "npc_hp",
+            "npc": "smuggler",
+            "hp": 0.5
+          },
+          {
+            "tick": 50,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            },
+            {
+              "tick": 50,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-hp-0-is-not-a-death",
+      "description": "The host reports the smuggler's health as 0 by id, with no report before, then an npc_death: health 0 is not a death, so the npc_death is its first and the death rule signals (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "npc_hp",
+            "npc": "smuggler",
+            "hp": 0
+          },
+          {
+            "tick": 50,
+            "ev": "npc_death",
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 50,
+              "ev": "action",
+              "inst": 0,
+              "do": "signal",
+              "name": "fell"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "other-id-death-is-never-a-second-death",
+      "description": "Two kills name an NPC id the pack does not have: the run keeps no state for it, so the second kill still counts toward a kill goal of two (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\n\ngoals = [ { id = \"g\", on = \"kill\", count = 2 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "ghost"
+          },
+          {
+            "tick": 50,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "ghost"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "goal",
+              "inst": 0,
+              "goal": "g",
+              "pid": 1,
+              "count": 1,
+              "met": false
+            },
+            {
+              "tick": 50,
+              "ev": "goal",
+              "inst": 0,
+              "goal": "g",
+              "pid": 1,
+              "count": 2,
+              "met": true
+            },
+            {
+              "tick": 50,
+              "ev": "complete",
+              "inst": 0,
+              "quest": "meet",
+              "pids": [
+                1
+              ]
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "done"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "id-kill-leaves-the-position",
+      "description": "The smuggler is reported far away, then a player kills it by id, then the player is moved next to the report: a kill, its first death, leaves the position, so the near fires (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\n\ngoals = [ { id = \"g\", on = \"near\", npc = \"smuggler\", radius = 100 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              },
+              {
+                "tick": 89,
+                "x": 1000,
+                "y": 1000
+              },
+              {
+                "tick": 90,
+                "x": 3000,
+                "y": 3050
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 10,
+            "ev": "npc_move",
+            "npc": "smuggler",
+            "x": 3000,
+            "y": 3000
+          },
+          {
+            "tick": 20,
+            "ev": "kill",
+            "pid": 1,
+            "npc": "smuggler"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 90,
+              "ev": "goal",
+              "inst": 0,
+              "goal": "g",
+              "pid": 1,
+              "count": 1,
+              "met": true
+            },
+            {
+              "tick": 90,
+              "ev": "complete",
+              "inst": 0,
+              "quest": "meet",
+              "pids": [
+                1
+              ]
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 1,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "meet": "done"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "only-a-kill-is-a-death",
+      "description": "An attach entry carrying npc and a _death member: only a kill is also a death, whatever members an entry carries, so the death rule does not signal (since 0.13.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/meet.quest.toml": "format = 1\nid = \"meet\"\nname = \"The Meeting\"\nstart = { on = \"attach\" }\n[[stage]]\nid = \"one\"\nrules = [ { on = \"npc_death\", npc = \"smuggler\", do = [ { do = \"signal\", name = \"fell\" } ] } ]\ngoals = [ { id = \"g\", on = \"signal\", name = \"never\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "ticks": 200,
+        "script": [
+          {
+            "tick": 0,
+            "ev": "attach",
+            "pid": 1
+          },
+          {
+            "tick": 40,
+            "ev": "attach",
+            "pid": 1,
+            "npc": "smuggler",
+            "_death": true
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "start",
+              "quest": "meet",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 0,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "one"
+            },
+            {
+              "tick": 40,
+              "ev": "refused",
+              "quest": "meet",
+              "pid": 1,
+              "why": "active"
             }
           ],
           "players": [

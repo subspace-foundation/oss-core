@@ -4,13 +4,20 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (quests follow npc 0.13.0)
+
+The vendored npc and quest vectors are now at subspace-extensions `065e9f5` (npc 0.13.0).
+
+- **An NPC named by id is dead after a `Trigger::Kill` or `Trigger::NpcDeath` naming it.** A second one does nothing until a `Trigger::NpcMove`, or a `Trigger::NpcHp` above 0, brings it back. An `NpcHp` of 0 leaves it dead, so a `Kill`, an `NpcHp` of 0 and an `NpcDeath` for one NPC give one death. Only the pack's NPC ids keep this state.
+- **Deaths and revivals apply in the order the host sends them, within a tick too.** A revival followed by a death in the same tick is a second death. A death followed by an `NpcHp` above 0 leaves the NPC alive.
+
 ### oss-npc (quests follow npc 0.12.0)
 
 The vendored npc and quest vectors are now at subspace-extensions `1dd3252` (npc 0.12.0). Hosts sending quest triggers need to know three changes:
 
 - **A `near` naming an NPC id centres on the last `Trigger::NpcMove` the host sent for that id**, and has no centre before one. It never falls back to a quest spawn of that id, which a `near` names only by `@ref`. Before, a `near` by id could centre on the first spawn with that id, even a dead one.
 - **A `Trigger::NpcHp` naming an id sets that id's health and gives it no position.** The health starts at 1 and is kept apart from any spawn's health. Before, it created the NPC at (0, 0), where a `near` on it could fire.
-- **A `Trigger::Kill` is also the NPC's death.** It is one event: `kill` triggers match it and credit the killer, and `npc_death` triggers match it too and credit no one. A stage's rules and goals all see it once, unless a rule's stage change comes first. A quest started by an `npc_death` start trigger has no starting player, as with `Trigger::NpcDeath`, so with `auto_join` it starts for everyone present. A host no longer sends an `NpcDeath` after a `Kill`; for a quest spawn, one sent anyway does nothing.
+- **A `Trigger::Kill` is also the NPC's death.** It is one event: `kill` triggers match it and credit the killer, and `npc_death` triggers match it too and credit no one. A stage's rules and goals all see it once, unless a rule's stage change comes first. A quest started by an `npc_death` start trigger has no starting player, as with `Trigger::NpcDeath`, so with `auto_join` it starts for everyone present. A host no longer needs to send an `NpcDeath` after a `Kill`; one sent anyway does nothing (for an NPC named by id, since npc 0.13.0, below).
 
 ### oss-npc (the quest engine's live-host API)
 

@@ -475,6 +475,19 @@ impl Engine {
                 x.gone = true;
             }
         }
+        // npc 0.13.0: an NPC id the run keeps is dead after a death, and a
+        // second one does nothing until a report brings it back; entries apply
+        // in input order, within a tick too
+        if matches!(kind, "npc_death" | "kill")
+            && let Some(id) = e["npc"].as_str()
+            && self.known_npcs.contains(id)
+        {
+            let x = self.named_npcs.entry(id.into()).or_default();
+            if x.dead {
+                return false;
+            }
+            x.dead = true;
+        }
         if let Some(p) = self.players.get_mut(&pid) {
             match kind {
                 "death" => p.alive = false,
@@ -494,14 +507,24 @@ impl Engine {
                 // npc 0.12.0: an NPC reported by id is kept only for the ids
                 // the pack defines or its quests name; an npc_hp gives it no
                 // position, and one for any other id reads its old health as full
-                let mut other = (None, crate::engine::PPM);
-                let (pos, hp) = if let Some(id) = e["npc"].as_str() {
+                let mut other = Named::default();
+                let hp = if let Some(id) = e["npc"].as_str() {
                     let x = if self.known_npcs.contains(id) {
-                        self.named_npcs.entry(id.into()).or_insert(other)
+                        self.named_npcs.entry(id.into()).or_default()
                     } else {
                         &mut other
                     };
-                    (&mut x.0, &mut x.1)
+                    // npc 0.13.0: a move, or health above 0, brings a dead id back
+                    if kind == "npc_move" {
+                        x.pos = Some((n(&e["x"]), n(&e["y"])));
+                        x.dead = false;
+                        return false;
+                    }
+                    let new = fixed(&e["hp"]);
+                    if new > 0 {
+                        x.dead = false;
+                    }
+                    &mut x.hp
                 } else if let Some(x) = e["npc"]
                     .as_u64()
                     .and_then(|i| self.npcs.get_mut(&(i as usize)))
@@ -510,14 +533,10 @@ impl Engine {
                         x.pos = (n(&e["x"]), n(&e["y"]));
                         return false;
                     }
-                    (&mut None, &mut x.hp)
+                    &mut x.hp
                 } else {
                     return false;
                 };
-                if kind == "npc_move" {
-                    *pos = Some((n(&e["x"]), n(&e["y"])));
-                    return false;
-                }
                 e["old"] = (*hp).into();
                 *hp = fixed(&e["hp"]);
                 e["new"] = (*hp).into();
