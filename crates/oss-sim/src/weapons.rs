@@ -3,6 +3,8 @@
 //!
 //! Behaviour follows the Continuum client as documented by the nullspace client (MIT).
 
+#![deny(missing_docs)]
+
 use crate::fixed::{
     DIRECTION_HEADINGS, ENERGY_SCALE, POS_SCALE, Pos, VEL_SCALE, Vec2, Vel, VieRng, heading, isqrt,
     scale_unit,
@@ -19,12 +21,18 @@ const REPEL_DELAY: u32 = 50;
 /// Shrapnel younger than this many ticks is "inactive": weak, and vanishes on walls.
 const INACTIVE_SHRAP_TICKS: u32 = 25;
 
+/// What kind of projectile is in flight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectileKind {
+    /// A bullet fired from a gun.
     Bullet,
+    /// Shrapnel released when a bomb explodes.
     Shrapnel,
+    /// A bomb fired by a ship.
     Bomb,
+    /// A landmine: a bomb that sits where it is laid.
     Mine,
+    /// A thor: a bomb-like shot that flies through walls.
     Thor,
     /// Burst bullets: harmless until their first wall bounce.
     Burst,
@@ -35,37 +43,55 @@ pub enum ProjectileKind {
 /// A proximity bomb that has sensed a target and is waiting to go off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProxTrigger {
+    /// Id of the ship the bomb is waiting for.
     pub target: u16,
     /// Largest axis distance to the target seen so far (pixels).
     pub closest: i32,
+    /// Tick at which the bomb gives up waiting and explodes.
     pub sensor_end_tick: u32,
 }
 
+/// A projectile in flight: a shot, an item or shrapnel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Projectile {
+    /// Id of this projectile, handed out in order by the world.
     pub id: u32,
+    /// Id of the ship that fired it.
     pub owner: u16,
+    /// Frequency of the ship that fired it; its own team is never hit.
     pub freq: u16,
+    /// What kind of projectile it is.
     pub kind: ProjectileKind,
     /// Weapon level 0..=3.
     pub level: u8,
+    /// Position in micro-pixels.
     pub pos: Pos,
+    /// Velocity in micro-pixels per tick.
     pub vel: Vel,
+    /// Tick it was fired.
     pub spawn_tick: u32,
+    /// Tick it expires and vanishes if it has not exploded yet.
     pub end_tick: u32,
+    /// Position at the last step, for render interpolation.
     pub prev_pos: Pos,
     /// Bullets/shrapnel that bounce off walls forever.
     pub bouncing: bool,
     /// Wall bounces left before a bomb explodes on impact.
     pub bounces_left: u8,
+    /// True for an EMP bomb: its blast also shuts the target down for a while.
     pub emp: bool,
+    /// True if the firing ship has the proximity cap (`cap::PROXIMITY`), so
+    /// bomb-like shots arm a proximity trigger instead of exploding on contact.
     pub proximity: bool,
     /// Shrapnel released when this bomb explodes.
     pub shrap: u8,
+    /// Level of the shrapnel this releases.
     pub shrap_level: u8,
+    /// Whether the shrapnel this releases bounces off walls.
     pub shrap_bouncing: bool,
     /// Burst: armed (has hit a wall).
     pub armed: bool,
+    /// Set once a proximity bomb has sensed a target and is waiting to go off.
     pub prox: Option<ProxTrigger>,
     /// Seed for this bomb's shrapnel directions.
     pub rng_seed: u32,
@@ -74,6 +100,7 @@ pub struct Projectile {
 }
 
 impl Projectile {
+    /// Whether this is a bomb, mine or thor: something that explodes in a blast.
     pub fn is_bomb_like(&self) -> bool {
         matches!(
             self.kind,
@@ -1190,11 +1217,22 @@ fn move_axis(terrain: &Terrain, pr: &mut Projectile, axis: usize, walls: bool) -
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fired {
     /// Bullets (bouncing or not); `multifire` if fired in multifire mode.
-    Bullet { level: u8, multifire: bool },
+    Bullet {
+        /// Bullet level 0..=3.
+        level: u8,
+        /// True if fired in multifire mode.
+        multifire: bool,
+    },
     /// A bomb (including thor-less proximity and EMP bombs).
-    Bomb { level: u8 },
+    Bomb {
+        /// Bomb level 0..=3.
+        level: u8,
+    },
     /// A mine.
-    Mine { level: u8 },
+    Mine {
+        /// Mine level 0..=3.
+        level: u8,
+    },
 }
 
 /// Energy a shot costs, in milli-points, before `Flag:FlaggerFireCostPercent`:
