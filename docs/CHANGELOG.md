@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (quests follow npc 0.12.0)
+
+The vendored npc and quest vectors are now at subspace-extensions `1dd3252` (npc 0.12.0). Hosts sending quest triggers need to know three changes:
+
+- **A `near` naming an NPC id centres on the last `Trigger::NpcMove` the host sent for that id**, and has no centre before one. It never falls back to a quest spawn of that id, which a `near` names only by `@ref`. Before, a `near` by id could centre on the first spawn with that id, even a dead one.
+- **A `Trigger::NpcHp` naming an id sets that id's health and gives it no position.** The health starts at 1 and is kept apart from any spawn's health. Before, it created the NPC at (0, 0), where a `near` on it could fire.
+- **A `Trigger::Kill` is also the NPC's death.** It is one event: `kill` triggers match it and credit the killer, and `npc_death` triggers match it too and credit no one. A stage's rules and goals all see it once, unless a rule's stage change comes first. A quest started by an `npc_death` start trigger has no starting player, as with `Trigger::NpcDeath`, so with `auto_join` it starts for everyone present. A host no longer sends an `NpcDeath` after a `Kill`; for a quest spawn, one sent anyway does nothing.
+
 ### oss-npc (the quest engine's live-host API)
 
 **New: a host can keep one quest `Engine` per arena for the arena's life.** Before, an engine had only the players and clock of its input, as `run_quest` needs. Players and a clock given through these calls before the first tick give the same run as the same values in the input. A test checks this on every accepted `run_quest` vector.
