@@ -94,6 +94,7 @@ jobs:
 
   test:
     needs: changes
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -114,19 +115,28 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # A required check must not pass when the changes job did not run
+      # cleanly: a skipped or failed dependency would otherwise skip this job,
+      # and GitHub counts a skipped required check as passed.
+      - name: The changes job succeeded
+        if: needs.changes.result != 'success'
+        shell: bash
+        run: |
+          echo "::error::the changes job ended ${{ needs.changes.result }}, so this check cannot pass"
+          exit 1
       - uses: dtolnay/rust-toolchain@stable
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           toolchain: ${{ env.RUST_PINNED }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - run: cargo fmt --all --check
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - run: cargo clippy --workspace --all-targets -- -D warnings
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - run: cargo test --workspace
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
 
   deny:
     runs-on: ubuntu-latest
@@ -146,7 +156,7 @@ jobs:
 
   features-and-wasm:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -173,7 +183,7 @@ jobs:
   # compile (running them needs nightly and cargo-fuzz; see fuzz/README.md).
   fuzz-targets:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -196,7 +206,7 @@ jobs:
   # threshold it would fail. docs/performance.md says so.
   soak:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +217,7 @@ jobs:
 
   msrv:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -217,7 +227,7 @@ jobs:
 
   package:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -231,16 +241,26 @@ jobs:
   # intra-doc links fail here rather than render wrongly there.
   docs:
     needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A required check must not pass when the changes job did not run
+      # cleanly: a skipped or failed dependency would otherwise skip this job,
+      # and GitHub counts a skipped required check as passed.
+      - name: The changes job succeeded
+        if: needs.changes.result != 'success'
+        shell: bash
+        run: |
+          echo "::error::the changes job ended ${{ needs.changes.result }}, so this check cannot pass"
+          exit 1
       - uses: dtolnay/rust-toolchain@stable
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           toolchain: ${{ env.RUST_PINNED }}
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - run: cargo doc --workspace --no-deps --all-features
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         env:
           RUSTDOCFLAGS: -D warnings
