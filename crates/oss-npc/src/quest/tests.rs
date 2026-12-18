@@ -265,20 +265,38 @@ fn indices(events: &[Event], kind: &str) -> Vec<usize> {
         .collect()
 }
 
+fn keys(engine: &Engine) -> Vec<usize> {
+    engine.npcs.keys().copied().collect()
+}
+
 #[test]
-fn spawns_are_freed_when_the_attempt_ends() {
+fn quest_spawns_are_bounded_by_live_npcs_and_running_attempts() {
+    // npc 0.11.0: a quest NPC is kept while alive, and forgotten once it is
+    // despawned or dead and its attempt has ended. Each cycle leaves one NPC
+    // alive past its attempt and kills it in the next, so memory stays bounded.
     let mut engine = Engine::new(&spawning_event("")).unwrap();
     let mut last = None;
+    let mut leftover: Option<usize> = None;
     for cycle in 0..500 {
-        // A world flag is seen on the tick after it changes.
-        engine.step([Trigger::World {
+        // A world flag is seen on the tick after it changes. The last cycle's
+        // leftover dies here, its attempt over, so it is forgotten as this tick ends.
+        let mut first = vec![Trigger::World {
             flag: "go".into(),
             set: true,
-        }]);
+        }];
+        first.extend(leftover.map(|i| Trigger::NpcDeath { npc: Npc::Spawn(i) }));
+        engine.step(first);
+        assert!(engine.npcs.is_empty(), "cycle {cycle}");
         engine.step([]);
         assert_eq!(engine.npcs.len(), 4, "cycle {cycle}");
         assert_eq!(engine.balls.len(), 1, "cycle {cycle}");
-        engine.step([
+        let made = keys(&engine);
+        // Three die in the tick the attempt ends; the fourth lives on.
+        let mut end: Vec<Trigger> = made[..3]
+            .iter()
+            .map(|&i| Trigger::NpcDeath { npc: Npc::Spawn(i) })
+            .collect();
+        end.extend([
             Trigger::NpcMove {
                 npc: Npc::Id(format!("ghost{cycle}")),
                 x: 1,
@@ -295,10 +313,12 @@ fn spawns_are_freed_when_the_attempt_ends() {
                 set: false,
             },
         ]);
+        engine.step(end);
         assert!(engine.running.is_empty(), "cycle {cycle}");
-        assert!(engine.npcs.is_empty(), "cycle {cycle}");
+        assert_eq!(keys(&engine), [made[3]], "cycle {cycle}");
         assert!(engine.balls.is_empty(), "cycle {cycle}");
         assert!(engine.named_npcs.len() <= 1, "cycle {cycle}");
+        leftover = Some(made[3]);
         // Indices are never reused, so a host never confuses an old spawn with a new one.
         let events = engine.take_events();
         let spawned = indices(&events, "spawn");
@@ -310,7 +330,7 @@ fn spawns_are_freed_when_the_attempt_ends() {
 }
 
 #[test]
-fn despawn_frees_the_named_spawn() {
+fn a_despawned_spawn_is_kept_until_its_attempt_ends() {
     let mut engine = Engine::new(&spawning_event(
         r#"{on="death",do=[{do="despawn",npc="@boss"}]}"#,
     ))
@@ -321,15 +341,62 @@ fn despawn_frees_the_named_spawn() {
     }]);
     engine.step([]);
     engine.step([Trigger::Death { pid: 1 }]);
-    assert_eq!(engine.running.len(), 1);
-    assert_eq!(engine.npcs.len(), 3);
-    assert!(!engine.npcs.contains_key(&0));
     let events = engine.take_events();
     let despawn = events.iter().find_map(|e| match e {
         Event::Action(Action::Despawn { index, .. }, _) => Some(*index),
         _ => None,
     });
     assert_eq!(despawn, Some(Some(0)));
+    // npc 0.11.0: its attempt still runs, so the despawned boss is still known.
+    assert_eq!(engine.running.len(), 1);
+    assert_eq!(keys(&engine), [0, 1, 2, 3]);
+    // The attempt ends: the boss is forgotten, the live group kept.
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    assert!(engine.running.is_empty());
+    assert_eq!(keys(&engine), [1, 2, 3]);
+    // A death of a forgotten index does nothing; a leftover's death forgets it.
+    engine.step([
+        Trigger::NpcDeath { npc: Npc::Spawn(0) },
+        Trigger::NpcDeath { npc: Npc::Spawn(1) },
+    ]);
+    assert_eq!(keys(&engine), [2, 3]);
+}
+
+#[test]
+fn a_second_death_does_nothing() {
+    // npc 0.11.0: a second death of an NPC already dead, its attempt still
+    // running, counts toward no trigger.
+    let mut engine = Engine::new(&spawning_event_with(
+        r#"{on="kill",npc="grunt",do=[{do="signal",name="killed"}]}"#,
+        r#"{id="dead",on="npc_death",npc="grunt",count=2}"#,
+    ))
+    .unwrap();
+    engine.step([Trigger::World {
+        flag: "go".into(),
+        set: true,
+    }]);
+    engine.step([]);
+    engine.take_events();
+    let goal = |engine: &mut Engine| -> Vec<J> {
+        engine
+            .take_events()
+            .into_iter()
+            .map(Event::into_json)
+            .filter(|e| e["ev"] == "goal" || e["ev"] == "complete" || e["name"] == "killed")
+            .collect()
+    };
+    engine.step([Trigger::NpcDeath { npc: Npc::Spawn(0) }]);
+    assert_eq!(goal(&mut engine).len(), 1);
+    engine.step([Trigger::NpcDeath { npc: Npc::Spawn(0) }]);
+    engine.step([Trigger::Kill {
+        pid: 1,
+        npc: Npc::Spawn(0),
+    }]);
+    assert_eq!(goal(&mut engine), Vec::<J>::new());
+    assert_eq!(engine.running.len(), 1);
+    engine.step([Trigger::NpcDeath { npc: Npc::Spawn(1) }]);
+    let log = goal(&mut engine);
+    assert!(log.iter().any(|e| e["ev"] == "complete"), "{log:?}");
 }
 
 #[test]
@@ -358,8 +425,10 @@ fn a_despawned_npc_is_seen_until_the_tick_ends() {
     assert!(has("action", "name", "hp_seen"), "{events:?}");
     assert!(has("goal", "goal", "dead"), "{events:?}");
     assert!(has("complete", "quest", "raid"), "{events:?}");
-    // Freed once the tick is over, with the rest of the attempt's spawns.
-    assert!(engine.npcs.is_empty() && engine.balls.is_empty());
+    // Forgotten once the tick is over, its attempt ended; the live group is
+    // kept (npc 0.11.0), and the attempt's ball freed.
+    assert_eq!(keys(&engine), [1, 2, 3]);
+    assert!(engine.balls.is_empty());
 }
 
 #[test]

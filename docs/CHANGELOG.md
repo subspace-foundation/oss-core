@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.11.0: when a quest NPC is forgotten)
+
+**Behaviour change: a quest NPC outlives its attempt while it is alive.** The vendored npc and quest vectors move to subspace-extensions 59c70f6 (npc 0.11.0, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. 6 `run_quest` cases are new and no earlier case changes. The quest engine passes all 82 `run_quest` cases. `oss-conformance vectors` still runs 4,072 checks, because it does not run `run_quest` cases.
+
+- **Kept while alive.** Before, the quest `Engine` freed every NPC an attempt spawned when the attempt ended. Now a live one is kept: it keeps its index, id and hp, and a `Kill` or `NpcDeath` naming it still fires triggers.
+- **Forgotten once gone and its attempt over.** A quest NPC is gone once a `despawn` action names it by `@ref`, or a `Kill` or `NpcDeath` names its index. It is forgotten at the end of the first tick in which it is gone and its attempt is not running. Before, a despawned NPC was freed at the end of its tick even while its attempt ran. Now `@ref` and `npc_hp:@ref` still read it until the attempt ends.
+- **Ignored.** A trigger naming a forgotten index does nothing, as one naming an index not yet made does. A second `Kill` or `NpcDeath` on an NPC already dead also does nothing.
+- **What a host must do.** An `NpcHp` of 0 is not a death, and the NPC stays alive and kept. A host sends `NpcDeath` when an NPC's health reaches 0, or its quest NPCs are never forgotten.
+- **Memory.** The engine's quest NPCs are bounded by the live NPCs plus those of running attempts. Indices are never reused.
+
 ### oss-npc, oss-conformance (npc 0.10.0: run-input bounds, references and member forms)
 
 **Behaviour change: more wrong run input is refused.** The vendored npc and quest vectors move to subspace-extensions 64c0337 (npc 0.10.0, `vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. 58 cases are new and no earlier case changes. The suite now has 166 `npc.check_npc_pack` cases and 145 `npc.run_npc` cases, and the quest engine passes all 76 `run_quest` cases, so `oss-conformance vectors` runs 4,072 checks.

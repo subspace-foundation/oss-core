@@ -8,9 +8,15 @@
 //! A goal's optional `sustain` duration counts consecutive qualifying seconds
 //! (1–86400) per player, resetting when a tick is missed.
 //!
-//! The NPCs, balls and flags an attempt spawns are forgotten at the end of the
-//! tick in which the attempt ends, and an NPC also at the end of the tick in
-//! which a `despawn` names it by `@ref`. Until then they behave as before.
+//! The balls and flags an attempt spawns are forgotten at the end of the tick
+//! in which the attempt ends. An NPC it spawns (npc 0.11.0) is kept while it
+//! is alive, even after its attempt ends, so a kill on it still counts. It is
+//! forgotten at the end of the first tick in which it is gone (a `despawn`
+//! named it by `@ref`, or a [Trigger::Kill] or [Trigger::NpcDeath] named its
+//! index) and its attempt is not running; until then `@ref` still reads it.
+//! A second `Kill` or `NpcDeath` on an NPC already dead does nothing. A
+//! [Trigger::NpcHp] of 0 is not a death, so a host sends `NpcDeath` when an
+//! NPC's health reaches 0, or its quest NPCs are never forgotten.
 //! Spawn indices are never reused, so a later host event about a forgotten
 //! spawn is ignored, and a trigger or condition no longer sees it.
 //! Positions and distances use widened arithmetic, so no coordinate overflows.
@@ -168,6 +174,11 @@ struct Spawn {
     hp: i64,
     /// The attempt that spawned it, if any.
     inst: Option<usize>,
+    /// Despawned or dead (npc 0.11.0): forgotten at the end of a tick in which
+    /// its attempt is not running.
+    gone: bool,
+    /// Dead: a second death does nothing (npc 0.11.0).
+    dead: bool,
 }
 /// An arena with its own random streams, attempts, timers and player ledgers.
 pub struct Engine {
@@ -185,7 +196,8 @@ pub struct Engine {
     regions: Map<String, crate::engine::Region>,
     areas: Set<String>,
     inside: Set<(Pid, String)>,
-    // Live quest spawns by index; `spawned` and `balls_made` count every index handed out.
+    // Quest spawns by index, kept while alive or while their attempt runs (npc 0.11.0);
+    // `spawned` and `balls_made` count every index handed out, never reused.
     npcs: Map<usize, Spawn>,
     spawned: usize,
     // Host-reported pack NPCs, limited to the ids in `known_npcs`.
@@ -194,9 +206,8 @@ pub struct Engine {
     // Live balls and flags by index: the attempt that spawned it, and its carrier.
     balls: Map<usize, (usize, Option<Pid>)>,
     balls_made: usize,
-    // Attempts that ended and NPCs despawned this tick, freed when the tick ends.
+    // Attempts that ended this tick, whose balls are freed when the tick ends.
     ended: Vec<usize>,
-    despawned: Vec<usize>,
     schedule: Map<String, i64>,
     world: Map<String, Option<i64>>,
     until: Map<String, Vec<String>>,
@@ -406,16 +417,16 @@ impl Engine {
         }
         self.ended.push(a.id);
     }
-    // Forget what ended or was despawned this tick.
+    // At the end of a tick: forget the balls of attempts that ended, and (npc
+    // 0.11.0) the NPCs despawned or dead whose attempt is not running. A live
+    // NPC is kept after its attempt ends, so a kill on it still counts.
     fn free(&mut self) {
         let ended = std::mem::take(&mut self.ended);
-        for i in std::mem::take(&mut self.despawned) {
-            self.npcs.remove(&i);
-        }
         if !ended.is_empty() {
-            self.npcs
-                .retain(|_, x| x.inst.is_none_or(|inst| !ended.contains(&inst)));
             self.balls.retain(|_, (inst, _)| !ended.contains(inst));
         }
+        let running: Set<usize> = self.running.iter().map(|a| a.id).collect();
+        self.npcs
+            .retain(|_, x| !x.gone || x.inst.is_some_and(|inst| running.contains(&inst)));
     }
 }

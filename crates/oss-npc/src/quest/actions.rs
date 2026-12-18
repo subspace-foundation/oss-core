@@ -83,6 +83,8 @@ impl Engine {
                             id: s(&x["npc"]).into(),
                             hp: PPM,
                             inst: Some(a.id),
+                            gone: false,
+                            dead: false,
                         };
                         self.npcs.insert(self.spawned, spawn);
                         self.spawned += 1;
@@ -140,8 +142,9 @@ impl Engine {
                         row["index"] = json!(index);
                         if kind == "despawn"
                             && let Some(i) = index
+                            && let Some(npc) = self.npcs.get_mut(&i)
                         {
-                            self.despawned.push(i);
+                            npc.gone = true;
                         }
                     }
                 }
