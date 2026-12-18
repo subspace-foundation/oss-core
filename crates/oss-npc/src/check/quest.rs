@@ -26,7 +26,9 @@ fn size_ok(s: &str) -> bool {
         return false;
     };
     let n = rest.trim_start();
-    is_digits(n) && n.parse::<u64>().is_ok_and(|n| n <= 16)
+    let digits = n.trim_start_matches('0');
+    is_digits(n)
+        && (digits.is_empty() || (digits.len() <= 2 && digits.parse::<u8>().is_ok_and(|n| n <= 16)))
 }
 
 // ---------------------------------------------------------------- the quest's own names
@@ -375,6 +377,27 @@ const TELL_TO: &[&str] = &["participants", "arena"];
 const ATTITUDES: &[&str] = &["hostile", "neutral", "friendly"];
 const BANNER_STYLES: &[&str] = &["info", "quest", "boss"];
 
+fn c_path_name() -> Chk {
+    ck(|fl, v, f| match v.as_str() {
+        Some(s) => place_name(fl, s, f, PATH_KINDS, "a path"),
+        None => fl.err("wrong_type", kw!(f = f, t = "a place name")),
+    })
+}
+
+fn c_number(lo: usize, hi: usize) -> Chk {
+    ck(move |fl, v, f| {
+        let s = text(fl, v, f)?;
+        if s.len() > 5
+            || !is_digits(s)
+            || (s.len() > 1 && s.starts_with('0'))
+            || !s.parse::<usize>().is_ok_and(|n| (lo..=hi).contains(&n))
+        {
+            return fl.err("bad_number", kw!(f = f, v = s, lo = lo, hi = hi));
+        }
+        Ok(v.clone())
+    })
+}
+
 fn action_fields(doing: &str) -> Vec<F> {
     let (region, spot, npc) = (c_region(), c_spot(), c_npc());
     let ci = |lo: f64, hi: f64| c_int_r(lo, hi, false);
@@ -408,17 +431,7 @@ fn action_fields(doing: &str) -> Vec<F> {
             fd("size", c_size()).def(1),
         ],
         "despawn" => vec![fd("npc", npc).req()],
-        "npc_path" => vec![
-            fd("npc", npc).req(),
-            fd(
-                "path",
-                ck(|fl, v, f| match v.as_str() {
-                    Some(s) => place_name(fl, s, f, PATH_KINDS, "a path"),
-                    None => fl.err("wrong_type", kw!(f = f, t = "a place name")),
-                }),
-            )
-            .req(),
-        ],
+        "npc_path" => vec![fd("npc", npc).req(), fd("path", c_path_name()).req()],
         "npc_state" => vec![fd("npc", npc).req(), fd("state", c_id()).req()],
         "npc_attitude" => vec![
             fd("npc", npc),
@@ -431,10 +444,10 @@ fn action_fields(doing: &str) -> Vec<F> {
             fd("npc", npc).req(),
             fd("text", c_text_t(1, 200, true)).req(),
         ],
-        "bricks" | "clear_bricks" => vec![fd("id", c_id()).req()],
+        "bricks" | "clear_bricks" => vec![fd("id", c_path_name()).req()],
         "lvz" => vec![
-            fd("show", c_id()),
-            fd("hide", c_id()),
+            fd("show", c_number(0, 32767)),
+            fd("hide", c_number(0, 32767)),
             fd("at", spot),
             tell(),
         ],
@@ -447,7 +460,7 @@ fn action_fields(doing: &str) -> Vec<F> {
         "spawn_ball" => vec![
             fd("at", spot).req(),
             fd("ref", c_def_ref(RefKind::Ball, true)),
-            fd("lvz", c_id()),
+            fd("lvz", c_number(0, 32767)),
         ],
         "spawn_flag" => vec![
             fd("at", spot).req(),
@@ -474,7 +487,8 @@ fn action_fields(doing: &str) -> Vec<F> {
             tell(),
         ],
         "message" => vec![fd("text", c_text_t(1, 200, true)).req(), tell()],
-        "sound" | "music" => vec![fd("id", c_id()).req(), tell()],
+        "sound" => vec![fd("id", c_number(1, 255)).req(), tell()],
+        "music" => vec![fd("id", c_id()).req(), tell()],
         "standing" => vec![
             fd("faction", c_id()).req(),
             fd("amount", ci(-1000.0, 1000.0)).req(),

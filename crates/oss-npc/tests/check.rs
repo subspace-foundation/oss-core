@@ -134,3 +134,95 @@ fn a_well_formed_input_has_no_input_problems() {
     assert_eq!(out["valid"], true, "{out}");
     assert_eq!(out["problems"], serde_json::json!([]), "{out}");
 }
+
+fn quest_action(action: &str, ctx: &CheckContext) -> Vec<oss_npc::Problem> {
+    let quest = format!(
+        r#"format = 1
+id = "q"
+name = "Test"
+start = {{ on = "enter", region = "home" }}
+[[stage]]
+id = "one"
+on_enter = [ {{ {action} }} ]
+"#
+    );
+    let pack = parse_pack([
+        ("server/quests/q.quest.toml".to_string(), quest),
+        (
+            "server/places.toml".to_string(),
+            "[path]\nvault_door = [[9900, 1880], [10100, 1880]]".to_string(),
+        ),
+        (PATH.to_string(), npc("", "")),
+    ]);
+    check(&pack, ctx)
+}
+
+#[test]
+fn quest_action_numbers_are_decimal_text() {
+    let problems = |action| quest_action(action, &CheckContext::default());
+    for action in [
+        "do='lvz', show='0'",
+        "do='lvz', hide='32767'",
+        "do='spawn_ball', at=[1,2], lvz='1'",
+        "do='sound', id='1'",
+        "do='sound', id='255'",
+        "do='music', id='theme'",
+    ] {
+        assert!(problems(action).is_empty(), "{action}");
+    }
+    for action in [
+        "do='lvz', show='00'",
+        "do='lvz', hide='32768'",
+        "do='spawn_ball', at=[1,2], lvz='-1'",
+        "do='sound', id='+1'",
+        "do='sound', id='０'",
+        "do='sound', id='256'",
+    ] {
+        assert_eq!(problems(action)[0].code, "bad_number");
+    }
+    assert_eq!(problems("do='sound', id=1")[0].code, "wrong_type");
+    assert_eq!(
+        problems("do='sound', id='0'")[0].message,
+        r#"stage[0].on_enter[0].id "0" must be a whole number from 1 to 255, written as text."#
+    );
+}
+
+#[test]
+fn bricks_require_a_path() {
+    let mut ctx = CheckContext::default();
+    for name in ["bricks", "clear_bricks"] {
+        let action = format!("do='{name}', id='door'");
+        ctx.regions = None;
+        assert!(quest_action(&action, &ctx).is_empty());
+        ctx.regions = Some(["home".to_string()].into());
+        let valid = format!("do='{name}', id='vault_door'");
+        assert!(quest_action(&valid, &ctx).is_empty());
+        let p = quest_action(&action, &ctx);
+        assert_eq!(
+            (p[0].code, &p[0].severity),
+            ("unknown_place", &oss_npc::Severity::Warning)
+        );
+        ctx.regions.as_mut().unwrap().insert("door".to_string());
+        let p = quest_action(&action, &ctx);
+        assert_eq!(
+            (p[0].code, &p[0].severity),
+            ("place_kind", &oss_npc::Severity::Error)
+        );
+    }
+}
+
+#[test]
+fn party_size_ignores_leading_zeros() {
+    let size = |n| {
+        quest_action(
+            &format!(
+                "do='spawn_group', npc='drone', at=[1,2], size='party + {}{n}'",
+                "0".repeat(10000)
+            ),
+            &CheckContext::default(),
+        )
+    };
+    assert!(size(0).is_empty());
+    assert!(size(16).is_empty());
+    assert_eq!(size(17)[0].code, "bad_size");
+}

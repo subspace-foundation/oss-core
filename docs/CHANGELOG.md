@@ -4,6 +4,11 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (quest checks for npc 0.14.0)
+
+- `oss-npc check` reports `bad_number` for invalid LVZ object ids (0–32767) and sound ids (1–255). Write these as decimal text without signs or extra leading zeros. Music ids are unchanged.
+- `bricks` and `clear_bricks` now check path names like `npc_path`. Party size expressions allow any number of leading zeros.
+
 ### oss-npc (quests follow npc 0.13.0)
 
 The vendored npc and quest vectors are now at subspace-extensions `065e9f5` (npc 0.13.0).
