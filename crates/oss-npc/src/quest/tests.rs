@@ -1205,3 +1205,41 @@ id="one"
         );
     }
 }
+
+#[test]
+fn only_a_kill_is_a_death_whatever_members_an_entry_carries() {
+    // npc 0.12.0: a kill is also a death; no other entry is, whatever extra
+    // members it carries
+    let quest = r#"format=1
+id="hunt"
+name="The Hunt"
+auto_join=true
+start={on="npc_death",npc="grunt"}
+[[stage]]
+id="one"
+goals=[{id="t",on="signal",name="never"}]"#;
+    let data = |entry: J| {
+        json!({"files":{"server/quests/hunt.quest.toml":quest,"server/npcs/grunt.npc.toml":GRUNT},
+               "players":[{"pid":1}],"ticks":10,"script":[entry]})
+    };
+    let starts = |entry: J| {
+        run_quest_json(&data(entry))["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["ev"] == "start")
+            .count()
+    };
+    assert_eq!(
+        starts(json!({"tick":1,"ev":"kill","pid":1,"npc":"grunt"})),
+        1
+    );
+    assert_eq!(
+        starts(json!({"tick":1,"ev":"attach","pid":1,"npc":"grunt","_death":true})),
+        0
+    );
+    assert_eq!(
+        starts(json!({"tick":1,"ev":"npc_hp","npc":"grunt","hp":0.5,"death":true})),
+        0
+    );
+}

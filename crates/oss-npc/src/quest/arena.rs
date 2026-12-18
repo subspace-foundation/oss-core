@@ -457,7 +457,7 @@ impl Engine {
 
     fn update_input(&mut self, e: &mut J) -> bool {
         let pid = n(&e["pid"]);
-        let kind = &*s(&e["ev"]).to_string();
+        let kind = s(&e["ev"]);
         // npc 0.10.0: an entry whose ev lists npc, naming an index the run has
         // not made yet, does nothing; npc 0.11.0: nor does one naming an index
         // it has forgotten, or a second death of an NPC already dead
@@ -474,11 +474,6 @@ impl Engine {
                 x.dead = true;
                 x.gone = true;
             }
-        }
-        // npc 0.12.0: a kill is also the NPC's death, one event that `npc_death`
-        // triggers match too, crediting no one
-        if kind == "kill" && !e["npc"].is_null() {
-            e["_death"] = true.into();
         }
         if let Some(p) = self.players.get_mut(&pid) {
             match kind {

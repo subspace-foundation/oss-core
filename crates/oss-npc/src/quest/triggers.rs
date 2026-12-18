@@ -78,8 +78,10 @@ impl Engine {
                     .is_some_and(|c| close(c, p.pos, n(&a.q["join_range"]))))
     }
     pub(super) fn matches(&self, a: Option<&Attempt>, t: &J, e: &J) -> bool {
-        // npc 0.12.0: a kill is also the NPC's death, which npc_death triggers match
-        if t["on"] != e["ev"] && !(t["on"] == "npc_death" && e["_death"] == true) {
+        // npc 0.12.0: a kill is also the NPC's death, one event that npc_death
+        // triggers match too, crediting no one; a kill reaching here names an
+        // NPC not already dead
+        if t["on"] != e["ev"] && !(t["on"] == "npc_death" && e["ev"] == "kill") {
             return false;
         }
         let reference = |key: &str| {
