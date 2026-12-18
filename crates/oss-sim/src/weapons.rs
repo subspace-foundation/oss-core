@@ -58,7 +58,8 @@ pub struct Projectile {
     pub id: u32,
     /// Id of the ship that fired it.
     pub owner: u16,
-    /// Frequency of the ship that fired it; its own team is never hit.
+    /// Frequency of the ship that fired it. Its shots pass over its teammates,
+    /// though a blast still hurts the ship that fired it.
     pub freq: u16,
     /// What kind of projectile it is.
     pub kind: ProjectileKind,
@@ -80,8 +81,9 @@ pub struct Projectile {
     pub bounces_left: u8,
     /// True for an EMP bomb: its blast also shuts the target down for a while.
     pub emp: bool,
-    /// True if the firing ship has the proximity cap (`cap::PROXIMITY`), so
-    /// bomb-like shots arm a proximity trigger instead of exploding on contact.
+    /// True if the shot arms a proximity trigger instead of exploding on contact:
+    /// set from the firing ship's proximity cap (`cap::PROXIMITY`) for bombs, and
+    /// always set for a thor.
     pub proximity: bool,
     /// Shrapnel released when this bomb explodes.
     pub shrap: u8,
