@@ -1110,3 +1110,60 @@ fn a_hostile_repeat_state_does_not_panic() {
     assert!(engine.set_run_state(1, &state));
     assert_eq!(why_refused(&mut engine), Some(json!("cooldown")));
 }
+
+#[test]
+fn leaving_and_rejoining_one_arena_keeps_the_repeat_state() {
+    for (repeat, why) in [("always", "cooldown"), ("daily", "repeat")] {
+        let mut engine = Engine::new(&repeating(repeat, 1_000_000)).unwrap();
+        engine.step([Trigger::Attach { pid: 1 }]);
+        engine.step([Trigger::HitTaken { pid: 1 }]);
+        engine.take_events();
+        let state = engine.remove_player(1).unwrap();
+        for _ in 0..500 {
+            engine.step([]);
+        }
+        // the host restores the state when they come back
+        assert!(engine.add_player(1, &json!({"quests": {"demo": "done"}})));
+        assert!(engine.set_run_state(1, &state));
+        assert_eq!(why_refused(&mut engine), Some(json!(why)), "{repeat}");
+    }
+    // once_per_day XP: back the same day, the quest completes without XP
+    let mut engine = Engine::new(&repeating("always", 1_000_000)).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let state = engine.remove_player(1).unwrap();
+    for _ in 0..60_001 {
+        engine.step([]);
+    }
+    assert!(engine.add_player(1, &json!({})));
+    assert!(engine.set_run_state(1, &state));
+    engine.take_events();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    assert!(log.iter().any(|e| e["ev"] == "complete"), "{log:?}");
+    assert!(!log.iter().any(|e| e["ev"] == "xp"), "{log:?}");
+}
+
+#[test]
+fn a_past_end_converts_to_the_new_clock() {
+    // the end was 30 s before this engine's clock: 300 s of the cooldown remain
+    let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
+    assert!(engine.set_run_state(1, &json!({"last_end": {"demo": 1_999_700}})));
+    assert_eq!(engine.players[&1].last["demo"], -30_000);
+    assert_eq!(engine.run_state(1).unwrap()["last_end"]["demo"], 1_999_700);
+    for _ in 0..29_999 {
+        engine.step([]);
+    }
+    assert_eq!(why_refused(&mut engine), Some(json!("cooldown")));
+    engine.step([]);
+    assert_eq!(why_refused(&mut engine), None);
+    // an end long before, beyond the cooldown, does not block
+    let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
+    assert!(engine.set_run_state(1, &json!({"last_end": {"demo": 0}})));
+    assert_eq!(why_refused(&mut engine), None);
+}

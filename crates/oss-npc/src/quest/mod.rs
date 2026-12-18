@@ -11,7 +11,11 @@
 //! ([Engine::set_player_data], after applying the engine's change events),
 //! carries their repeat state between arenas ([Engine::remove_player] gives
 //! it, [Engine::set_run_state] restores it), and sets the real time
-//! ([Engine::set_clock]). Players and a clock given
+//! ([Engine::set_clock]). The repeat state is one JSON object, which a host
+//! stores under the player's stable identity, not their pid:
+//! `{ "last_end": { <quest>: <unix seconds> }, "day": { <quest>: <day> },
+//! "xp_day": { <quest>: { "<reward index>": <day> } } }`, where a day is the
+//! clock's seconds divided by 86,400, rounded down. Players and a clock given
 //! this way before the first tick give the same run as the same values in a
 //! `run_quest` input.
 //!
