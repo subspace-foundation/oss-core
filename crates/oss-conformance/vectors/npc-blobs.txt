@@ -1,0 +1,16 @@
+# git blob ids of the vendored npc and quest vectors: `git ls-tree <NPC_VECTORS_COMMIT> conformance/vectors/npc/`
+6a80ea2dab87daf85c85a43f4414b88eedd688cd errors.json
+40e03010d97e23a2f038b229f042f31d3c4c1751 examples.json
+06539fe4f3870038606a03b18e273109dbdac0e5 run-behaviours.json
+5f1fc032c88233919c27c5ad96656ed999c00ac7 run-combat.json
+b99e18cacb2f334973f8cca618b99643f95d0df9 run-dialogue.json
+874372d5833c238284a804aff5741e2fed57d13c run-encounters.json
+b160cb4506931d53b195151ef5ffafcd17a73a41 run-extensions.json
+06a43f7864e9d08de3123b8da8d20f8bbd7f8349 run-host.json
+2ebf4ab05d53ade2e82967de3d33c1fe2f4e0c54 run-numbers.json
+45cc38b4d2064bea7b723d0cef1aeb80a43b9f1d run-quest-parts.json
+94e1a5502c46dd1bd0f5b08dbbf9d1c1d0463961 run-quest-zone.json
+d85bed2074a586acaf73f7164349cc6ea67d8adb run-quests.json
+d605ed702cd2509d79fd971d98bb5c6f78606154 run-rewards.json
+8a7f3991688b5f65a1324fc086ea96de79537220 values.json
+25fe9a290ae9482bab542064c2ab6cc142eb02f9 warnings.json

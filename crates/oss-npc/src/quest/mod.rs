@@ -5,6 +5,20 @@
 //! Drain [Engine::take_events] after each tick for actions and tracker changes.
 //! [run_quest_json] provides the same simulation for prerecorded player tracks.
 //!
+//! A host keeps one engine per arena for as long as the arena lives. It adds
+//! and removes players as they come and go ([Engine::add_player],
+//! [Engine::remove_player]), keeps their ledgers in step with the zone's
+//! ([Engine::set_player_data], after applying the engine's change events),
+//! carries their repeat state between arenas ([Engine::remove_player] gives
+//! it, [Engine::set_run_state] restores it), and sets the real time
+//! ([Engine::set_clock]). The repeat state is one JSON object, which a host
+//! stores under the player's stable identity, not their pid:
+//! `{ "last_end": { <quest>: <unix seconds> }, "day": { <quest>: <day> },
+//! "xp_day": { <quest>: { "<reward index>": <day> } } }`, where a day is the
+//! clock's seconds divided by 86,400, rounded down. Players and a clock given
+//! this way before the first tick give the same run as the same values in a
+//! `run_quest` input.
+//!
 //! A goal's optional `sustain` duration counts consecutive qualifying seconds
 //! (1–86400) per player, resetting when a tick is missed.
 //!
@@ -16,7 +30,8 @@
 //! index) and its attempt is not running; until then `@ref` still reads it.
 //! A second `Kill` or `NpcDeath` on an NPC already dead does nothing. A
 //! [Trigger::NpcHp] of 0 is not a death, so a host sends `NpcDeath` when an
-//! NPC's health reaches 0, or its quest NPCs are never forgotten.
+//! NPC's health reaches 0, or the NPC stays kept unless a `despawn` names it
+//! by `@ref`.
 //! Spawn indices are never reused, so a later host event about a forgotten
 //! spawn is ignored, and a trigger or condition no longer sees it.
 //! Positions and distances use widened arithmetic, so no coordinate overflows.
@@ -299,7 +314,8 @@ impl Engine {
             } else if p
                 .last
                 .get(id)
-                .is_some_and(|t| self.tick < t + 100 * n(&q["cooldown_s"]))
+                // a restored end may be anywhere (`set_run_state`): saturate
+                .is_some_and(|t| self.tick < t.saturating_add(100 * n(&q["cooldown_s"])))
             {
                 Some("cooldown")
             } else {

@@ -817,3 +817,355 @@ fn players_start_present() {
     let records = json!([{"pid": 1, "records": {"fast": 5}}]);
     assert_eq!(run(records), run(json!([{"pid": 1}])));
 }
+
+// The accepted run_quest vectors, vendored in oss-conformance.
+fn quest_vectors() -> Vec<(String, J)> {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../oss-conformance/vectors/quest"
+    );
+    let mut names: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    names.sort();
+    let mut out = vec![];
+    for p in names {
+        let file: J = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        for c in file["cases"].as_array().unwrap() {
+            if c["expect"].get("ok").is_some() {
+                out.push((c["id"].as_str().unwrap().into(), c.clone()));
+            }
+        }
+    }
+    out
+}
+
+// The same run, with its players and clock given through the live-host API
+// before the first tick instead of in the input.
+fn live(case: &J, split: bool) -> J {
+    let input = &case["input"];
+    let mut bare = input.clone();
+    bare["players"] = json!([]);
+    bare["clock"] = json!(0);
+    let mut engine = Engine::new(&bare).unwrap();
+    engine.set_clock(n(&input["clock"]));
+    for p in list(&input["players"]) {
+        let pid = n(&p["pid"]);
+        if split {
+            // the zone's ledger comes after the player joins with the rest
+            let mut joined = p.clone();
+            for k in arena::LEDGER {
+                joined.as_object_mut().unwrap().remove(k);
+            }
+            assert!(engine.add_player(pid, &joined));
+            assert!(engine.set_player_data(pid, p));
+        } else {
+            assert!(engine.add_player(pid, p));
+        }
+    }
+    arena::run(engine, input, n(&input["ticks"]))
+}
+
+#[test]
+fn the_live_host_api_gives_the_run_quest_result() {
+    let cases = quest_vectors();
+    assert_eq!(cases.len(), 36);
+    for (id, case) in cases {
+        let want = &case["expect"]["ok"];
+        assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
+        assert_eq!(&live(&case, false), want, "{id}: add_player");
+        assert_eq!(
+            &live(&case, true),
+            want,
+            "{id}: add_player, then set_player_data"
+        );
+    }
+}
+
+#[test]
+fn a_removed_player_leaves_their_attempts_and_is_forgotten() {
+    let mut data = input(r#"goals=[{id="g",on="hit_taken",count=5}]"#);
+    data["players"] = json!([{"pid": 1}]);
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    assert_eq!(engine.running.len(), 1);
+    engine.take_events();
+    assert!(engine.remove_player(1).is_some());
+    assert!(engine.remove_player(1).is_none());
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    // as leave_arena: a leave, then the quest left with no member fails
+    assert!(
+        log.iter().any(|e| e["ev"] == "leave" && e["pid"] == 1),
+        "{log:?}"
+    );
+    assert!(
+        log.iter()
+            .any(|e| e["ev"] == "fail" && e["quest"] == "demo"),
+        "{log:?}"
+    );
+    assert!(!engine.players.contains_key(&1));
+    // a trigger naming a forgotten player does nothing
+    engine.step([Trigger::Attach { pid: 1 }]);
+    assert!(engine.running.is_empty());
+    assert!(engine.take_events().is_empty());
+    // added again, they start afresh
+    assert!(engine.add_player(1, &json!({})));
+    assert!(!engine.add_player(1, &json!({})));
+    engine.step([Trigger::Attach { pid: 1 }]);
+    assert_eq!(engine.running.len(), 1);
+}
+
+#[test]
+fn a_removed_player_leaves_nothing_in_a_running_attempt() {
+    // An arena event with two players keeps running when one is removed; a
+    // pid given back later must not inherit the old player's state.
+    // one rule, then two goals: progress pairs with rules, then goals
+    let mut data = spawning_event_with(
+        r#"{on="near",at=[4000,4000],radius=1,do=[{do="signal",name="x"}]}"#,
+        r#"{id="g",on="hit_taken",count=9},{id="n",on="near",at=[4000,4000],radius=1}"#,
+    );
+    data["players"] = json!([{"pid": 1}, {"pid": 2}]);
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::World {
+        flag: "go".into(),
+        set: true,
+    }]);
+    engine.step([]);
+    assert_eq!(engine.running.len(), 1);
+    assert_eq!(engine.running[0].members, [1, 2]);
+    engine.step([
+        Trigger::HitTaken { pid: 1 },
+        Trigger::BallCarry { pid: 1, ball: 0 },
+    ]);
+    engine.step([]);
+    assert!(engine.running[0].stats.contains_key(&1));
+    assert_eq!(engine.balls[&0].1, Some(1));
+    engine.running[0].leader = Some(1);
+    for g in &mut engine.running[0].progress {
+        g.per.insert(1, 1);
+        g.gates.insert(1, 1);
+        g.streaks.insert(Some(1), (0, 1));
+        g.edges.insert(1);
+    }
+    assert!(engine.remove_player(1).is_some());
+    let a = &engine.running[0];
+    assert_eq!(a.members, [2]);
+    assert!(!a.stats.contains_key(&1));
+    assert_eq!(a.leader, None);
+    assert_eq!(a.leader(), Some(2));
+    for g in &a.progress {
+        assert!(!g.per.contains_key(&1) && !g.gates.contains_key(&1));
+        assert!(!g.streaks.contains_key(&Some(1)));
+    }
+    // `near` keeps players in its edges; another trigger's edges are balls
+    assert!(!a.progress[0].edges.contains(&1));
+    assert!(a.progress[1].edges.contains(&1));
+    assert!(!a.progress[2].edges.contains(&1));
+    assert_eq!(engine.balls[&0].1, None);
+    // the pid comes back for someone else, who starts with nothing
+    assert!(engine.add_player(1, &json!({})));
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    assert!(!engine.running[0].stats.contains_key(&1));
+}
+
+#[test]
+fn set_player_data_keeps_the_run_state_and_unknown_fields() {
+    let mut data = input(r#"goals=[{id="g",on="hit_taken"}]"#);
+    data["players"] = json!([{"pid": 1, "ship": 3, "name": "Ace", "freq": 4, "level": 2}]);
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let last = engine.players[&1].last.clone();
+    assert!(!last.is_empty());
+    assert!(!engine.set_player_data(2, &json!({"level": 5})));
+    engine.players.get_mut(&1).unwrap().data["records"] = json!({"laps": 3});
+    let (day, xp_day) = (
+        engine.players[&1].day.clone(),
+        engine.players[&1].xp_day.clone(),
+    );
+    assert!(engine.set_player_data(
+        1,
+        &json!({"level": 5, "flags": "not a list", "ship": 7, "name": "Bo", "freq": 9,
+                "records": {"laps": 0}, "last": {}, "day": {}, "xp_day": {}})
+    ));
+    let p = &engine.players[&1];
+    assert_eq!(p.data["level"], 5);
+    // a field of the wrong form gets its default; one the zone does not own is kept
+    assert_eq!(p.data["flags"], json!([]));
+    assert_eq!(p.data["ship"], 3);
+    assert_eq!(p.data["name"], "Ace");
+    assert_eq!(p.data["freq"], 4);
+    assert_eq!(p.data["records"], json!({"laps": 3}));
+    assert_eq!(p.data["quests"]["demo"], "done");
+    assert_eq!((&p.last, &p.day, &p.xp_day), (&last, &day, &xp_day));
+}
+
+#[test]
+fn set_clock_reads_as_of_the_current_tick() {
+    let mut engine = Engine::new(&input(r#"goals=[{id="g",on="hit_taken"}]"#)).unwrap();
+    engine.set_clock(1_000);
+    assert_eq!(engine.now(), 1_000);
+    for _ in 0..250 {
+        engine.step([]);
+    }
+    assert_eq!(engine.now(), 1_002);
+    engine.set_clock(5_000);
+    assert_eq!(engine.now(), 5_000);
+    // a hostile clock saturates
+    engine.set_clock(i64::MAX);
+    assert_eq!(engine.now(), i64::MAX);
+}
+
+// A quest with a ten-minute cooldown, or a daily one, and once-per-day XP.
+fn repeating(repeat: &str, clock: i64) -> J {
+    let quest = format!(
+        r#"format=1
+id="demo"
+name="Demo"
+repeat="{repeat}"
+cooldown_s=600
+start={{on="attach"}}
+[[stage]]
+id="one"
+goals=[{{id="g",on="hit_taken"}}]
+[rewards]
+on_complete=[{{do="give_xp",amount=5,once_per_day=true}}]"#
+    );
+    json!({"files":{"server/quests/demo.quest.toml":quest},"players":[{"pid":1}],"clock":clock})
+}
+
+fn why_refused(engine: &mut Engine) -> Option<J> {
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .find(|e| e["ev"] == "refused")
+        .map(|e| e["why"].clone())
+}
+
+#[test]
+fn a_player_s_repeat_state_goes_with_them() {
+    for (repeat, why) in [("always", "cooldown"), ("daily", "repeat")] {
+        // arena A: the player completes the quest, then leaves
+        let mut a = Engine::new(&repeating(repeat, 1_000_000)).unwrap();
+        a.step([Trigger::Attach { pid: 1 }]);
+        a.step([Trigger::HitTaken { pid: 1 }]);
+        assert_eq!(a.players[&1].data["quests"]["demo"], "done");
+        let state = a.remove_player(1).unwrap();
+        assert_eq!(state["last_end"]["demo"], 1_000_000);
+        assert_eq!(state["day"]["demo"], 1_000_000 / 86_400);
+        assert_eq!(state["xp_day"]["demo"]["0"], 1_000_000 / 86_400);
+        // arena B, made a minute later: without the state they could start again
+        let mut b = Engine::new(&repeating(repeat, 1_000_060)).unwrap();
+        b.remove_player(1);
+        b.add_player(1, &json!({"quests": {"demo": "done"}}));
+        assert_eq!(why_refused(&mut b), None, "{repeat}");
+        let mut b = Engine::new(&repeating(repeat, 1_000_060)).unwrap();
+        b.remove_player(1);
+        b.add_player(1, &json!({"quests": {"demo": "done"}}));
+        assert!(b.set_run_state(1, &state));
+        assert_eq!(b.run_state(1).unwrap(), state);
+        assert_eq!(why_refused(&mut b), Some(json!(why)), "{repeat}");
+    }
+    // the once-per-day XP is not given again the same day
+    let mut b = Engine::new(&repeating("always", 1_000_000)).unwrap();
+    assert!(b.set_run_state(1, &json!({"xp_day": {"demo": {"0": 1_000_000 / 86_400}}})));
+    b.step([Trigger::Attach { pid: 1 }]);
+    b.step([Trigger::HitTaken { pid: 1 }]);
+    let log: Vec<J> = b.take_events().into_iter().map(Event::into_json).collect();
+    assert!(log.iter().any(|e| e["ev"] == "complete"), "{log:?}");
+    assert!(!log.iter().any(|e| e["ev"] == "xp"), "{log:?}");
+    // a state of the wrong form, or for a player not here, changes nothing
+    assert!(!b.set_run_state(2, &json!({})));
+    assert!(b.set_run_state(
+        1,
+        &json!({"last_end": [], "day": {"demo": "x"}, "xp_day": {"demo": {"x": 1}}})
+    ));
+    assert_eq!(
+        b.run_state(1).unwrap(),
+        json!({"last_end": {}, "day": {}, "xp_day": {}})
+    );
+}
+
+#[test]
+fn a_hostile_repeat_state_does_not_panic() {
+    // the cooldown check saturates: a far-future end blocks, a far-past one does not
+    for (end, why) in [(i64::MAX, Some(json!("cooldown"))), (i64::MIN, None)] {
+        let mut engine = Engine::new(&repeating("always", 1_000_000)).unwrap();
+        assert!(engine.set_run_state(1, &json!({"last_end": {"demo": end}})));
+        assert_eq!(why_refused(&mut engine), why, "{end}");
+    }
+    // a hostile clock's state, restored into a normal engine
+    let mut far = Engine::new(&repeating("always", i64::MAX)).unwrap();
+    far.step([Trigger::Attach { pid: 1 }]);
+    far.step([Trigger::HitTaken { pid: 1 }]);
+    let state = far.remove_player(1).unwrap();
+    let mut engine = Engine::new(&repeating("always", 0)).unwrap();
+    assert!(engine.set_run_state(1, &state));
+    assert_eq!(why_refused(&mut engine), Some(json!("cooldown")));
+}
+
+#[test]
+fn leaving_and_rejoining_one_arena_keeps_the_repeat_state() {
+    for (repeat, why) in [("always", "cooldown"), ("daily", "repeat")] {
+        let mut engine = Engine::new(&repeating(repeat, 1_000_000)).unwrap();
+        engine.step([Trigger::Attach { pid: 1 }]);
+        engine.step([Trigger::HitTaken { pid: 1 }]);
+        engine.take_events();
+        let state = engine.remove_player(1).unwrap();
+        for _ in 0..500 {
+            engine.step([]);
+        }
+        // the host restores the state when they come back
+        assert!(engine.add_player(1, &json!({"quests": {"demo": "done"}})));
+        assert!(engine.set_run_state(1, &state));
+        assert_eq!(why_refused(&mut engine), Some(json!(why)), "{repeat}");
+    }
+    // once_per_day XP: back the same day, the quest completes without XP
+    let mut engine = Engine::new(&repeating("always", 1_000_000)).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let state = engine.remove_player(1).unwrap();
+    for _ in 0..60_001 {
+        engine.step([]);
+    }
+    assert!(engine.add_player(1, &json!({})));
+    assert!(engine.set_run_state(1, &state));
+    engine.take_events();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    assert!(log.iter().any(|e| e["ev"] == "complete"), "{log:?}");
+    assert!(!log.iter().any(|e| e["ev"] == "xp"), "{log:?}");
+}
+
+#[test]
+fn a_past_end_converts_to_the_new_clock() {
+    // the end was 300 s before this engine's clock: 300 s of the cooldown remain,
+    // so a start is refused up to tick 29,999 and allowed at 30,000
+    // (`why_refused` steps once, checking the tick it starts at)
+    let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
+    assert!(engine.set_run_state(1, &json!({"last_end": {"demo": 1_999_700}})));
+    assert_eq!(engine.players[&1].last["demo"], -30_000);
+    assert_eq!(engine.run_state(1).unwrap()["last_end"]["demo"], 1_999_700);
+    for _ in 0..29_999 {
+        engine.step([]);
+    }
+    assert_eq!(why_refused(&mut engine), Some(json!("cooldown")));
+    assert_eq!(engine.tick, 30_000);
+    assert_eq!(why_refused(&mut engine), None);
+    // an end long before, beyond the cooldown, does not block
+    let mut engine = Engine::new(&repeating("always", 2_000_000)).unwrap();
+    assert!(engine.set_run_state(1, &json!({"last_end": {"demo": 0}})));
+    assert_eq!(why_refused(&mut engine), None);
+}
