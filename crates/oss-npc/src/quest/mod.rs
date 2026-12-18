@@ -9,7 +9,9 @@
 //! and removes players as they come and go ([Engine::add_player],
 //! [Engine::remove_player]), keeps their ledgers in step with the zone's
 //! ([Engine::set_player_data], after applying the engine's change events),
-//! and sets the real time ([Engine::set_clock]). Players and a clock given
+//! carries their repeat state between arenas ([Engine::remove_player] gives
+//! it, [Engine::set_run_state] restores it), and sets the real time
+//! ([Engine::set_clock]). Players and a clock given
 //! this way before the first tick give the same run as the same values in a
 //! `run_quest` input.
 //!

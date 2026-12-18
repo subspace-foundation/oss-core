@@ -9,12 +9,18 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 **New: a host can keep one quest `Engine` per arena for the arena's life.** Before, an engine had only the players and clock of its input, as `run_quest` needs. Players and a clock given through these calls before the first tick give the same run as the same values in the input. A test checks this on every accepted `run_quest` vector.
 
 - **`Engine::add_player(pid, data)`** adds a player who joins. `data` takes the form and defaults of a `run_quest` input player. It returns `false`, changing nothing, if the player is already there.
-- **`Engine::remove_player(pid)`** removes a player who left. They leave their attempts as with `leave_arena`, then are forgotten with their run state, so a later trigger naming them does nothing.
+- **`Engine::remove_player(pid)`** removes a player who left.
+  - They leave their attempts as with `leave_arena`, then are forgotten, so a later trigger naming them does nothing.
+  - Nothing of theirs stays in a running attempt or on a ball, so a pid given back later starts afresh.
+  - It returns their repeat state, or `None` if they were not there.
+- **`Engine::run_state(pid)` and `Engine::set_run_state(pid, state)`** read and restore a player's repeat state: `{ "last_end": { quest: unix_seconds }, "day": { quest: day }, "xp_day": { quest: { reward_index: day } } }`.
+  - It covers cooldowns, `daily` repeats and `once_per_day` XP. These last between sessions and across a zone's arenas, so a host keeps the state under the player's identity and restores it when they join; otherwise leaving and coming back clears them.
+  - `last_end` is in whole seconds, so after a restore a cooldown may end up to a second early.
 - **`Engine::set_player_data(pid, data)`** replaces the ledger fields the zone owns: level, xp, credits, flags, standing, quests, titles, looks, banners, wearing and items.
   - Only the fields given are replaced, and a field of the wrong form gets its default.
   - The engine's own run state is kept: repeat times, daily XP and `records`.
   - A host applies the engine's change events to its ledger, then sends the zone's changes here.
-- **`Engine::set_clock(unix_seconds)`** sets the clock as of the current tick; it then advances one second per 100 ticks.
+- **`Engine::set_clock(unix_seconds)`** sets the clock as of the current tick; it then advances one second per 100 ticks counted from the engine's start.
 - **`oss-conformance`:** `vectors/npc-blobs.txt` records the git blob id of every vendored npc and quest vector file. A test checks the files against it, so a reviewer can compare it with `git ls-tree` at `NPC_VECTORS_COMMIT`.
 
 ### oss-npc, oss-conformance (npc 0.11.0: when a quest NPC is forgotten)

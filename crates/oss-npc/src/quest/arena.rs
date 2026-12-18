@@ -305,7 +305,8 @@ impl Engine {
     /// `run_quest` input player: `name`, `ship`, `freq`, an optional `track`,
     /// and the ledger fields [Engine::set_player_data] can later replace.
     /// A player added before the first [Engine::step] is the same as one given
-    /// in the input. Returns `false`, changing nothing, if `pid` is already here.
+    /// in the input. Returns `false`, changing nothing, if `pid` is already
+    /// here: a host replaces a player's data with [Engine::set_player_data].
     pub fn add_player(&mut self, pid: i64, data: &J) -> bool {
         if self.players.contains_key(&pid) {
             return false;
@@ -320,17 +321,99 @@ impl Engine {
 
     /// Remove a player who left the arena. They leave every attempt they are
     /// in, as with a `leave_arena` trigger (events come from the next
-    /// [Engine::take_events]), and then are forgotten with their run state, so
-    /// a later trigger naming them does nothing. Returns `false` if `pid` is
-    /// not here.
-    pub fn remove_player(&mut self, pid: i64) -> bool {
+    /// [Engine::take_events]), and then are forgotten, so a later trigger
+    /// naming them does nothing and a pid given back later starts afresh.
+    ///
+    /// Returns their [Engine::run_state] as it stood after they left, or
+    /// `None` if `pid` is not here. Cooldowns, `daily` repeats and
+    /// `once_per_day` XP last between sessions and across the zone's arenas,
+    /// so a host keeps this under the player's own identity and gives it to
+    /// [Engine::set_run_state] when they join an arena again; otherwise leaving
+    /// and coming back clears them.
+    pub fn remove_player(&mut self, pid: i64) -> Option<J> {
         if !self.players.contains_key(&pid) {
-            return false;
+            return None;
         }
         self.leave(pid);
+        let state = self.run_state(pid);
         self.players.remove(&pid);
         self.inside.retain(|(p, _)| *p != pid);
         self.queue.retain(|(_, p)| *p != pid);
+        // A pid may be given to someone else later: nothing of this player's
+        // stays in a running attempt or on a ball they carried.
+        for a in &mut self.running {
+            a.stats.remove(&pid);
+            if a.leader == Some(pid) {
+                a.leader = None;
+            }
+            let stage = &a.q["stage"][a.stage];
+            let triggers = list(&stage["rules"]).iter().chain(list(&stage["goals"]));
+            for (g, t) in a.progress.iter_mut().zip(triggers) {
+                g.per.remove(&pid);
+                g.gates.remove(&pid);
+                g.streaks.remove(&Some(pid));
+                // `near` keeps players in `edges`; `ball_carry` keeps balls there
+                if t["on"] == "near" {
+                    g.edges.remove(&pid);
+                }
+            }
+        }
+        for (_, carrier) in self.balls.values_mut() {
+            if *carrier == Some(pid) {
+                *carrier = None;
+            }
+        }
+        state
+    }
+
+    /// A player's repeat state, which the engine keeps and a host carries
+    /// between arenas and sessions: `{ "last_end": { quest: unix_seconds },
+    /// "day": { quest: day }, "xp_day": { quest: { reward_index: day } } }`.
+    /// `last_end` is when each quest last ended for them (for `cooldown_s`),
+    /// in whole seconds; `day` the day of its last completion (for `daily`);
+    /// `xp_day` the day each `once_per_day` XP reward was last given. A day
+    /// is the clock's seconds divided by 86,400. `None` if `pid` is not here.
+    pub fn run_state(&self, pid: i64) -> Option<J> {
+        let p = self.players.get(&pid)?;
+        let base = self.clock;
+        let mut xp_day = serde_json::Map::new();
+        for ((quest, i), day) in &p.xp_day {
+            let e = xp_day.entry(quest.clone()).or_insert_with(|| json!({}));
+            e[i.to_string()] = (*day).into();
+        }
+        Some(json!({
+            "last_end": p.last.iter().map(|(q, t)| (q.clone(), json!(base.saturating_add(t.div_euclid(100))))).collect::<serde_json::Map<_, _>>(),
+            "day": p.day.iter().map(|(q, d)| (q.clone(), json!(d))).collect::<serde_json::Map<_, _>>(),
+            "xp_day": xp_day,
+        }))
+    }
+
+    /// Restore a player's repeat state from [Engine::run_state] or
+    /// [Engine::remove_player], typically just after [Engine::add_player].
+    /// It replaces what the engine had. A `last_end` is read as the start of
+    /// its second, so a cooldown may end up to a second sooner than in the
+    /// arena it came from. Entries of the wrong form are left out. Returns
+    /// `false` if `pid` is not here.
+    pub fn set_run_state(&mut self, pid: i64, state: &J) -> bool {
+        let clock = self.clock;
+        let Some(p) = self.players.get_mut(&pid) else {
+            return false;
+        };
+        p.last = fields(&state["last_end"])
+            .filter_map(|(q, v)| {
+                let t = v.as_i64()?.saturating_sub(clock).saturating_mul(100);
+                Some((q.clone(), t))
+            })
+            .collect();
+        p.day = fields(&state["day"])
+            .filter_map(|(q, v)| Some((q.clone(), v.as_i64()?)))
+            .collect();
+        p.xp_day = fields(&state["xp_day"])
+            .flat_map(|(q, rewards)| {
+                fields(rewards)
+                    .filter_map(move |(i, v)| Some(((q.clone(), i.parse().ok()?), v.as_i64()?)))
+            })
+            .collect();
         true
     }
 
@@ -361,10 +444,13 @@ impl Engine {
         true
     }
 
-    /// Set the arena's clock, in seconds since the Unix epoch, as of the
-    /// current tick; it then advances with the ticks, one second per 100. A
-    /// host sets it before the first [Engine::step], as `run_quest`'s `clock`,
-    /// and may set it again to follow the real time for `daily` repeats.
+    /// Set the arena's clock, in whole seconds since the Unix epoch, as of the
+    /// current tick; it then advances with the ticks, one second per 100 ticks
+    /// counted from the engine's start, so the next second may come sooner
+    /// than 100 ticks after the call. A host sets it before the first
+    /// [Engine::step], as `run_quest`'s `clock`, and may set it again to
+    /// follow the real time for `daily` repeats. A value within `tick / 100`
+    /// of `i64::MIN` saturates, as a hostile `clock` input does.
     pub fn set_clock(&mut self, unix_seconds: i64) {
         self.clock = unix_seconds.saturating_sub(self.tick / 100);
     }
