@@ -168,6 +168,11 @@ struct Spawn {
     hp: i64,
     /// The attempt that spawned it, if any.
     inst: Option<usize>,
+    /// Despawned or dead (npc 0.11.0): forgotten at the end of a tick in which
+    /// its attempt is not running.
+    gone: bool,
+    /// Dead: a second death does nothing (npc 0.11.0).
+    dead: bool,
 }
 /// An arena with its own random streams, attempts, timers and player ledgers.
 pub struct Engine {
@@ -185,7 +190,8 @@ pub struct Engine {
     regions: Map<String, crate::engine::Region>,
     areas: Set<String>,
     inside: Set<(Pid, String)>,
-    // Live quest spawns by index; `spawned` and `balls_made` count every index handed out.
+    // Quest spawns by index, kept while alive or while their attempt runs (npc 0.11.0);
+    // `spawned` and `balls_made` count every index handed out, never reused.
     npcs: Map<usize, Spawn>,
     spawned: usize,
     // Host-reported pack NPCs, limited to the ids in `known_npcs`.
@@ -194,9 +200,8 @@ pub struct Engine {
     // Live balls and flags by index: the attempt that spawned it, and its carrier.
     balls: Map<usize, (usize, Option<Pid>)>,
     balls_made: usize,
-    // Attempts that ended and NPCs despawned this tick, freed when the tick ends.
+    // Attempts that ended this tick, whose balls are freed when the tick ends.
     ended: Vec<usize>,
-    despawned: Vec<usize>,
     schedule: Map<String, i64>,
     world: Map<String, Option<i64>>,
     until: Map<String, Vec<String>>,
@@ -406,16 +411,16 @@ impl Engine {
         }
         self.ended.push(a.id);
     }
-    // Forget what ended or was despawned this tick.
+    // At the end of a tick: forget the balls of attempts that ended, and (npc
+    // 0.11.0) the NPCs despawned or dead whose attempt is not running. A live
+    // NPC is kept after its attempt ends, so a kill on it still counts.
     fn free(&mut self) {
         let ended = std::mem::take(&mut self.ended);
-        for i in std::mem::take(&mut self.despawned) {
-            self.npcs.remove(&i);
-        }
         if !ended.is_empty() {
-            self.npcs
-                .retain(|_, x| x.inst.is_none_or(|inst| !ended.contains(&inst)));
             self.balls.retain(|_, (inst, _)| !ended.contains(inst));
         }
+        let running: Set<usize> = self.running.iter().map(|a| a.id).collect();
+        self.npcs
+            .retain(|_, x| !x.gone || x.inst.is_some_and(|inst| running.contains(&inst)));
     }
 }

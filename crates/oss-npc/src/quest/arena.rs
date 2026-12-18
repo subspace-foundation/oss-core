@@ -204,7 +204,6 @@ impl Engine {
             balls: Map::new(),
             balls_made: 0,
             ended: vec![],
-            despawned: vec![],
             schedule: Map::new(),
             until: Map::new(),
             next: vec![],
@@ -282,11 +281,21 @@ impl Engine {
         let pid = n(&e["pid"]);
         let kind = s(&e["ev"]);
         // npc 0.10.0: an entry whose ev lists npc, naming an index the run has
-        // not made yet, does nothing
+        // not made yet, does nothing; npc 0.11.0: nor does one naming an index
+        // it has forgotten, or a second death of an NPC already dead
         if crate::run_input::quest_needs(kind).contains(&"npc")
-            && e["npc"].as_u64().is_some_and(|i| i >= self.spawned as u64)
+            && let Some(i) = e["npc"].as_u64()
         {
-            return false;
+            let Some(x) = usize::try_from(i).ok().and_then(|i| self.npcs.get_mut(&i)) else {
+                return false;
+            };
+            if matches!(kind, "npc_death" | "kill") {
+                if x.dead {
+                    return false;
+                }
+                x.dead = true;
+                x.gone = true;
+            }
         }
         if let Some(p) = self.players.get_mut(&pid) {
             match kind {
@@ -328,6 +337,8 @@ impl Engine {
                     pos: (0, 0),
                     hp: crate::engine::PPM,
                     inst: None,
+                    gone: false,
+                    dead: false,
                 };
                 let x = if let Some(id) = e["npc"].as_str() {
                     if self.known_npcs.contains(id) {
