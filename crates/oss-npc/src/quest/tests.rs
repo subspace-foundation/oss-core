@@ -924,8 +924,9 @@ fn a_removed_player_leaves_their_attempts_and_is_forgotten() {
 fn a_removed_player_leaves_nothing_in_a_running_attempt() {
     // An arena event with two players keeps running when one is removed; a
     // pid given back later must not inherit the old player's state.
+    // one rule, then two goals: progress pairs with rules, then goals
     let mut data = spawning_event_with(
-        "",
+        r#"{on="near",at=[4000,4000],radius=1,do=[{do="signal",name="x"}]}"#,
         r#"{id="g",on="hit_taken",count=9},{id="n",on="near",at=[4000,4000],radius=1}"#,
     );
     data["players"] = json!([{"pid": 1}, {"pid": 2}]);
@@ -962,8 +963,9 @@ fn a_removed_player_leaves_nothing_in_a_running_attempt() {
         assert!(!g.streaks.contains_key(&Some(1)));
     }
     // `near` keeps players in its edges; another trigger's edges are balls
-    assert!(a.progress[0].edges.contains(&1));
-    assert!(!a.progress[1].edges.contains(&1));
+    assert!(!a.progress[0].edges.contains(&1));
+    assert!(a.progress[1].edges.contains(&1));
+    assert!(!a.progress[2].edges.contains(&1));
     assert_eq!(engine.balls[&0].1, None);
     // the pid comes back for someone else, who starts with nothing
     assert!(engine.add_player(1, &json!({})));
@@ -1089,4 +1091,22 @@ fn a_player_s_repeat_state_goes_with_them() {
         b.run_state(1).unwrap(),
         json!({"last_end": {}, "day": {}, "xp_day": {}})
     );
+}
+
+#[test]
+fn a_hostile_repeat_state_does_not_panic() {
+    // the cooldown check saturates: a far-future end blocks, a far-past one does not
+    for (end, why) in [(i64::MAX, Some(json!("cooldown"))), (i64::MIN, None)] {
+        let mut engine = Engine::new(&repeating("always", 1_000_000)).unwrap();
+        assert!(engine.set_run_state(1, &json!({"last_end": {"demo": end}})));
+        assert_eq!(why_refused(&mut engine), why, "{end}");
+    }
+    // a hostile clock's state, restored into a normal engine
+    let mut far = Engine::new(&repeating("always", i64::MAX)).unwrap();
+    far.step([Trigger::Attach { pid: 1 }]);
+    far.step([Trigger::HitTaken { pid: 1 }]);
+    let state = far.remove_player(1).unwrap();
+    let mut engine = Engine::new(&repeating("always", 0)).unwrap();
+    assert!(engine.set_run_state(1, &state));
+    assert_eq!(why_refused(&mut engine), Some(json!("cooldown")));
 }

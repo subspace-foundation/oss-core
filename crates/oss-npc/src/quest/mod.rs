@@ -310,7 +310,8 @@ impl Engine {
             } else if p
                 .last
                 .get(id)
-                .is_some_and(|t| self.tick < t + 100 * n(&q["cooldown_s"]))
+                // a restored end may be anywhere (`set_run_state`): saturate
+                .is_some_and(|t| self.tick < t.saturating_add(100 * n(&q["cooldown_s"])))
             {
                 Some("cooldown")
             } else {
