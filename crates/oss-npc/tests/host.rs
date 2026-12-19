@@ -5,8 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oss_npc::engine::{
-    Event, KillMode, PlayerData, PlayerState, Region, Room, ScriptError, Scripts, Shot, ShotSink,
-    SpawnFrom, Waiting, Waypoint, WorldError, WorldOptions, ZoneLimits, map_regions,
+    ArenaSettings, Event, KillMode, NpcMotion, PlayerData, PlayerState, Region, Room, ScriptError,
+    Scripts, ShipFlight, Shot, ShotSink, SpawnFrom, Waiting, Waypoint, WorldError, WorldOptions,
+    ZoneLimits, map_regions,
 };
 use oss_npc::{CheckContext, World, parse_pack, run_npc_json};
 use serde_json::{Value, json};
@@ -1485,4 +1486,136 @@ fn npc_0_10_0_references_and_indices_not_yet_made() {
     let mut absent = base();
     absent["players"][0]["present"] = json!(false);
     assert_eq!(run_npc_json(&absent).unwrap(), none);
+}
+
+// ---- npc 0.16.0: ship flight from the host's ship settings
+
+fn flyer() -> oss_npc::NpcPack {
+    let npc = "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n\
+               [stats]\nhp = 1000\nship = 3\nspeed = 200\n\
+               [behaviour]\ninitial = \"h\"\n\
+               states = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n";
+    parse_pack([("server/npcs/s.npc.toml".to_string(), npc.to_string())])
+}
+
+/// Flies the NPC 400 pixels right for 1000 ticks, returning its motion after
+/// each tick and the `pos` sample it logged that tick.
+fn fly(ships: BTreeMap<i64, ShipFlight>) -> Vec<(NpcMotion, Value)> {
+    let opts = WorldOptions {
+        sample_every: 1,
+        reap: false,
+        ships,
+        ..WorldOptions::default()
+    };
+    let mut w = World::new(&flyer(), &CheckContext::default(), opts).unwrap();
+    let i = w.spawn("s", (5000, 5000), BTreeMap::new()).unwrap();
+    (0..1000)
+        .map(|t| {
+            w.step(t);
+            let pos = w
+                .events()
+                .iter()
+                .map(Event::to_json)
+                .rfind(|e| e["ev"] == "pos" && e["tick"] == t)
+                .unwrap();
+            (w.motion(i).unwrap(), pos)
+        })
+        .collect()
+}
+
+#[test]
+fn ships_set_flight_and_motion_reads_the_engine() {
+    // without settings a ship flies with the defaults: up to 2000 milli-pixels a tick
+    let free = fly(BTreeMap::new());
+    assert_eq!(free.iter().map(|(m, _)| m.vx).max(), Some(2000));
+    // ship 3's row caps it at its MaximumSpeed; other ships' rows do not apply
+    let slow = ShipFlight {
+        initial_speed: 3000,
+        maximum_speed: 500,
+        ..ShipFlight::default()
+    };
+    let fast = ShipFlight {
+        maximum_speed: 4000,
+        ..ShipFlight::default()
+    };
+    let capped = fly(BTreeMap::from([(3, slow), (4, fast)]));
+    assert_eq!(capped.iter().map(|(m, _)| m.vx).max(), Some(500));
+    for run in [&free, &capped] {
+        // it turns before it thrusts: spawned facing down, it first turns toward the point
+        // (3.6 degrees a tick: after 11 ticks it faces rotation 16, still not moving)
+        assert_eq!((run[10].0.rot, run[10].0.vx, run[10].0.vy), (16, 0, 0));
+        // it ends stopped within a pixel of the point (a ship there stops thrusting), facing right
+        let (last, _) = run.last().unwrap();
+        assert!((last.x - 5_400_000).abs() <= 1000, "{}", last.x);
+        assert_eq!((last.y, last.vx, last.vy, last.rot), (5_000_000, 0, 0, 10));
+        assert!(last.alive);
+        // motion is the engine's own: the same as the tick's pos sample
+        for (m, pos) in run {
+            assert_eq!(
+                (json!(m.vx), json!(m.vy), json!(m.rot)),
+                (pos["vx"].clone(), pos["vy"].clone(), pos["rot"].clone())
+            );
+            assert_eq!(pos["x"], json!(m.x / 1000));
+        }
+    }
+    let w = World::new(&flyer(), &CheckContext::default(), WorldOptions::default()).unwrap();
+    assert_eq!(w.motion(0), None);
+}
+
+#[test]
+fn ship_flight_from_arena_reads_every_ship() {
+    let mut a = ArenaSettings::default();
+    a.ships[2].maximum_speed = 1234;
+    a.ships[7].initial_rotation = 77;
+    let m = ShipFlight::from_arena(&a);
+    assert_eq!(
+        m.keys().copied().collect::<Vec<_>>(),
+        (1..=8).collect::<Vec<_>>()
+    );
+    for (k, s) in a.ships.iter().enumerate() {
+        assert_eq!(m[&(k as i64 + 1)], ShipFlight::from_settings(s));
+    }
+    assert_eq!(m[&3].maximum_speed, 1234);
+    assert_eq!(m[&8].initial_rotation, 77);
+}
+
+#[test]
+fn ship_settings_are_checked() {
+    let npc = "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n\
+               [stats]\nhp = 1000\nship = 3\n\
+               [behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"idle\" } ]\n";
+    let base = |ships: Value| {
+        json!({
+            "files": { "server/npcs/s.npc.toml": npc },
+            "spawns": [{ "npc": "s", "at": [5000, 5000] }],
+            "ticks": 1,
+            "ship_settings": ships,
+        })
+    };
+    let rows = "ship_settings is keyed 1 to 8, each an object";
+    let six = "a ship's settings are the six flight settings, whole numbers 0-65535";
+    for (ships, err) in [
+        (json!([]), "ship_settings must be an object"),
+        (json!(5), "ship_settings must be an object"),
+        (json!({ "9": {} }), rows),
+        (json!({ "0": {} }), rows),
+        (json!({ "one": {} }), rows),
+        (json!({ "3": 400 }), rows),
+        (json!({ "3": { "RotationSpeed": 400 } }), six),
+        (json!({ "3": { "InitialRotation": 65536 } }), six),
+        (json!({ "3": { "InitialRotation": -1 } }), six),
+        (json!({ "3": { "InitialRotation": 1.5 } }), six),
+        (json!({ "3": { "InitialRotation": "400" } }), six),
+    ] {
+        assert_eq!(
+            run_npc_json(&base(ships.clone())).unwrap_err(),
+            err,
+            "{ships}"
+        );
+    }
+    let all = json!({ "InitialRotation": 0, "MaximumRotation": 65535, "InitialThrust": 1,
+                      "MaximumThrust": 2, "InitialSpeed": 3, "MaximumSpeed": 4 });
+    for ok in [Value::Null, json!({}), json!({ "1": {}, "8": all })] {
+        assert!(run_npc_json(&base(ok.clone())).is_ok(), "{ok}");
+    }
 }

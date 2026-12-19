@@ -1467,7 +1467,9 @@ impl World {
     /// The arena's map and settings for players' shots: walls stop or bounce
     /// them, and the settings give their life and damage. By default an
     /// empty map and [`ArenaSettings::default`]. Projectiles already in
-    /// flight keep flying, in the new arena.
+    /// flight keep flying, in the new arena. NPCs' flight is not changed:
+    /// they keep the ship settings they read from [`WorldOptions::ships`]
+    /// when they spawned (see [`ShipFlight::from_arena`]).
     ///
     /// [`ArenaSettings::default`]: oss_sim::ArenaSettings::default
     pub fn set_arena(&mut self, map: oss_sim::TileMap, settings: oss_sim::ArenaSettings) {
@@ -1701,6 +1703,24 @@ impl World {
                 })
             })
             .collect()
+    }
+
+    /// NPC `npc`'s motion after the last step (npc 0.16.0): its position, its
+    /// velocity for that tick and its facing, read straight from the engine at
+    /// any step, with no `pos` sample needed. `None` if the world holds no NPC
+    /// with that index.
+    pub fn motion(&self, npc: usize) -> Option<NpcMotion> {
+        self.npcs
+            .iter()
+            .find(|n| n.index == npc)
+            .map(|n| NpcMotion {
+                x: n.x,
+                y: n.y,
+                vx: n.vx,
+                vy: n.vy,
+                rot: n.facing,
+                alive: n.alive,
+            })
     }
 
     fn player(&self, pid: i64) -> Option<&Player> {
