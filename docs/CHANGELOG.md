@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.16.0: ship flight, nose-only firing, hit reactions)
+
+**Behaviour change: NPCs fly as ships and fire from the nose.** The vendored npc and quest vectors move to npc 0.16.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files; they also bring npc 0.15.0 (a quest `size` allows only ASCII space and tab around its operator).
+
+- **Flight.** An NPC turns at its ship's rotation, accelerates and brakes with its thrust and keeps momentum, capped by `stats.turn` and `stats.speed`. A host passes each ship's settings in the new `WorldOptions::ships` (`ShipFlight::from_arena` reads them from an `ArenaSettings`); a ship not given flies with `ShipFlight::default`. `flight = "drone"`, on the NPC or a state, keeps the instant movement.
+- **Firing.** Every projectile leaves `position + stats.radius` along the facing, which an `emit` event's `x`, `y` and `rot` now report. A volley waits until the facing is within `aim_arc_deg` of its aim, and the NPC turns to it; untargeted angles, spirals and sweeps turn the NPC. `aim = "lead"` leads the first selected player by their last tick's movement, so a host should call `set_player` every tick.
+- **Hits.** A damaging hit raises `hit`; with no transition taken, the state's reaction (`turn`, `evade`, `flinch`) runs for one second. `chase` takes `strafe`.
+- **Events.** `pos` samples report `rot`, `vx` and `vy` (milli-pixels a tick).
+
 ### oss-npc (quest checks for npc 0.14.0)
 
 - `oss-npc check` reports `bad_number` for invalid LVZ object ids (0–32767) and sound ids (1–255). Write these as decimal text without signs or extra leading zeros. Music ids are unchanged.

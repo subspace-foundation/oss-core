@@ -93,6 +93,10 @@ pub const NPC_FILES: &[(&str, &str)] = &[
         include_str!("../vectors/npc/run-extensions.json"),
     ),
     (
+        "run-flight.json",
+        include_str!("../vectors/npc/run-flight.json"),
+    ),
+    (
         "run-host.json",
         include_str!("../vectors/npc/run-host.json"),
     ),

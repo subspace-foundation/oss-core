@@ -165,7 +165,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 60);
+    assert_eq!(all.len(), 76);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }
@@ -769,8 +769,10 @@ fn a_pattern_keeps_only_its_budget_and_counts_the_rest() {
     assert_eq!(first["rot"].as_array().unwrap().len(), 60);
     assert_eq!(first["at"].as_array().unwrap().len(), 60);
     assert_eq!(first["dropped"], json!(940));
-    // offsets are clamped to 4096 px
-    assert_eq!(first["at"][0], json!([1000 + 4096, 1000 - 4096]));
+    // npc 0.16.0: every shot leaves the nose (facing down, radius 14) along the facing,
+    // whatever offset and rotation the script answers
+    assert_eq!(first["at"][0], json!([1000, 1014]));
+    assert!(first["rot"].as_array().unwrap().iter().all(|r| r == 20));
 }
 
 #[test]
@@ -842,7 +844,13 @@ fn spawner_points_land_in_the_shape_not_its_notch() {
 fn wandering_drones_pause_only_inside_the_shape() {
     // a drone at rest is at a wander point; over a long run with samples every
     // tick, every position where it stood still is inside the L
-    let inp = rift_input();
+    let mut inp = rift_input();
+    // flying as a drone (npc 0.16.0): a ship coasts a little past the point it brakes into
+    let f = &mut inp["files"]["server/npcs/scrap-drone.npc.toml"];
+    *f = json!(f.as_str().unwrap().replace(
+        "faction = \"rift\"",
+        "faction = \"rift\"\nflight = \"drone\""
+    ));
     let l_shape = &tile_regions(&inp)["drone_field"];
     for seed in 0..10 {
         let opts = WorldOptions {

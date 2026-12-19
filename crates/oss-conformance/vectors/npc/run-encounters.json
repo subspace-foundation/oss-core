@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.13.0",
+  "spec_version": "0.16.0",
   "description": "run_npc: encounters (engage, wipe, reset, defeat, respawn, late join), spawners and the example boss.",
   "cases": [
     {
@@ -11,7 +11,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" }, { id = \"fight\", kind = \"idle\" } ]\non = [ { from = \"wait\", when = \"aggro\", to = \"fight\" } ]\n[encounter]\ntrigger = \"yard\"\nreset_after = 2\nrespawn = 3\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n"
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" }, { id = \"fight\", kind = \"idle\" } ]\non = [ { from = \"wait\", when = \"aggro\", to = \"fight\" } ]\n[encounter]\ntrigger = \"yard\"\nreset_after = 2\nrespawn = 3\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n"
         },
         "regions": {
           "yard": {
@@ -161,7 +161,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\n\n[stats]\nhp = 500\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" }, { id = \"fight\", kind = \"idle\" } ]\non = [ { from = \"wait\", when = \"aggro\", to = \"fight\" } ]\n[encounter]\ntrigger = \"yard\"\nreset_after = 2\nrespawn = 3\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n"
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 500\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" }, { id = \"fight\", kind = \"idle\" } ]\non = [ { from = \"wait\", when = \"aggro\", to = \"fight\" } ]\n[encounter]\ntrigger = \"yard\"\nreset_after = 2\nrespawn = 3\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n"
         },
         "regions": {
           "yard": {
@@ -343,7 +343,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" }, { id = \"fight\", kind = \"idle\" } ]\non = [ { from = \"wait\", when = \"aggro\", to = \"fight\" } ]\n[encounter]\ntrigger = \"yard\"\nreset_after = 2\nrespawn = 3\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n"
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" }, { id = \"fight\", kind = \"idle\" } ]\non = [ { from = \"wait\", when = \"aggro\", to = \"fight\" } ]\n[encounter]\ntrigger = \"yard\"\nreset_after = 2\nrespawn = 3\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n"
         },
         "regions": {
           "yard": {
@@ -495,7 +495,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/mob.npc.toml": "format = 1\nid = \"mob\"\nname = \"Mob\"\nattitude = \"hostile\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/mob.npc.toml": "format = 1\nid = \"mob\"\nname = \"Mob\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
           "server/spawners.toml": "[[spawner]]\nnpc = \"mob\"\nregion = \"yard\"\ngroup_size = 2\nmax_alive = 2\nrespawn_s = 1\n"
         },
         "regions": {
@@ -642,7 +642,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/mob.npc.toml": "format = 1\nid = \"mob\"\nname = \"Mob\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/mob.npc.toml": "format = 1\nid = \"mob\"\nname = \"Mob\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
           "server/spawners.toml": "[[spawner]]\nnpc = \"mob\"\nregion = \"ring\"\ngroup_size = 8\nmax_alive = 8\n"
         },
         "regions": {
@@ -1907,77 +1907,62 @@
               "safe": false
             },
             {
-              "tick": 30,
+              "tick": 56,
               "ev": "emit",
               "npc": 0,
               "skill": "wing-shots",
               "pattern": "aimed",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 2973,
+              "x": 2993,
+              "y": 3033,
               "from": "wing-l",
               "rot": [
-                15
+                21
               ]
             },
             {
-              "tick": 30,
+              "tick": 56,
               "ev": "emit",
               "npc": 0,
               "skill": "wing-shots",
               "pattern": "aimed",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 2973,
+              "x": 2993,
+              "y": 3033,
               "from": "wing-r",
               "rot": [
-                20
+                21
               ]
             },
             {
-              "tick": 50,
+              "tick": 56,
               "ev": "emit",
               "npc": 0,
               "skill": "triple",
               "pattern": "aimed",
               "weapon": "bullet",
               "level": 2,
-              "x": 3000,
-              "y": 2955,
+              "x": 2993,
+              "y": 3033,
               "rot": [
-                20
+                21
               ],
               "lead": true
             },
             {
-              "tick": 65,
+              "tick": 86,
               "ev": "emit",
               "npc": 0,
               "skill": "triple",
               "pattern": "aimed",
               "weapon": "bullet",
               "level": 2,
-              "x": 3000,
-              "y": 2941,
+              "x": 2993,
+              "y": 3025,
               "rot": [
-                20
-              ],
-              "lead": true
-            },
-            {
-              "tick": 80,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
-              "x": 3000,
-              "y": 2928,
-              "rot": [
-                20
+                21
               ],
               "lead": true
             },
@@ -2000,21 +1985,19 @@
               "kind": "hit"
             },
             {
-              "tick": 120,
-              "ev": "telegraph",
+              "tick": 116,
+              "ev": "emit",
               "npc": 0,
               "skill": "triple",
-              "shape": "line",
-              "x": 3000,
-              "y": 2892,
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 2,
+              "x": 2993,
+              "y": 3016,
               "rot": [
-                20
+                21
               ],
-              "size": 900,
-              "size2": 24,
-              "ms": 500,
-              "hold_ms": 0,
-              "safe": false
+              "lead": true
             },
             {
               "tick": 125,
@@ -2053,19 +2036,21 @@
               "kind": "hit"
             },
             {
-              "tick": 170,
-              "ev": "emit",
+              "tick": 156,
+              "ev": "telegraph",
               "npc": 0,
               "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
+              "shape": "line",
               "x": 3000,
-              "y": 2847,
+              "y": 2971,
               "rot": [
                 20
               ],
-              "lead": true
+              "size": 900,
+              "size2": 24,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
             },
             {
               "tick": 175,
@@ -2086,21 +2071,6 @@
               "kind": "hit"
             },
             {
-              "tick": 185,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
-              "x": 3000,
-              "y": 2833,
-              "rot": [
-                20
-              ],
-              "lead": true
-            },
-            {
               "tick": 200,
               "ev": "hit",
               "npc": 0,
@@ -2110,21 +2080,6 @@
               "kind": "hit"
             },
             {
-              "tick": 200,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
-              "x": 3000,
-              "y": 2820,
-              "rot": [
-                20
-              ],
-              "lead": true
-            },
-            {
               "tick": 205,
               "ev": "hit",
               "npc": 0,
@@ -2132,6 +2087,21 @@
               "part": null,
               "amount": 240,
               "kind": "hit"
+            },
+            {
+              "tick": 212,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "triple",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 2,
+              "x": 2993,
+              "y": 2988,
+              "rot": [
+                21
+              ],
+              "lead": true
             },
             {
               "tick": 225,
@@ -2152,21 +2122,19 @@
               "kind": "hit"
             },
             {
-              "tick": 240,
-              "ev": "telegraph",
+              "tick": 242,
+              "ev": "emit",
               "npc": 0,
               "skill": "triple",
-              "shape": "line",
-              "x": 3000,
-              "y": 2784,
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 2,
+              "x": 2993,
+              "y": 2972,
               "rot": [
-                20
+                21
               ],
-              "size": 900,
-              "size2": 24,
-              "ms": 500,
-              "hold_ms": 0,
-              "safe": false
+              "lead": true
             },
             {
               "tick": 250,
@@ -2187,6 +2155,21 @@
               "kind": "hit"
             },
             {
+              "tick": 272,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "triple",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 2,
+              "x": 2993,
+              "y": 2956,
+              "rot": [
+                21
+              ],
+              "lead": true
+            },
+            {
               "tick": 275,
               "ev": "hit",
               "npc": 0,
@@ -2203,21 +2186,6 @@
               "part": null,
               "amount": 240,
               "kind": "hit"
-            },
-            {
-              "tick": 290,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
-              "x": 3000,
-              "y": 2739,
-              "rot": [
-                20
-              ],
-              "lead": true
             },
             {
               "tick": 300,
@@ -2238,55 +2206,19 @@
               "kind": "hit"
             },
             {
-              "tick": 305,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
-              "x": 3000,
-              "y": 2725,
-              "rot": [
-                20
-              ],
-              "lead": true
-            },
-            {
-              "tick": 320,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "triple",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 2,
-              "x": 3000,
-              "y": 2712,
-              "rot": [
-                20
-              ],
-              "lead": true
-            },
-            {
-              "tick": 321,
-              "ev": "skill",
-              "npc": 0,
-              "skill": "wing-shots"
-            },
-            {
-              "tick": 321,
+              "tick": 312,
               "ev": "telegraph",
               "npc": 0,
-              "skill": "wing-shots",
+              "skill": "triple",
               "shape": "line",
               "x": 3000,
-              "y": 2711,
+              "y": 2904,
               "rot": [
                 20
               ],
-              "size": 600,
-              "size2": 16,
-              "ms": 300,
+              "size": 900,
+              "size2": 24,
+              "ms": 500,
               "hold_ms": 0,
               "safe": false
             },
@@ -2318,36 +2250,6 @@
               "kind": "hit"
             },
             {
-              "tick": 351,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "wing-shots",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 2684,
-              "from": "wing-l",
-              "rot": [
-                17
-              ]
-            },
-            {
-              "tick": 351,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "wing-shots",
-              "pattern": "aimed",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 2684,
-              "from": "wing-r",
-              "rot": [
-                17
-              ]
-            },
-            {
               "tick": 355,
               "ev": "hit",
               "npc": 0,
@@ -2355,6 +2257,21 @@
               "part": null,
               "amount": 240,
               "kind": "hit"
+            },
+            {
+              "tick": 368,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "triple",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 2,
+              "x": 2993,
+              "y": 2921,
+              "rot": [
+                21
+              ],
+              "lead": true
             },
             {
               "tick": 375,
@@ -2375,27 +2292,19 @@
               "kind": "hit"
             },
             {
-              "tick": 385,
-              "ev": "skill",
+              "tick": 398,
+              "ev": "emit",
               "npc": 0,
-              "skill": "fan"
-            },
-            {
-              "tick": 385,
-              "ev": "telegraph",
-              "npc": 0,
-              "skill": "fan",
-              "shape": "cone",
-              "x": 3026,
-              "y": 2682,
+              "skill": "triple",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 2,
+              "x": 2993,
+              "y": 2905,
               "rot": [
-                17
+                21
               ],
-              "size": 700,
-              "size2": 60,
-              "ms": 600,
-              "hold_ms": 0,
-              "safe": false
+              "lead": true
             },
             {
               "tick": 400,
@@ -2422,6 +2331,29 @@
               "ms": 3000
             },
             {
+              "tick": 400,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "wing-shots"
+            },
+            {
+              "tick": 400,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "wing-shots",
+              "shape": "line",
+              "x": 3000,
+              "y": 2865,
+              "rot": [
+                16
+              ],
+              "size": 600,
+              "size2": 16,
+              "ms": 300,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
               "tick": 401,
               "ev": "skill",
               "npc": 0,
@@ -2433,10 +2365,10 @@
               "npc": 0,
               "skill": "spiral-vent",
               "shape": "circle",
-              "x": 3039,
-              "y": 2685,
+              "x": 3000,
+              "y": 2864,
               "rot": [
-                21
+                22
               ],
               "size": 120,
               "size2": 0,
@@ -2472,6 +2404,36 @@
               "kind": "blocked"
             },
             {
+              "tick": 430,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "wing-shots",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 3000,
+              "y": 2894,
+              "from": "wing-l",
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 430,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "wing-shots",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 3000,
+              "y": 2894,
+              "from": "wing-r",
+              "rot": [
+                20
+              ]
+            },
+            {
               "tick": 450,
               "ev": "hit",
               "npc": 0,
@@ -2488,10 +2450,10 @@
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3024,
-              "y": 2804,
+              "x": 3000,
+              "y": 2895,
               "rot": [
-                0,
+                20,
                 20
               ]
             },
@@ -2505,33 +2467,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 459,
+              "tick": 461,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3022,
-              "y": 2823,
+              "x": 2993,
+              "y": 2897,
               "rot": [
-                2,
-                22
-              ]
-            },
-            {
-              "tick": 467,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3019,
-              "y": 2842,
-              "rot": [
-                4,
-                24
+                21,
+                21
               ]
             },
             {
@@ -2544,18 +2491,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 475,
+              "tick": 476,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3017,
-              "y": 2861,
+              "x": 2981,
+              "y": 2901,
               "rot": [
-                6,
-                26
+                23,
+                23
               ]
             },
             {
@@ -2568,48 +2515,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 483,
+              "tick": 496,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3014,
-              "y": 2880,
+              "x": 2971,
+              "y": 2907,
               "rot": [
-                8,
-                28
-              ]
-            },
-            {
-              "tick": 491,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3012,
-              "y": 2899,
-              "rot": [
-                10,
-                30
-              ]
-            },
-            {
-              "tick": 499,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3010,
-              "y": 2918,
-              "rot": [
-                12,
-                32
+                25,
+                25
               ]
             },
             {
@@ -2631,48 +2548,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 507,
+              "tick": 522,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3007,
-              "y": 2937,
+              "x": 2960,
+              "y": 2907,
               "rot": [
-                14,
-                34
-              ]
-            },
-            {
-              "tick": 515,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3005,
-              "y": 2956,
-              "rot": [
-                16,
-                36
-              ]
-            },
-            {
-              "tick": 523,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3003,
-              "y": 2975,
-              "rot": [
-                18,
-                38
+                29,
+                29
               ]
             },
             {
@@ -2694,51 +2581,6 @@
               "kind": "blocked"
             },
             {
-              "tick": 531,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 2994,
-              "rot": [
-                20,
-                0
-              ]
-            },
-            {
-              "tick": 539,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                22,
-                2
-              ]
-            },
-            {
-              "tick": 547,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                24,
-                4
-              ]
-            },
-            {
               "tick": 550,
               "ev": "hit",
               "npc": 0,
@@ -2748,6 +2590,21 @@
               "kind": "blocked"
             },
             {
+              "tick": 553,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "spiral-vent",
+              "pattern": "spiral",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 2971,
+              "y": 2904,
+              "rot": [
+                35,
+                35
+              ]
+            },
+            {
               "tick": 555,
               "ev": "hit",
               "npc": 0,
@@ -2755,51 +2612,6 @@
               "part": null,
               "amount": 0,
               "kind": "blocked"
-            },
-            {
-              "tick": 555,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                26,
-                6
-              ]
-            },
-            {
-              "tick": 563,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                28,
-                8
-              ]
-            },
-            {
-              "tick": 571,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                30,
-                10
-              ]
             },
             {
               "tick": 575,
@@ -2811,21 +2623,6 @@
               "kind": "blocked"
             },
             {
-              "tick": 579,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                32,
-                12
-              ]
-            },
-            {
               "tick": 580,
               "ev": "hit",
               "npc": 0,
@@ -2835,33 +2632,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 587,
+              "tick": 589,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 3018,
+              "y": 2937,
               "rot": [
-                34,
-                14
-              ]
-            },
-            {
-              "tick": 595,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                36,
-                16
+                3,
+                3
               ]
             },
             {
@@ -2874,21 +2656,6 @@
               "kind": "blocked"
             },
             {
-              "tick": 603,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                38,
-                18
-              ]
-            },
-            {
               "tick": 605,
               "ev": "hit",
               "npc": 0,
@@ -2896,36 +2663,6 @@
               "part": null,
               "amount": 0,
               "kind": "blocked"
-            },
-            {
-              "tick": 611,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                0,
-                20
-              ]
-            },
-            {
-              "tick": 619,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                2,
-                22
-              ]
             },
             {
               "tick": 625,
@@ -2937,18 +2674,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 627,
+              "tick": 629,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 3006,
+              "y": 3037,
               "rot": [
-                4,
-                24
+                19,
+                19
               ]
             },
             {
@@ -2961,36 +2698,6 @@
               "kind": "blocked"
             },
             {
-              "tick": 635,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                6,
-                26
-              ]
-            },
-            {
-              "tick": 643,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                8,
-                28
-              ]
-            },
-            {
               "tick": 650,
               "ev": "hit",
               "npc": 0,
@@ -2998,21 +2705,6 @@
               "part": null,
               "amount": 0,
               "kind": "blocked"
-            },
-            {
-              "tick": 651,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                10,
-                30
-              ]
             },
             {
               "tick": 655,
@@ -3024,33 +2716,18 @@
               "kind": "blocked"
             },
             {
-              "tick": 659,
+              "tick": 674,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 2971,
+              "y": 2972,
               "rot": [
-                12,
-                32
-              ]
-            },
-            {
-              "tick": 667,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                14,
-                34
+                35,
+                35
               ]
             },
             {
@@ -3063,21 +2740,6 @@
               "kind": "blocked"
             },
             {
-              "tick": 675,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                16,
-                36
-              ]
-            },
-            {
               "tick": 680,
               "ev": "hit",
               "npc": 0,
@@ -3085,51 +2747,6 @@
               "part": null,
               "amount": 0,
               "kind": "blocked"
-            },
-            {
-              "tick": 683,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                18,
-                38
-              ]
-            },
-            {
-              "tick": 691,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                20,
-                0
-              ]
-            },
-            {
-              "tick": 699,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                22,
-                2
-              ]
             },
             {
               "tick": 700,
@@ -3157,48 +2774,18 @@
               "kind": "hit"
             },
             {
-              "tick": 707,
+              "tick": 724,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 3038,
+              "y": 3012,
               "rot": [
-                24,
-                4
-              ]
-            },
-            {
-              "tick": 715,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                26,
-                6
-              ]
-            },
-            {
-              "tick": 723,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                28,
-                8
+                12,
+                12
               ]
             },
             {
@@ -3220,51 +2807,6 @@
               "kind": "hit"
             },
             {
-              "tick": 731,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                30,
-                10
-              ]
-            },
-            {
-              "tick": 739,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                32,
-                12
-              ]
-            },
-            {
-              "tick": 747,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                34,
-                14
-              ]
-            },
-            {
               "tick": 750,
               "ev": "hit",
               "npc": 0,
@@ -3283,51 +2825,6 @@
               "kind": "hit"
             },
             {
-              "tick": 755,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                36,
-                16
-              ]
-            },
-            {
-              "tick": 763,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                38,
-                18
-              ]
-            },
-            {
-              "tick": 771,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                0,
-                20
-              ]
-            },
-            {
               "tick": 775,
               "ev": "hit",
               "npc": 0,
@@ -3344,11 +2841,11 @@
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 2960,
+              "y": 2994,
               "rot": [
-                2,
-                22
+                31,
+                31
               ]
             },
             {
@@ -3361,36 +2858,6 @@
               "kind": "hit"
             },
             {
-              "tick": 787,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                4,
-                24
-              ]
-            },
-            {
-              "tick": 795,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                6,
-                26
-              ]
-            },
-            {
               "tick": 800,
               "ev": "hit",
               "npc": 0,
@@ -3398,21 +2865,6 @@
               "part": null,
               "amount": 300,
               "kind": "hit"
-            },
-            {
-              "tick": 803,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                8,
-                28
-              ]
             },
             {
               "tick": 805,
@@ -3424,36 +2876,6 @@
               "kind": "hit"
             },
             {
-              "tick": 811,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                10,
-                30
-              ]
-            },
-            {
-              "tick": 819,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                12,
-                32
-              ]
-            },
-            {
               "tick": 825,
               "ev": "hit",
               "npc": 0,
@@ -3463,18 +2885,18 @@
               "kind": "hit"
             },
             {
-              "tick": 827,
+              "tick": 829,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 3032,
+              "y": 3024,
               "rot": [
                 14,
-                34
+                14
               ]
             },
             {
@@ -3487,36 +2909,6 @@
               "kind": "hit"
             },
             {
-              "tick": 835,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                16,
-                36
-              ]
-            },
-            {
-              "tick": 843,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                18,
-                38
-              ]
-            },
-            {
               "tick": 850,
               "ev": "hit",
               "npc": 0,
@@ -3524,21 +2916,6 @@
               "part": null,
               "amount": 300,
               "kind": "hit"
-            },
-            {
-              "tick": 851,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                20,
-                0
-              ]
             },
             {
               "tick": 855,
@@ -3550,36 +2927,6 @@
               "kind": "hit"
             },
             {
-              "tick": 859,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                22,
-                2
-              ]
-            },
-            {
-              "tick": 867,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                24,
-                4
-              ]
-            },
-            {
               "tick": 875,
               "ev": "hit",
               "npc": 0,
@@ -3596,11 +2943,11 @@
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 2993,
+              "y": 2961,
               "rot": [
-                26,
-                6
+                39,
+                39
               ]
             },
             {
@@ -3611,51 +2958,6 @@
               "part": null,
               "amount": 240,
               "kind": "hit"
-            },
-            {
-              "tick": 883,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                28,
-                8
-              ]
-            },
-            {
-              "tick": 891,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                30,
-                10
-              ]
-            },
-            {
-              "tick": 899,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                32,
-                12
-              ]
             },
             {
               "tick": 900,
@@ -3676,48 +2978,18 @@
               "kind": "hit"
             },
             {
-              "tick": 907,
+              "tick": 916,
               "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 3000,
-              "y": 3000,
+              "x": 2967,
+              "y": 3024,
               "rot": [
-                34,
-                14
-              ]
-            },
-            {
-              "tick": 915,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                36,
-                16
-              ]
-            },
-            {
-              "tick": 923,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                38,
-                18
+                26,
+                26
               ]
             },
             {
@@ -3739,36 +3011,6 @@
               "kind": "hit"
             },
             {
-              "tick": 931,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                0,
-                20
-              ]
-            },
-            {
-              "tick": 939,
-              "ev": "emit",
-              "npc": 0,
-              "skill": "spiral-vent",
-              "pattern": "spiral",
-              "weapon": "bullet",
-              "level": 1,
-              "x": 3000,
-              "y": 3000,
-              "rot": [
-                2,
-                22
-              ]
-            },
-            {
               "tick": 950,
               "ev": "hit",
               "npc": 0,
@@ -3778,28 +3020,19 @@
               "kind": "hit"
             },
             {
-              "tick": 951,
-              "ev": "part",
-              "npc": 0,
-              "part": "vent",
-              "state": "open"
-            },
-            {
-              "tick": 951,
-              "ev": "telegraph",
+              "tick": 952,
+              "ev": "emit",
               "npc": 0,
               "skill": "spiral-vent",
-              "shape": "lane",
-              "x": 3000,
-              "y": 3000,
+              "pattern": "spiral",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 3028,
+              "y": 3028,
               "rot": [
-                20
-              ],
-              "size": 400,
-              "size2": 120,
-              "ms": 2000,
-              "hold_ms": 0,
-              "safe": true
+                15,
+                15
+              ]
             },
             {
               "tick": 955,
@@ -3980,7 +3213,7 @@
               "weapon": "mine",
               "level": 1,
               "x": 3000,
-              "y": 3000,
+              "y": 3040,
               "at": [
                 [
                   3000,
@@ -4166,7 +3399,7 @@
               "skill": "dash",
               "shape": "lane",
               "x": 3000,
-              "y": 3371,
+              "y": 3272,
               "rot": [
                 20
               ],
@@ -4245,32 +3478,32 @@
               "pattern": "mines",
               "weapon": "mine",
               "level": 1,
-              "x": 3000,
-              "y": 3131,
+              "x": 2967,
+              "y": 3297,
               "at": [
                 [
                   3000,
-                  3131
+                  3320
                 ],
                 [
-                  3000,
-                  3291
+                  3129,
+                  3414
                 ],
                 [
-                  3000,
-                  3451
+                  3258,
+                  3508
                 ],
                 [
-                  3000,
-                  3611
+                  3388,
+                  3602
                 ],
                 [
-                  3000,
-                  3771
+                  3517,
+                  3696
                 ],
                 [
-                  3000,
-                  3931
+                  3647,
+                  3790
                 ]
               ],
               "rot": []
@@ -4318,7 +3551,7 @@
               "id": "vesper",
               "alive": true,
               "x": 3000,
-              "y": 3498,
+              "y": 3438,
               "hp": 4080,
               "hp_max": 19200,
               "state": "fight",
@@ -4329,8 +3562,8 @@
               "npc": 1,
               "id": "scrap-drone",
               "alive": true,
-              "x": 3453,
-              "y": 3722,
+              "x": 3390,
+              "y": 3782,
               "hp": 600,
               "hp_max": 600,
               "state": "wander",
@@ -4341,8 +3574,8 @@
               "npc": 2,
               "id": "scrap-drone",
               "alive": true,
-              "x": 3469,
-              "y": 3739,
+              "x": 3404,
+              "y": 3796,
               "hp": 600,
               "hp_max": 600,
               "state": "wander",
@@ -4353,8 +3586,8 @@
               "npc": 3,
               "id": "scrap-drone",
               "alive": true,
-              "x": 3496,
-              "y": 3773,
+              "x": 3429,
+              "y": 3824,
               "hp": 600,
               "hp_max": 600,
               "state": "wander",

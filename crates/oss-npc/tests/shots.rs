@@ -28,14 +28,15 @@ fn pilot(freq: i64) -> PlayerState {
 /// A world of one kind of NPC, `extra` added to its file, with player 1 (on
 /// freq 0) far away. `behaviour` is the NPC's `[behaviour]` table body.
 fn world_of(stats: &str, behaviour: &str, extra: &str, scripts: Value) -> World {
-    // ship 1 unless the stats name one
+    // a drone (npc 0.16.0), so it moves at a constant speed the hit tests can
+    // reckon with; ship 1 unless the stats name one
     let ship = if stats.contains("ship =") {
         ""
     } else {
         "ship = 1\n"
     };
     let npc = format!(
-        "format = 1\nid = \"t\"\nname = \"T\"\nattitude = \"hostile\"\nhooks = \"scripts/t.lua\"\n\
+        "format = 1\nid = \"t\"\nname = \"T\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/t.lua\"\n\
          [stats]\nhp = 100000\n{ship}{stats}\n[behaviour]\n{behaviour}\n{extra}"
     );
     let inp = json!({

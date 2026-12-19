@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.13.0",
+  "spec_version": "0.16.0",
   "description": "run_npc: host calls (reset, heal), script failures, spawner refusals and the clamps on hits, positions and script shots.",
   "cases": [
     {
@@ -11,7 +11,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
           "server/spawners.toml": "[[spawner]]\nnpc = \"m\"\nregion = \"yard\"\ngroup_size = 1\nmax_alive = 2\nrespawn_s = 1\n"
         },
         "regions": {
@@ -272,7 +272,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "players": [
           {
@@ -377,7 +377,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "players": [
           {
@@ -551,7 +551,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 3000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 3000000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "players": [
           {
@@ -666,9 +666,9 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"walk\"\nstates = [ { id = \"walk\", kind = \"patrol\", path = [[1000, 1000], [1400, 1000]], speed = 400 }, { id = \"rest\", kind = \"idle\" } ]\non = [ { from = \"walk\", when = \"attacked\", to = \"rest\" } ]\n",
-          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n",
-          "server/npcs/d.npc.toml": "format = 1\nid = \"d\"\nname = \"D\"\nattitude = \"hostile\"\n\n[stats]\nhp = 10\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"walk\"\nstates = [ { id = \"walk\", kind = \"patrol\", path = [[1000, 1000], [1400, 1000]], speed = 400 }, { id = \"rest\", kind = \"idle\" } ]\non = [ { from = \"walk\", when = \"attacked\", to = \"rest\" } ]\n",
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nannounce = { engage = \"It wakes.\", reset = \"It sleeps.\", defeat = \"It falls.\" }\n",
+          "server/npcs/d.npc.toml": "format = 1\nid = \"d\"\nname = \"D\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 10\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "regions": {
           "yard": {
@@ -925,7 +925,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"go\"\nstates = [ { id = \"go\", kind = \"script\", fn = \"edge\" } ]\n",
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"go\"\nstates = [ { id = \"go\", kind = \"script\", fn = \"edge\" } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "spawns": [
@@ -990,12 +990,12 @@
     },
     {
       "id": "script-shot-clamped",
-      "description": "A script pattern's shot offset is clamped to ±4096 pixels and its rotation wraps into 0–39; a failed call fires nothing, reports no emit, and logs script_error.",
+      "description": "Since 0.16.0 a script pattern's shots all leave the nose along the facing, whatever rotation and offset the function answers (one shot each); a failed call fires nothing, reports no emit, and logs script_error.",
       "section": "script-hooks-at-run-time",
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 3, every_ms = 100 } ]\n",
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 3, every_ms = 100 } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "players": [
@@ -1078,21 +1078,21 @@
               "weapon": "bullet",
               "level": 1,
               "x": 5000,
-              "y": 5000,
+              "y": 5014,
               "at": [
                 [
-                  9096,
-                  904
+                  5000,
+                  5014
                 ],
                 [
                   5000,
-                  5000
+                  5014
                 ]
               ],
               "call": 0,
               "rot": [
-                5,
-                39
+                20,
+                20
               ]
             },
             {
@@ -1111,16 +1111,16 @@
               "weapon": "bullet",
               "level": 1,
               "x": 5000,
-              "y": 5000,
+              "y": 5014,
               "at": [
                 [
-                  904,
-                  5000
+                  5000,
+                  5014
                 ]
               ],
               "call": 2,
               "rot": [
-                0
+                20
               ]
             }
           ],
@@ -1148,7 +1148,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/p.npc.toml": "format = 1\nid = \"p\"\nname = \"P\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 1000\n[behaviour]\ninitial = \"go\"\naggro_radius = 2000\nstates = [ { id = \"go\", kind = \"script\", fn = \"drift\" } ]\n[[skill]]\nid = \"zap\"\ncooldown_ms = 60000\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"aimed\" } ]\n",
+          "server/npcs/p.npc.toml": "format = 1\nid = \"p\"\nname = \"P\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 1000\n[behaviour]\ninitial = \"go\"\naggro_radius = 2000\nstates = [ { id = \"go\", kind = \"script\", fn = \"drift\" } ]\n[[skill]]\nid = \"zap\"\ncooldown_ms = 60000\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"aimed\" } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "players": [
@@ -1334,7 +1334,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"friendly\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\nstart = \"hi\"\n[[dialogue.node]]\nid = \"hi\"\ntext = \"Well met.\"\noptions = [ { text = \"Secret\", do = \"end\", if = \"script:trusted\", else_text = \"Not yet\" },\n  { text = \"Bye\", do = \"end\" } ]\n",
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"friendly\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\nstart = \"hi\"\n[[dialogue.node]]\nid = \"hi\"\ntext = \"Well met.\"\noptions = [ { text = \"Secret\", do = \"end\", if = \"script:trusted\", else_text = \"Not yet\" },\n  { text = \"Bye\", do = \"end\" } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "players": [
@@ -1438,7 +1438,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 150\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 150\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "players": [
           {

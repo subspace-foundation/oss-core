@@ -13,7 +13,7 @@ fn empty_list() -> Value {
     Value::List(Vec::new())
 }
 
-/// `^party(\s*([+*-])\s*([0-9]+))?$` on the trimmed text.
+/// `^party([ \t]*([+*-])[ \t]*([0-9]+))?$` on the text trimmed of spaces and tabs (npc 0.15.0: ASCII only).
 fn size_ok(s: &str) -> bool {
     let Some(rest) = s.strip_prefix("party") else {
         return false;
@@ -21,11 +21,11 @@ fn size_ok(s: &str) -> bool {
     if rest.is_empty() {
         return true;
     }
-    let rest = rest.trim_start();
+    let rest = rest.trim_start_matches([' ', '\t']);
     let Some(rest) = rest.strip_prefix(['+', '*', '-']) else {
         return false;
     };
-    let n = rest.trim_start();
+    let n = rest.trim_start_matches([' ', '\t']);
     let digits = n.trim_start_matches('0');
     is_digits(n)
         && (digits.is_empty() || (digits.len() <= 2 && digits.parse::<u8>().is_ok_and(|n| n <= 16)))
@@ -162,7 +162,7 @@ fn c_size() -> Chk {
                 kw!(f = f, t = "a whole number or a size such as \"party + 1\""),
             );
         };
-        if !size_ok(s.trim()) {
+        if !size_ok(s.trim_matches([' ', '\t'])) {
             return fl.err("bad_size", kw!(f = f, v = s));
         }
         Ok(v.clone())

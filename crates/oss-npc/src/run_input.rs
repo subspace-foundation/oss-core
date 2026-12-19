@@ -55,6 +55,16 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
     }
 }
 
+/// The flight settings `ship_settings` may give a ship (npc 0.16.0).
+const SHIP_KEYS: &[&str] = &[
+    "InitialRotation",
+    "MaximumRotation",
+    "InitialThrust",
+    "MaximumThrust",
+    "InitialSpeed",
+    "MaximumSpeed",
+];
+
 /// A whole number (a JSON integer, not `1.0`).
 fn whole(v: &J) -> bool {
     v.is_i64() || v.is_u64()
@@ -296,6 +306,29 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
             }
         }
         Some(_) => return bad("zone must be an object of whole numbers, 0 or more"),
+    }
+    // npc 0.16.0: ship_settings, keyed by ship number as text, of the flight settings
+    match inp.get("ship_settings") {
+        None | Some(J::Null) => {}
+        Some(J::Object(ships)) => {
+            for (k, row) in ships {
+                if !matches!(k.as_str(), "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8") {
+                    return bad("ship_settings is keyed 1 to 8, each an object");
+                }
+                let Some(row) = row.as_object() else {
+                    return bad("ship_settings is keyed 1 to 8, each an object");
+                };
+                if row.iter().any(|(m, v)| {
+                    !SHIP_KEYS.contains(&m.as_str())
+                        || !v.as_i64().is_some_and(|v| (0..=65535).contains(&v))
+                }) {
+                    return bad(
+                        "a ship's settings are the six flight settings, whole numbers 0-65535",
+                    );
+                }
+            }
+        }
+        Some(_) => return bad("ship_settings must be an object"),
     }
     Ok(())
 }

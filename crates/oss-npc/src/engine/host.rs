@@ -56,6 +56,62 @@ impl Default for ZoneLimits {
     }
 }
 
+/// One ship's flight settings (npc 0.16.0), in the arena's own units: rotation
+/// in thousandths of a 9-degree rotation a tick, thrust in pixels/10 s gained
+/// a tick, speed in pixels/10 s. A ship NPC turns, thrusts and tops out at the
+/// lower of each pair, capped by its own `stats.turn` and `stats.speed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShipFlight {
+    /// `InitialRotation`.
+    pub initial_rotation: i64,
+    /// `MaximumRotation`.
+    pub maximum_rotation: i64,
+    /// `InitialThrust`.
+    pub initial_thrust: i64,
+    /// `MaximumThrust`.
+    pub maximum_thrust: i64,
+    /// `InitialSpeed`.
+    pub initial_speed: i64,
+    /// `MaximumSpeed`.
+    pub maximum_speed: i64,
+}
+
+impl Default for ShipFlight {
+    /// The values the spec's model uses for a ship whose settings are not given.
+    fn default() -> ShipFlight {
+        ShipFlight {
+            initial_rotation: 400,
+            maximum_rotation: 400,
+            initial_thrust: 16,
+            maximum_thrust: 16,
+            initial_speed: 2000,
+            maximum_speed: 2000,
+        }
+    }
+}
+
+impl ShipFlight {
+    /// The flight settings of one ship of an arena's settings.
+    pub fn from_settings(s: &oss_sim::ShipSettings) -> ShipFlight {
+        ShipFlight {
+            initial_rotation: i64::from(s.initial_rotation),
+            maximum_rotation: i64::from(s.maximum_rotation),
+            initial_thrust: i64::from(s.initial_thrust),
+            maximum_thrust: i64::from(s.maximum_thrust),
+            initial_speed: i64::from(s.initial_speed),
+            maximum_speed: i64::from(s.maximum_speed),
+        }
+    }
+
+    /// The eight ships' flight settings of an arena's settings, keyed 1–8.
+    pub fn from_arena(a: &oss_sim::ArenaSettings) -> BTreeMap<i64, ShipFlight> {
+        (1i64..)
+            .zip(a.ships.iter())
+            .map(|(k, s)| (k, ShipFlight::from_settings(s)))
+            .collect()
+    }
+}
+
 /// Everything a world needs besides its pack.
 pub struct WorldOptions {
     /// The seed of every random stream.
@@ -84,6 +140,9 @@ pub struct WorldOptions {
     /// The most host calls queued between two steps (default
     /// [`MAX_INPUTS`]).
     pub max_inputs: usize,
+    /// Each ship's flight settings, keyed by ship 1–8 (npc 0.16.0); a ship not
+    /// given flies with [`ShipFlight::default`]. Read when an NPC spawns.
+    pub ships: BTreeMap<i64, ShipFlight>,
 }
 
 impl Default for WorldOptions {
@@ -100,6 +159,7 @@ impl Default for WorldOptions {
             reap: true,
             max_events: MAX_EVENTS,
             max_inputs: MAX_INPUTS,
+            ships: BTreeMap::new(),
         }
     }
 }
