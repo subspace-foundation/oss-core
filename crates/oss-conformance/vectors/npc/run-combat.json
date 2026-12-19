@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.13.0",
+  "spec_version": "0.16.0",
   "description": "run_npc: threat, social aggro, skill choice, patterns, phases, shields, enrage and scaling.",
   "cases": [
     {
@@ -11,8 +11,8 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/d1.npc.toml": "format = 1\nid = \"d1\"\nname = \"D1\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\naggro_radius = 300\nsocial = { group = \"pack\", radius = 500 }\nstates = [ { id = \"w\", kind = \"idle\" }, { id = \"f\", kind = \"chase\", keep = [0, 1000] } ]\non = [ { from = \"w\", when = \"aggro\", to = \"f\" } ]\n",
-          "server/npcs/d2.npc.toml": "format = 1\nid = \"d2\"\nname = \"D2\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\naggro_radius = 300\nsocial = { group = \"pack\", radius = 500 }\nstates = [ { id = \"w\", kind = \"idle\" }, { id = \"f\", kind = \"chase\", keep = [0, 1000] } ]\non = [ { from = \"w\", when = \"aggro\", to = \"f\" } ]\n"
+          "server/npcs/d1.npc.toml": "format = 1\nid = \"d1\"\nname = \"D1\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\naggro_radius = 300\nsocial = { group = \"pack\", radius = 500 }\nstates = [ { id = \"w\", kind = \"idle\" }, { id = \"f\", kind = \"chase\", keep = [0, 1000] } ]\non = [ { from = \"w\", when = \"aggro\", to = \"f\" } ]\n",
+          "server/npcs/d2.npc.toml": "format = 1\nid = \"d2\"\nname = \"D2\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\naggro_radius = 300\nsocial = { group = \"pack\", radius = 500 }\nstates = [ { id = \"w\", kind = \"idle\" }, { id = \"f\", kind = \"chase\", keep = [0, 1000] } ]\non = [ { from = \"w\", when = \"aggro\", to = \"f\" } ]\n"
         },
         "players": [
           {
@@ -198,7 +198,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"big\"\nweight = 3\ncooldown_ms = 3000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"small\"\nweight = 1\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 3, arc_deg = 30 } ]\n"
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"big\"\nweight = 3\ncooldown_ms = 3000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"small\"\nweight = 1\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 3, arc_deg = 30 } ]\n"
         },
         "players": [
           {
@@ -258,7 +258,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -278,11 +278,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -300,11 +300,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -322,11 +322,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -344,7 +344,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -364,11 +364,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -386,11 +386,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -408,11 +408,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -430,7 +430,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -450,11 +450,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -472,11 +472,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             }
           ],
@@ -504,7 +504,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"big\"\nweight = 3\ncooldown_ms = 3000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"small\"\nweight = 1\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 3, arc_deg = 30 } ]\n"
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"big\"\nweight = 3\ncooldown_ms = 3000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"small\"\nweight = 1\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 3, arc_deg = 30 } ]\n"
         },
         "players": [
           {
@@ -564,11 +564,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -586,7 +586,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -606,11 +606,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -628,11 +628,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -650,11 +650,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -672,7 +672,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -692,11 +692,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -714,11 +714,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -736,11 +736,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -758,7 +758,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -778,11 +778,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             },
             {
@@ -800,11 +800,11 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
-                18,
                 20,
-                22
+                20,
+                20
               ]
             }
           ],
@@ -827,12 +827,12 @@
     },
     {
       "id": "every-pattern",
-      "description": "Each pattern's directions, rounded to the 40 rotations, and positions.",
+      "description": "Each pattern's projectile count, every one leaving the nose along the facing (since 0.16.0); untargeted angles, spirals and sweeps first turn the NPC; mines keep their positions.",
       "section": "emits-and-telegraphs",
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/p.npc.toml": "format = 1\nid = \"p\"\nname = \"P\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[phase]]\nid = \"all\"\nskills = [\"p\"]\norder = \"cycle\"\n[[skill]]\nid = \"p\"\nunfair_ok = true\ncooldown_ms = 60000\nsteps = [\n  { at_ms = 0, do = \"telegraph\", shape = \"cone\", target = \"top_threat\", size = 500, size2 = 60, ms = 300, tell = \"face\" },\n  { at_ms = 0, do = \"telegraph\", shape = \"ring\", size = 200, ms = 300, arms = 2 },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"top_threat\", lead = true },\n  { at_ms = 300, do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 5, arc_deg = 40 },\n  { at_ms = 300, do = \"emit\", pattern = \"ring\", count = 8 },\n  { at_ms = 300, do = \"emit\", pattern = \"ring\", weapon = \"burst\" },\n  { at_ms = 300, do = \"emit\", pattern = \"spiral\", arms = 2, step_deg = 18, shots = 3, every_ms = 100 },\n  { at_ms = 300, do = \"emit\", pattern = \"sweep\", from_deg = 0, to_deg = 90, step_deg = 45, every_ms = 50 },\n  { at_ms = 300, do = \"emit\", pattern = \"rain\", at = \"yard\", columns = 5, gaps = 2 },\n  { at_ms = 300, do = \"emit\", pattern = \"mines\", count = 4, spacing = 100 },\n  { at_ms = 300, do = \"emit\", pattern = \"bomb\", target = \"farthest\", shrapnel = 4 },\n  { at_ms = 300, do = \"emit\", pattern = \"thor\", angle_deg = 90 },\n  { at_ms = 300, do = \"emit\", pattern = \"repel\" },\n]\n"
+          "server/npcs/p.npc.toml": "format = 1\nid = \"p\"\nname = \"P\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[phase]]\nid = \"all\"\nskills = [\"p\"]\norder = \"cycle\"\n[[skill]]\nid = \"p\"\nunfair_ok = true\ncooldown_ms = 60000\nsteps = [\n  { at_ms = 0, do = \"telegraph\", shape = \"cone\", target = \"top_threat\", size = 500, size2 = 60, ms = 300, tell = \"face\" },\n  { at_ms = 0, do = \"telegraph\", shape = \"ring\", size = 200, ms = 300, arms = 2 },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"top_threat\", lead = true },\n  { at_ms = 300, do = \"emit\", pattern = \"spread\", target = \"top_threat\", count = 5, arc_deg = 40 },\n  { at_ms = 300, do = \"emit\", pattern = \"ring\", count = 8 },\n  { at_ms = 300, do = \"emit\", pattern = \"ring\", weapon = \"burst\" },\n  { at_ms = 300, do = \"emit\", pattern = \"spiral\", arms = 2, step_deg = 18, shots = 3, every_ms = 100 },\n  { at_ms = 300, do = \"emit\", pattern = \"sweep\", from_deg = 0, to_deg = 90, step_deg = 45, every_ms = 50 },\n  { at_ms = 300, do = \"emit\", pattern = \"rain\", at = \"yard\", columns = 5, gaps = 2 },\n  { at_ms = 300, do = \"emit\", pattern = \"mines\", count = 4, spacing = 100 },\n  { at_ms = 300, do = \"emit\", pattern = \"bomb\", target = \"farthest\", shrapnel = 4 },\n  { at_ms = 300, do = \"emit\", pattern = \"thor\", angle_deg = 90 },\n  { at_ms = 300, do = \"emit\", pattern = \"repel\" },\n]\n"
         },
         "regions": {
           "yard": {
@@ -942,8 +942,8 @@
               "x": 1500,
               "y": 1500,
               "rot": [
-                0,
-                20
+                20,
+                0
               ],
               "size": 200,
               "size2": 100,
@@ -960,7 +960,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
                 0
               ],
@@ -975,13 +975,13 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
-                38,
-                39,
                 0,
-                1,
-                2
+                0,
+                0,
+                0,
+                0
               ]
             },
             {
@@ -993,16 +993,16 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
                 0,
-                5,
-                10,
-                15,
-                20,
-                25,
-                30,
-                35
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
               ]
             },
             {
@@ -1014,7 +1014,7 @@
               "weapon": "burst",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
                 0
               ]
@@ -1028,10 +1028,10 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
                 0,
-                20
+                0
               ]
             },
             {
@@ -1043,7 +1043,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
                 0
               ]
@@ -1058,20 +1058,22 @@
               "level": 1,
               "at": [
                 [
-                  1099,
-                  1000
+                  1500,
+                  1486
                 ],
                 [
-                  1299,
-                  1000
+                  1500,
+                  1486
                 ],
                 [
-                  1899,
-                  1000
+                  1500,
+                  1486
                 ]
               ],
               "rot": [
-                20
+                0,
+                0,
+                0
               ]
             },
             {
@@ -1083,7 +1085,7 @@
               "weapon": "mine",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "at": [
                 [
                   1500,
@@ -1113,93 +1115,93 @@
               "weapon": "bomb",
               "level": 1,
               "x": 1500,
-              "y": 1500,
+              "y": 1486,
               "rot": [
                 0
               ]
             },
             {
-              "tick": 30,
+              "tick": 31,
               "ev": "emit",
               "npc": 0,
               "skill": "p",
               "pattern": "thor",
               "weapon": "thor",
               "level": 1,
-              "x": 1500,
+              "x": 1514,
               "y": 1500,
               "rot": [
                 10
               ]
             },
             {
-              "tick": 30,
+              "tick": 31,
               "ev": "emit",
               "npc": 0,
               "skill": "p",
               "pattern": "repel",
               "weapon": "repel",
               "level": 1,
-              "x": 1500,
+              "x": 1514,
               "y": 1500,
               "rot": []
             },
             {
-              "tick": 35,
+              "tick": 37,
               "ev": "emit",
               "npc": 0,
               "skill": "p",
               "pattern": "sweep",
               "weapon": "bullet",
               "level": 1,
-              "x": 1500,
-              "y": 1500,
+              "x": 1509,
+              "y": 1509,
               "rot": [
-                5
+                15
               ]
             },
             {
-              "tick": 40,
+              "tick": 43,
               "ev": "emit",
               "npc": 0,
               "skill": "p",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 1500,
-              "y": 1500,
+              "x": 1506,
+              "y": 1512,
               "rot": [
-                2,
-                22
+                17,
+                17
               ]
             },
             {
-              "tick": 40,
+              "tick": 44,
               "ev": "emit",
               "npc": 0,
               "skill": "p",
               "pattern": "sweep",
               "weapon": "bullet",
               "level": 1,
-              "x": 1500,
-              "y": 1500,
+              "x": 1487,
+              "y": 1506,
               "rot": [
-                10
+                27
               ]
             },
             {
-              "tick": 50,
+              "tick": 55,
               "ev": "emit",
               "npc": 0,
               "skill": "p",
               "pattern": "spiral",
               "weapon": "bullet",
               "level": 1,
-              "x": 1500,
-              "y": 1500,
+              "x": 1486,
+              "y": 1497,
               "rot": [
-                4,
-                24
+                31,
+                31
               ]
             }
           ],
@@ -1227,7 +1229,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\naggro_radius = 2000\n[[part]]\nid = \"core\"\nradius = 10\nmult = 2.0\nactive = false\n[[phase]]\nid = \"one\"\nuntil_hp = 0.5\non_exit = [ { do = \"shield\", ms = 1000 }, { at_ms = 0, do = \"open\", part = \"core\" } ]\n[[phase]]\nid = \"two\"\ndamage_mult = 0.5\n"
+          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\naggro_radius = 2000\n[[part]]\nid = \"core\"\nradius = 10\nmult = 2.0\nactive = false\n[[phase]]\nid = \"one\"\nuntil_hp = 0.5\non_exit = [ { do = \"shield\", ms = 1000 }, { at_ms = 0, do = \"open\", part = \"core\" } ]\n[[phase]]\nid = \"two\"\ndamage_mult = 0.5\n"
         },
         "players": [
           {
@@ -1417,7 +1419,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/e.npc.toml": "format = 1\nid = \"e\"\nname = \"E\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[enrage]\nsoft_at = 2\nsoft_rate = 2.0\nhard_at = 4\nhard_skill = \"doom\"\n[[skill]]\nid = \"tap\"\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"doom\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"ring\", count = 4 }, { at_ms = 500, do = \"say\", text = \"Doom.\" } ]\n"
+          "server/npcs/e.npc.toml": "format = 1\nid = \"e\"\nname = \"E\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[enrage]\nsoft_at = 2\nsoft_rate = 2.0\nhard_at = 4\nhard_skill = \"doom\"\n[[skill]]\nid = \"tap\"\ncooldown_ms = 1000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n[[skill]]\nid = \"doom\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"ring\", count = 4 }, { at_ms = 500, do = \"say\", text = \"Doom.\" } ]\n"
         },
         "players": [
           {
@@ -1476,7 +1478,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -1496,7 +1498,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -1522,7 +1524,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -1542,7 +1544,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -1562,7 +1564,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -1582,7 +1584,7 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20
               ]
@@ -1608,12 +1610,12 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20,
-                30,
-                0,
-                10
+                20,
+                20,
+                20
               ]
             },
             {
@@ -1638,12 +1640,12 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20,
-                30,
-                0,
-                10
+                20,
+                20,
+                20
               ]
             },
             {
@@ -1668,12 +1670,12 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20,
-                30,
-                0,
-                10
+                20,
+                20,
+                20
               ]
             },
             {
@@ -1698,12 +1700,12 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20,
-                30,
-                0,
-                10
+                20,
+                20,
+                20
               ]
             }
           ],
@@ -1731,7 +1733,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[scale]\nhp_per_player = 0.5\nmax_players = 3\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[scale]\nhp_per_player = 0.5\nmax_players = 3\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "values": {
           "Difficulty": "hard"

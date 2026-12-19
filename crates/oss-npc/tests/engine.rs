@@ -232,7 +232,7 @@ impl Scripts for Fixed {
 
 #[test]
 fn a_host_supplies_script_behaviours() {
-    let npc = "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"neutral\"\nhooks = \"scripts/w.lua\"\n[stats]\nhp = 100\nship = 1\nspeed = 200\n\
+    let npc = "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"neutral\"\nflight = \"drone\"\nhooks = \"scripts/w.lua\"\n[stats]\nhp = 100\nship = 1\nspeed = 200\n\
                [behaviour]\ninitial = \"s\"\nstates = [ { id = \"s\", kind = \"script\", fn = \"drift\" } ]\n";
     let inp = json!({
         "files": { "server/npcs/w.npc.toml": npc, "server/scripts/w.lua": "-- hooks\n" },

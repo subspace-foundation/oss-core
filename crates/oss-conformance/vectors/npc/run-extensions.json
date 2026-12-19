@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.13.0",
+  "spec_version": "0.16.0",
   "description": "run_npc: script behaviours, patterns and conditions, emit budgets and the NPC limit.",
   "cases": [
     {
@@ -11,7 +11,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"drift\"\naggro_radius = 2000\nstates = [\n  { id = \"drift\", kind = \"script\", fn = \"drift_path\" },\n  { id = \"fight\", kind = \"script\", fn = \"duel\" },\n]\non = [ { from = \"drift\", when = \"aggro\", to = \"fight\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 500\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 2, every_ms = 100 } ]\n",
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"drift\"\naggro_radius = 2000\nstates = [\n  { id = \"drift\", kind = \"script\", fn = \"drift_path\" },\n  { id = \"fight\", kind = \"script\", fn = \"duel\" },\n]\non = [ { from = \"drift\", when = \"aggro\", to = \"fight\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 500\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 2, every_ms = 100 } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "players": [
@@ -117,7 +117,10 @@
               "x": 1000,
               "y": 1002,
               "hp": 1000,
-              "state": "drift"
+              "state": "drift",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 25,
@@ -126,7 +129,10 @@
               "x": 1000,
               "y": 1052,
               "hp": 1000,
-              "state": "drift"
+              "state": "drift",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 50,
@@ -135,7 +141,10 @@
               "x": 1000,
               "y": 1100,
               "hp": 1000,
-              "state": "drift"
+              "state": "drift",
+              "rot": 15,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 56,
@@ -172,22 +181,22 @@
               "pattern": "script:petals",
               "weapon": "bullet",
               "level": 1,
-              "x": 1004,
-              "y": 1104,
+              "x": 1014,
+              "y": 1114,
               "at": [
                 [
-                  1004,
-                  1104
+                  1014,
+                  1114
                 ],
                 [
-                  1024,
-                  1104
+                  1014,
+                  1114
                 ]
               ],
               "call": 0,
               "rot": [
-                0,
-                10
+                15,
+                15
               ]
             },
             {
@@ -198,17 +207,17 @@
               "pattern": "script:petals",
               "weapon": "bullet",
               "level": 1,
-              "x": 1031,
-              "y": 1075,
+              "x": 1041,
+              "y": 1065,
               "at": [
                 [
-                  1031,
-                  1055
+                  1041,
+                  1065
                 ]
               ],
               "call": 1,
               "rot": [
-                20
+                5
               ]
             },
             {
@@ -218,7 +227,10 @@
               "x": 1059,
               "y": 1046,
               "hp": 1000,
-              "state": "fight"
+              "state": "fight",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 100,
@@ -227,7 +239,10 @@
               "x": 1128,
               "y": 974,
               "hp": 1000,
-              "state": "fight"
+              "state": "fight",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 106,
@@ -243,8 +258,8 @@
               "pattern": "script:petals",
               "weapon": "bullet",
               "level": 1,
-              "x": 1142,
-              "y": 959,
+              "x": 1152,
+              "y": 949,
               "at": [],
               "call": 2,
               "rot": []
@@ -257,8 +272,8 @@
               "pattern": "script:petals",
               "weapon": "bullet",
               "level": 1,
-              "x": 1170,
-              "y": 931,
+              "x": 1180,
+              "y": 921,
               "at": [],
               "call": 3,
               "rot": []
@@ -270,7 +285,10 @@
               "x": 1197,
               "y": 902,
               "hp": 1000,
-              "state": "fight"
+              "state": "fight",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 150,
@@ -279,7 +297,10 @@
               "x": 1200,
               "y": 900,
               "hp": 1000,
-              "state": "fight"
+              "state": "fight",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 156,
@@ -295,8 +316,8 @@
               "pattern": "script:petals",
               "weapon": "bullet",
               "level": 1,
-              "x": 1200,
-              "y": 900,
+              "x": 1209,
+              "y": 890,
               "at": [],
               "call": 4,
               "rot": []
@@ -309,8 +330,8 @@
               "pattern": "script:petals",
               "weapon": "bullet",
               "level": 1,
-              "x": 1200,
-              "y": 900,
+              "x": 1209,
+              "y": 890,
               "at": [],
               "call": 5,
               "rot": []
@@ -322,7 +343,10 @@
               "x": 1200,
               "y": 900,
               "hp": 1000,
-              "state": "fight"
+              "state": "fight",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
             },
             {
               "tick": 200,
@@ -331,7 +355,10 @@
               "x": 1200,
               "y": 900,
               "hp": 1000,
-              "state": "fight"
+              "state": "fight",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
             }
           ],
           "npcs": [
@@ -358,7 +385,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"drift\"\naggro_radius = 2000\nstates = [\n  { id = \"drift\", kind = \"script\", fn = \"drift_path\" },\n  { id = \"fight\", kind = \"script\", fn = \"duel\" },\n]\non = [ { from = \"drift\", when = \"aggro\", to = \"fight\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 500\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 2, every_ms = 100 } ]\n",
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"drift\"\naggro_radius = 2000\nstates = [\n  { id = \"drift\", kind = \"script\", fn = \"drift_path\" },\n  { id = \"fight\", kind = \"script\", fn = \"duel\" },\n]\non = [ { from = \"drift\", when = \"aggro\", to = \"fight\" } ]\n[[skill]]\nid = \"fan\"\ncooldown_ms = 500\nunfair_ok = true\nwhen = \"script:angry\"\nsteps = [ { do = \"emit\", pattern = \"script:petals\", shots = 2, every_ms = 100 } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "players": [
@@ -453,7 +480,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"storm\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"script:storm\", shots = 3, every_ms = 500 } ]\n",
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\nhooks = \"scripts/warden.lua\"\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"storm\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"script:storm\", shots = 3, every_ms = 500 } ]\n",
           "server/scripts/warden.lua": "-- hooks\n"
         },
         "zone": {
@@ -598,51 +625,51 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "at": [
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ]
               ],
               "call": 0,
               "rot": [
-                0,
-                5,
-                10,
-                15,
                 20,
-                25,
-                30,
-                35
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20
               ]
             },
             {
@@ -654,21 +681,21 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "at": [
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ]
               ],
               "call": 1,
               "rot": [
-                0,
-                5
+                20,
+                20
               ],
               "dropped": 6
             },
@@ -681,51 +708,51 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "at": [
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ],
                 [
                   1000,
-                  1000
+                  1014
                 ]
               ],
               "call": 2,
               "rot": [
-                0,
-                5,
-                10,
-                15,
                 20,
-                25,
-                30,
-                35
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20
               ]
             }
           ],
@@ -753,7 +780,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"r\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"ring\", count = 8 } ]\n"
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"r\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"ring\", count = 8 } ]\n"
         },
         "zone": {
           "EmitsPerArena": 20
@@ -847,16 +874,16 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1000,
+              "y": 1014,
               "rot": [
                 20,
-                25,
-                30,
-                35,
-                0,
-                5,
-                10,
-                15
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20
               ]
             },
             {
@@ -880,16 +907,16 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1100,
+              "y": 1114,
               "rot": [
                 20,
-                25,
-                30,
-                35,
-                0,
-                5,
-                10,
-                15
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20
               ]
             },
             {
@@ -913,12 +940,12 @@
               "weapon": "bullet",
               "level": 1,
               "x": 1000,
-              "y": 1200,
+              "y": 1214,
               "rot": [
                 20,
-                25,
-                30,
-                35
+                20,
+                20,
+                20
               ],
               "dropped": 4
             }
@@ -971,7 +998,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "zone": {
           "MaxPerArena": 2

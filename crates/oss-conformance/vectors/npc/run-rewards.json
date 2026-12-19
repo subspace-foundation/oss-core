@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.13.0",
+  "spec_version": "0.16.0",
   "description": "run_npc: kill XP and personal loot rolls.",
   "cases": [
     {
@@ -11,7 +11,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nlevel = 10\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\nlevel = 10\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
         },
         "players": [
           {
@@ -169,7 +169,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\n",
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\n",
           "server/loot/chest.toml": "drops = [\n  { points = 100, split = \"share\" },\n  { credits = 20, min_share = 0.3 },\n  { item = \"gear\", chance = 0.5 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n"
         },
         "players": [
@@ -384,7 +384,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\nxp = 50\n",
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\nxp = 50\n",
           "server/loot/chest.toml": "drops = [\n  { points = 100, split = \"share\" },\n  { credits = 20, min_share = 0.3 },\n  { item = \"gear\", chance = 0.5 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n"
         },
         "values": {
@@ -604,7 +604,7 @@
       "op": "run_npc",
       "input": {
         "files": {
-          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\n",
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[rewards]\nloot = \"chest\"\n",
           "server/loot/chest.toml": "drops = [\n  { points = 100, split = \"share\" },\n  { credits = 20, min_share = 0.3 },\n  { item = \"gear\", chance = 0.5 },\n]\nvariants.generous = { chance_scale = 2.0, credits_scale = 1.5 }\n"
         },
         "values": {

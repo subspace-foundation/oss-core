@@ -1,0 +1,4542 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "npc",
+  "spec_version": "0.16.0",
+  "description": "run_npc: ship and drone flight, ship settings, nose-only firing and the aim arc, lead aim, hit reactions and strafing (since 0.16.0).",
+  "cases": [
+    {
+      "id": "ship-turns-accelerates-brakes",
+      "description": "Ship flight by default, with the model's settings (rotation 400, thrust 16, speed 2000): facing down, it turns 90 degrees at 3.6 degrees a tick before thrusting, gains at most 16 milli-pixels a tick each tick up to 2000, then brakes into the point without an instant stop.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 420,
+        "sample_every": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5003,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 320,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5013,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 640,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5029,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 960,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5051,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1280,
+              "vy": 0
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5080,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1600,
+              "vy": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5116,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1920,
+              "vy": 0
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5156,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5196,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5236,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5276,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5312,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1687,
+              "vy": 0
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5343,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1367,
+              "vy": 0
+            },
+            {
+              "tick": 280,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5367,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1047,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5384,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 727,
+              "vy": 0
+            },
+            {
+              "tick": 320,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5395,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 407,
+              "vy": 0
+            },
+            {
+              "tick": 340,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 87,
+              "vy": 0
+            },
+            {
+              "tick": 360,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 380,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 420,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "h",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ship-settings-and-caps",
+      "description": "Each ship's row of ship_settings sets its flight, capped by the NPC's own stats: ship 3 turns at its lower rotation, 100 (0.9 degrees a tick), accelerates at the lower thrust (40) and tops out at the lowest speed (MaximumSpeed 800); ship 5, with no row, turns at stats.turn 90 degrees a second, also 0.9 degrees a tick.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [6000, 5000] } ]\n",
+          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 5\nspeed = 200\nturn = 90\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [6000, 6000] } ]\n"
+        },
+        "ship_settings": {
+          "3": {
+            "InitialRotation": 100,
+            "MaximumRotation": 300,
+            "InitialThrust": 40,
+            "MaximumThrust": 50,
+            "InitialSpeed": 5000,
+            "MaximumSpeed": 800
+          },
+          "4": {
+            "InitialRotation": 4000
+          }
+        },
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              5000,
+              5000
+            ]
+          },
+          {
+            "npc": "b",
+            "at": [
+              5000,
+              6000
+            ]
+          }
+        ],
+        "ticks": 300,
+        "sample_every": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "b",
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 10,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 19,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 10,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 19,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 18,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 18,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 30,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 17,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 30,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 17,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 16,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 16,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 15,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 15,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 14,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 14,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 70,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 13,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 70,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 13,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 90,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 11,
+              "vx": 240,
+              "vy": 0
+            },
+            {
+              "tick": 90,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 11,
+              "vx": 96,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5005,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 640,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5002,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 256,
+              "vy": 0
+            },
+            {
+              "tick": 110,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5013,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 110,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5005,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 416,
+              "vy": 0
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5021,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5010,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 576,
+              "vy": 0
+            },
+            {
+              "tick": 130,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5029,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 130,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5017,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 736,
+              "vy": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5037,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5025,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 896,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5045,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5035,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1056,
+              "vy": 0
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5053,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5046,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1216,
+              "vy": 0
+            },
+            {
+              "tick": 170,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5061,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 170,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5059,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1376,
+              "vy": 0
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5069,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5074,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1536,
+              "vy": 0
+            },
+            {
+              "tick": 190,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5077,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 190,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5090,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1696,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5085,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5108,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 1856,
+              "vy": 0
+            },
+            {
+              "tick": 210,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5093,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 210,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5128,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5101,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5148,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 230,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5109,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 230,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5168,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5117,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5188,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5125,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5208,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5133,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5228,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 270,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5141,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 270,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5248,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 280,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5149,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 280,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5268,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 290,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5157,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 290,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5288,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5165,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 800,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5308,
+              "y": 6000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 5165,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "h",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "b",
+              "alive": true,
+              "x": 5308,
+              "y": 6000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "h",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "drone-flight",
+      "description": "flight = \"drone\" keeps the instant movement: full speed at once, facing the way it goes, and a dead stop at the point, with no stored velocity.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 250,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5002,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5102,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5202,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5302,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5400,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "h",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "drone-state",
+      "description": "A state's flight overrides the NPC's: a ship NPC in a drone state moves instantly.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000], flight = \"drone\" } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 0,
+        "sample_every": 1
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5002,
+              "y": 5000,
+              "hp": 1000,
+              "state": "h",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5002,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "h",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "nose-waits-for-aim",
+      "description": "An aimed volley at a pilot to its side waits while the ship turns, then leaves the nose along the facing once that is within aim_arc_deg (10) of the pilot.",
+      "section": "emits-and-telegraphs",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"shot\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 6000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 60
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "shot"
+            },
+            {
+              "tick": 22,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "shot",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 5013,
+              "y": 5002,
+              "rot": [
+                11
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "nose-wide-arc",
+      "description": "With aim_arc_deg 180 the volley fires at once, still from the nose along the facing (down), not toward the pilot to its side; a spread's shots all share the nose line.",
+      "section": "emits-and-telegraphs",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"shot\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"spread\", count = 3, arc_deg = 90, target = \"top_threat\", aim_arc_deg = 180 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 6000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "shot"
+            },
+            {
+              "tick": 0,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "shot",
+              "pattern": "spread",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 5000,
+              "y": 5014,
+              "rot": [
+                20,
+                20,
+                20
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "nose-zero-arc",
+      "description": "With aim_arc_deg 0 it fires only when its rotation is exactly the pilot's.",
+      "section": "emits-and-telegraphs",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"shot\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", aim_arc_deg = 0 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 6000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 60
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "shot"
+            },
+            {
+              "tick": 24,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "shot",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 5014,
+              "y": 5000,
+              "rot": [
+                10
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aim-lead",
+      "description": "aim = \"lead\" turns toward where the pilot will be in 10 ticks at its last tick's speed: a pilot flying up is led, so the shot leaves pointing above it, marked lead.",
+      "section": "emits-and-telegraphs",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"shot\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", aim = \"lead\", aim_arc_deg = 0 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5300,
+                "y": 5000
+              },
+              {
+                "tick": 100,
+                "x": 5300,
+                "y": 4000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 60
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "shot"
+            },
+            {
+              "tick": 39,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "shot",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 5008,
+              "y": 4988,
+              "rot": [
+                4
+              ],
+              "lead": true
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "angle-turns-then-fires",
+      "description": "An untargeted volley with angle_deg 90 asks to turn 90 degrees clockwise from the facing it had when due, and fires along the nose within the arc.",
+      "section": "emits-and-telegraphs",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/g.npc.toml": "format = 1\nid = \"g\"\nname = \"G\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 2000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"shot\"\ncooldown_ms = 60000\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", angle_deg = 90 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5000,
+                "y": 5500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "g",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 60
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "g",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "shot"
+            },
+            {
+              "tick": 22,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "shot",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 4986,
+              "y": 5002,
+              "rot": [
+                29
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "g",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-turns-to-attacker",
+      "description": "A hit raises hit; with hit = \"turn\" the NPC turns toward where the attacker was for one second, then keeps that heading.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\naggro_radius = 0\nstates = [ { id = \"s\", kind = \"idle\", hit = \"turn\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5000,
+                "y": 4000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 140,
+        "sample_every": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 30,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 28,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 32,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 36,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 70,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 90,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 110,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 130,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-patrol-evades",
+      "description": "A patrol's default reaction is evade: hit from above, it flies away from the attacker (down) for one second, then resumes its path.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[5000, 5000], [6000, 5000]], speed = 100 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5100,
+                "y": 4500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 300,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5050,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5001,
+              "hp": 990,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5051,
+              "hp": 990,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5099,
+              "hp": 990,
+              "state": "w",
+              "rot": 9,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5149,
+              "y": 5094,
+              "hp": 990,
+              "state": "w",
+              "rot": 9,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5199,
+              "y": 5088,
+              "hp": 990,
+              "state": "w",
+              "rot": 9,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5199,
+              "y": 5088,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-default-chase-turns",
+      "description": "A chase state's default reaction is turn: hit from above by a pilot who then moves left, it keeps facing up, where the hit came from, for one second, while a twin with hit = \"none\" faces the pilot; then it too faces the pilot.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\naggro_radius = 1000\nstates = [ { id = \"s\", kind = \"chase\", keep = [100, 400] } ]\n",
+          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\naggro_radius = 1000\nstates = [ { id = \"s\", kind = \"chase\", keep = [100, 400], hit = \"none\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5300,
+                "y": 5000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5000,
+                "y": 4000
+              },
+              {
+                "tick": 100,
+                "x": 5000,
+                "y": 4000
+              },
+              {
+                "tick": 120,
+                "x": 4000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              5000,
+              5000
+            ]
+          },
+          {
+            "npc": "b",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 2,
+            "npc": 1,
+            "damage": 10
+          }
+        ],
+        "ticks": 260,
+        "sample_every": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "b",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 1,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "target",
+              "npc": 0,
+              "pid": 2
+            },
+            {
+              "tick": 100,
+              "ev": "target",
+              "npc": 1,
+              "pid": 2
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 4999,
+              "hp": 990,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": -16
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 4999,
+              "hp": 990,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": -16
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4998,
+              "y": 4997,
+              "hp": 990,
+              "state": "s",
+              "rot": 2,
+              "vx": -198,
+              "vy": -186
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4998,
+              "y": 4997,
+              "hp": 990,
+              "state": "s",
+              "rot": 2,
+              "vx": -198,
+              "vy": -186
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4991,
+              "y": 4993,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": -498,
+              "vy": -166
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4991,
+              "y": 4993,
+              "hp": 990,
+              "state": "s",
+              "rot": 34,
+              "vx": -498,
+              "vy": -166
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4978,
+              "y": 4990,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": -798,
+              "vy": -136
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4978,
+              "y": 4990,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -798,
+              "vy": -136
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4959,
+              "y": 4988,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": -1098,
+              "vy": -96
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4959,
+              "y": 4988,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1098,
+              "vy": -96
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4934,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": -1398,
+              "vy": -56
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4934,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1398,
+              "vy": -56
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4902,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 32,
+              "vx": -1698,
+              "vy": -16
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4902,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1698,
+              "vy": -16
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4865,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1998,
+              "vy": 30
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4865,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1998,
+              "vy": 30
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4825,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1999,
+              "vy": 31
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 1,
+              "x": 4825,
+              "y": 4986,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": -1999,
+              "vy": 31
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 4825,
+              "y": 4986,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": 2
+            },
+            {
+              "npc": 1,
+              "id": "b",
+              "alive": true,
+              "x": 4825,
+              "y": 4986,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-default-guard-turns",
+      "description": "A guard state's default reaction is turn: hit from above by a pilot who then moves left, it keeps facing up, where the hit came from, for one second, while a twin with hit = \"none\" faces the pilot; then it too faces the pilot.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\naggro_radius = 1000\nstates = [ { id = \"s\", kind = \"guard\", at = [5000, 5000], radius = 100 } ]\n",
+          "server/npcs/b.npc.toml": "format = 1\nid = \"b\"\nname = \"B\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"s\"\naggro_radius = 1000\nstates = [ { id = \"s\", kind = \"guard\", at = [5000, 5000], radius = 100, hit = \"none\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5300,
+                "y": 5000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5000,
+                "y": 4000
+              },
+              {
+                "tick": 100,
+                "x": 5000,
+                "y": 4000
+              },
+              {
+                "tick": 120,
+                "x": 4000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              5000,
+              5000
+            ]
+          },
+          {
+            "npc": "b",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 2,
+            "npc": 1,
+            "damage": 10
+          }
+        ],
+        "ticks": 260,
+        "sample_every": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "b",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 1,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "target",
+              "npc": 0,
+              "pid": 2
+            },
+            {
+              "tick": 100,
+              "ev": "target",
+              "npc": 1,
+              "pid": 2
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 2,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 2,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 34,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 0,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 32,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 260,
+              "ev": "pos",
+              "npc": 1,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "state": "s",
+              "rot": 30,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": 2
+            },
+            {
+              "npc": 1,
+              "id": "b",
+              "alive": true,
+              "x": 5000,
+              "y": 5000,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-default-wander-evades",
+      "description": "A wander state's default reaction is evade: flying up toward its point when hit from above, it turns and flies down, away from the attacker, for one second.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"wander\", region = \"yard\", speed = 200, pause_ms = 5000 } ]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 3,
+        "players": [
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 900
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 240,
+        "sample_every": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 20,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1500,
+              "hp": 1000,
+              "state": "w",
+              "rot": 12,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 40,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1499,
+              "hp": 1000,
+              "state": "w",
+              "rot": 4,
+              "vx": 21,
+              "vy": -42
+            },
+            {
+              "tick": 60,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1501,
+              "y": 1496,
+              "hp": 1000,
+              "state": "w",
+              "rot": 3,
+              "vx": 161,
+              "vy": -322
+            },
+            {
+              "tick": 80,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1506,
+              "y": 1486,
+              "hp": 1000,
+              "state": "w",
+              "rot": 3,
+              "vx": 301,
+              "vy": -585
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 2
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1514,
+              "y": 1472,
+              "hp": 990,
+              "state": "w",
+              "rot": 3,
+              "vx": 427,
+              "vy": -818
+            },
+            {
+              "tick": 120,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1521,
+              "y": 1459,
+              "hp": 990,
+              "state": "w",
+              "rot": 11,
+              "vx": 287,
+              "vy": -538
+            },
+            {
+              "tick": 140,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1525,
+              "y": 1451,
+              "hp": 990,
+              "state": "w",
+              "rot": 19,
+              "vx": 162,
+              "vy": -257
+            },
+            {
+              "tick": 160,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1528,
+              "y": 1449,
+              "hp": 990,
+              "state": "w",
+              "rot": 20,
+              "vx": 122,
+              "vy": 43
+            },
+            {
+              "tick": 180,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1530,
+              "y": 1453,
+              "hp": 990,
+              "state": "w",
+              "rot": 20,
+              "vx": 83,
+              "vy": 343
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1531,
+              "y": 1463,
+              "hp": 990,
+              "state": "w",
+              "rot": 20,
+              "vx": 46,
+              "vy": 613
+            },
+            {
+              "tick": 220,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1532,
+              "y": 1472,
+              "hp": 990,
+              "state": "w",
+              "rot": 12,
+              "vx": 26,
+              "vy": 313
+            },
+            {
+              "tick": 240,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1532,
+              "y": 1475,
+              "hp": 990,
+              "state": "w",
+              "rot": 4,
+              "vx": 2,
+              "vy": 13
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 1532,
+              "y": 1475,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-jink",
+      "description": "evade = \"jink\" adds 5 rotations for the first half second and takes 5 off for the second, so the escape zigzags.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[5000, 5000], [6000, 5000]], speed = 100, evade = \"jink\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5100,
+                "y": 4500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 200,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5050,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5098,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 25,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5064,
+              "y": 5036,
+              "hp": 990,
+              "state": "w",
+              "rot": 15,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5070,
+              "hp": 990,
+              "state": "w",
+              "rot": 9,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5099,
+              "y": 5070,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-flinch",
+      "description": "hit = \"flinch\" stops it for one second (a ship brakes), pausing its path.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[5000, 5000], [6000, 5000]], speed = 100, hit = \"flinch\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5100,
+                "y": 4500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 150,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 300,
+        "sample_every": 25
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 25,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 64,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5006,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 464,
+              "vy": 0
+            },
+            {
+              "tick": 75,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5023,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 864,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5048,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 1000,
+              "vy": 0
+            },
+            {
+              "tick": 125,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5073,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 1000,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 150,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5098,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 984,
+              "vy": 0
+            },
+            {
+              "tick": 175,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5117,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 584,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5127,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 184,
+              "vy": 0
+            },
+            {
+              "tick": 225,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5128,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5128,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 16,
+              "vy": 0
+            },
+            {
+              "tick": 275,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5133,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 416,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5149,
+              "y": 5000,
+              "hp": 990,
+              "state": "w",
+              "rot": 10,
+              "vx": 816,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5149,
+              "y": 5000,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-transition-wins",
+      "description": "A transition on hit wins over the reaction: the NPC changes state and does not evade.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[5000, 5000], [6000, 5000]], speed = 100 }, { id = \"x\", kind = \"idle\" } ]\non = [ { from = \"w\", when = \"hit\", to = \"x\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5100,
+                "y": 4500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 200,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5050,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 100,
+              "ev": "state",
+              "npc": 0,
+              "from": "w",
+              "to": "x",
+              "why": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5000,
+              "hp": 990,
+              "state": "x",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5000,
+              "hp": 990,
+              "state": "x",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5099,
+              "y": 5000,
+              "hp": 990,
+              "state": "x",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5099,
+              "y": 5000,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "x",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hit-needs-damage",
+      "description": "A hit that does no damage (armor 0 against bullets) is attacked but not hit.",
+      "section": "transitions",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\narmor = { bullet = 0.0 }\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"patrol\", path = [[5000, 5000], [6000, 5000]], speed = 100 }, { id = \"x\", kind = \"idle\" } ]\non = [ { from = \"w\", when = \"hit\", to = \"x\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5100,
+                "y": 4500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 100,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 200,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5050,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 0,
+              "kind": "hit"
+            },
+            {
+              "tick": 100,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5100,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5150,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5200,
+              "y": 5000,
+              "hp": 1000,
+              "state": "w",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 5200,
+              "y": 5000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "w",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "chase-strafe",
+      "description": "strafe = \"cw\" circles the target clockwise inside the keep band, facing it, instead of stopping.",
+      "section": "behaviour-kinds",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"c\"\naggro_radius = 1000\nstates = [ { id = \"c\", kind = \"chase\", keep = [100, 400], strafe = \"cw\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5000,
+                "y": 5000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5200,
+              5000
+            ]
+          }
+        ],
+        "ticks": 400,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "s",
+              "x": 5200,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5200,
+              "y": 5000,
+              "hp": 1000,
+              "state": "c",
+              "rot": 20,
+              "vx": 0,
+              "vy": 16
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5199,
+              "y": 5021,
+              "hp": 1000,
+              "state": "c",
+              "rot": 31,
+              "vx": -49,
+              "vy": 796
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5190,
+              "y": 5068,
+              "hp": 1000,
+              "state": "c",
+              "rot": 32,
+              "vx": -309,
+              "vy": 951
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5169,
+              "y": 5113,
+              "hp": 1000,
+              "state": "c",
+              "rot": 34,
+              "vx": -558,
+              "vy": 827
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5137,
+              "y": 5152,
+              "hp": 1000,
+              "state": "c",
+              "rot": 35,
+              "vx": -707,
+              "vy": 707
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5097,
+              "y": 5181,
+              "hp": 1000,
+              "state": "c",
+              "rot": 37,
+              "vx": -891,
+              "vy": 454
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5051,
+              "y": 5200,
+              "hp": 1000,
+              "state": "c",
+              "rot": 38,
+              "vx": -951,
+              "vy": 309
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 5002,
+              "y": 5208,
+              "hp": 1000,
+              "state": "c",
+              "rot": 0,
+              "vx": -1000,
+              "vy": 0
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 4952,
+              "y": 5204,
+              "hp": 1000,
+              "state": "c",
+              "rot": 1,
+              "vx": -988,
+              "vy": -156
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "s",
+              "alive": true,
+              "x": 4952,
+              "y": 5204,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "c",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ship-settings-not-object",
+      "description": "ship_settings given as a list is refused.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 10,
+        "ship_settings": []
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "ship-settings-bad-ship",
+      "description": "ship_settings keyed 9, not a ship, is refused.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 10,
+        "ship_settings": {
+          "9": {}
+        }
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "ship-settings-bad-key",
+      "description": "A ship row with a key that is not a flight setting is refused.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 10,
+        "ship_settings": {
+          "1": {
+            "Thrust": 10
+          }
+        }
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "ship-settings-out-of-range",
+      "description": "A flight setting above 65535 is refused.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 10,
+        "ship_settings": {
+          "1": {
+            "InitialSpeed": 65536
+          }
+        }
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "ship-settings-float",
+      "description": "A flight setting written as 16.0 is refused.",
+      "section": "flight",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/s.npc.toml": "format = 1\nid = \"s\"\nname = \"S\"\nattitude = \"hostile\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"h\"\nstates = [ { id = \"h\", kind = \"hold\", at = [5400, 5000] } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "s",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "ticks": 10,
+        "ship_settings": {
+          "1": {
+            "InitialThrust": 16.0
+          }
+        }
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

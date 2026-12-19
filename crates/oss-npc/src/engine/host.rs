@@ -56,6 +56,69 @@ impl Default for ZoneLimits {
     }
 }
 
+/// One ship's flight settings (npc 0.16.0), in the arena's own units. A ship
+/// NPC turns `9 × rotation` millidegrees a tick (400 is 3.6 degrees a tick),
+/// gains `thrust` milli-pixels a tick each tick (pixels/10 s per tick), and
+/// tops out at `speed` milli-pixels a tick (pixels/10 s), each from the lower
+/// of its pair and capped by its own `stats.turn` and `stats.speed`.
+///
+/// An NPC reads its ship's settings once, when it spawns, from
+/// [`WorldOptions::ships`]; [`World::set_arena`] does not refresh them.
+/// [`ShipFlight::from_arena`] builds that map from an arena's settings.
+///
+/// [`World::set_arena`]: super::World::set_arena
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShipFlight {
+    /// `InitialRotation`.
+    pub initial_rotation: i64,
+    /// `MaximumRotation`.
+    pub maximum_rotation: i64,
+    /// `InitialThrust`.
+    pub initial_thrust: i64,
+    /// `MaximumThrust`.
+    pub maximum_thrust: i64,
+    /// `InitialSpeed`.
+    pub initial_speed: i64,
+    /// `MaximumSpeed`.
+    pub maximum_speed: i64,
+}
+
+impl Default for ShipFlight {
+    /// The values the spec's model uses for a ship whose settings are not given.
+    fn default() -> ShipFlight {
+        ShipFlight {
+            initial_rotation: 400,
+            maximum_rotation: 400,
+            initial_thrust: 16,
+            maximum_thrust: 16,
+            initial_speed: 2000,
+            maximum_speed: 2000,
+        }
+    }
+}
+
+impl ShipFlight {
+    /// The flight settings of one ship of an arena's settings.
+    pub fn from_settings(s: &oss_sim::ShipSettings) -> ShipFlight {
+        ShipFlight {
+            initial_rotation: i64::from(s.initial_rotation),
+            maximum_rotation: i64::from(s.maximum_rotation),
+            initial_thrust: i64::from(s.initial_thrust),
+            maximum_thrust: i64::from(s.maximum_thrust),
+            initial_speed: i64::from(s.initial_speed),
+            maximum_speed: i64::from(s.maximum_speed),
+        }
+    }
+
+    /// The eight ships' flight settings of an arena's settings, keyed 1–8.
+    pub fn from_arena(a: &oss_sim::ArenaSettings) -> BTreeMap<i64, ShipFlight> {
+        (1i64..)
+            .zip(a.ships.iter())
+            .map(|(k, s)| (k, ShipFlight::from_settings(s)))
+            .collect()
+    }
+}
+
 /// Everything a world needs besides its pack.
 pub struct WorldOptions {
     /// The seed of every random stream.
@@ -84,6 +147,13 @@ pub struct WorldOptions {
     /// The most host calls queued between two steps (default
     /// [`MAX_INPUTS`]).
     pub max_inputs: usize,
+    /// Each ship's flight settings, keyed by ship 1–8 (npc 0.16.0), usually
+    /// [`ShipFlight::from_arena`]; a ship not given flies with
+    /// [`ShipFlight::default`]. Read once, when an NPC spawns: a later
+    /// [`World::set_arena`] does not change them.
+    ///
+    /// [`World::set_arena`]: super::World::set_arena
+    pub ships: BTreeMap<i64, ShipFlight>,
 }
 
 impl Default for WorldOptions {
@@ -100,6 +170,7 @@ impl Default for WorldOptions {
             reap: true,
             max_events: MAX_EVENTS,
             max_inputs: MAX_INPUTS,
+            ships: BTreeMap::new(),
         }
     }
 }
@@ -123,6 +194,27 @@ impl std::fmt::Display for WorldError {
 }
 
 impl std::error::Error for WorldError {}
+
+/// An NPC's motion after a step (npc 0.16.0), from [`World::motion`]:
+/// what a host sends as the NPC's position packet.
+///
+/// [`World::motion`]: super::World::motion
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NpcMotion {
+    /// Position in milli-pixels.
+    pub x: i64,
+    /// Position in milli-pixels.
+    pub y: i64,
+    /// Velocity in milli-pixels a tick (pixels/10 s), the engine's own for
+    /// the last tick: (0, 0) for a stopped ship and always for a drone.
+    pub vx: i64,
+    /// Velocity in milli-pixels a tick.
+    pub vy: i64,
+    /// Facing, a rotation 0–39 (0 up, clockwise).
+    pub rot: usize,
+    /// Whether the NPC is alive.
+    pub alive: bool,
+}
 
 /// A player as the host sees them on a tick.
 #[derive(Debug, Clone, PartialEq, Eq)]

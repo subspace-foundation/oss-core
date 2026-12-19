@@ -849,7 +849,31 @@ struct Run {
     next: usize,
     end: i64,
     skill: Option<String>,
+    /// The fixed aim of an untargeted volley that is waiting for the nose.
+    held: Option<usize>,
 }
+
+/// A hit reaction under way (npc 0.16.0).
+#[derive(Debug, Clone)]
+struct React {
+    kind: &'static str,
+    i: i64,
+    from: Pt,
+    k: usize,
+    jink: bool,
+}
+
+/// A move the behaviour asks for in one tick.
+#[derive(Debug, Clone, Copy)]
+enum Req {
+    /// To a point; brake to stop there, or pass through it.
+    Point(i64, i64, bool),
+    /// Along a direction.
+    Dir(i64, i64),
+}
+
+/// How many updates a hit reaction lasts (one second).
+const REACTION_TICKS: i64 = 100;
 
 #[derive(Debug, Clone)]
 struct Move {
@@ -942,8 +966,21 @@ struct Npc {
     // kept across resets
     dialog: BTreeMap<i64, Option<usize>>,
     dialog_opts: BTreeMap<i64, Vec<Opt>>,
-    spin: i64,
     move_path_i: usize,
+    // npc 0.16.0: flight
+    heading: i64,
+    vx: i64,
+    vy: i64,
+    turn_cap: i64,
+    accel: i64,
+    top: i64,
+    react: Option<React>,
+    hit_from: Option<Pt>,
+    tell_face: Option<usize>,
+    aim_goal: Option<usize>,
+    want_face: Option<usize>,
+    want_spin: i64,
+    moved: bool,
 }
 
 fn threat_get(n: &Npc, pid: i64) -> Option<i64> {
@@ -1079,6 +1116,7 @@ pub struct World {
     spawns: Vec<Value>,
     script: Vec<Value>,
     sample: i64,
+    ships: BTreeMap<i64, ShipFlight>,
     spawners: Vec<Spawner>,
     inputs: Vec<HostInput>,
     dropped_events: u64,
@@ -1161,6 +1199,7 @@ impl World {
             spawns: Vec::new(),
             script: Vec::new(),
             sample: opts.sample_every,
+            ships: opts.ships,
             spawners,
             pack,
             inputs: Vec::new(),
@@ -1244,6 +1283,29 @@ impl World {
             reap: false,
             max_events: MAX_EVENTS,
             max_inputs: MAX_INPUTS,
+            ships: get("ship_settings")
+                .as_dict()
+                .map(|m| {
+                    m.iter()
+                        .filter_map(|(k, row)| {
+                            let d = ShipFlight::default();
+                            let g =
+                                |key: &str, v: i64| if row.has(key) { iv(row.get(key)) } else { v };
+                            Some((
+                                k.parse::<i64>().ok()?,
+                                ShipFlight {
+                                    initial_rotation: g("InitialRotation", d.initial_rotation),
+                                    maximum_rotation: g("MaximumRotation", d.maximum_rotation),
+                                    initial_thrust: g("InitialThrust", d.initial_thrust),
+                                    maximum_thrust: g("MaximumThrust", d.maximum_thrust),
+                                    initial_speed: g("InitialSpeed", d.initial_speed),
+                                    maximum_speed: g("MaximumSpeed", d.maximum_speed),
+                                },
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
         };
         let mut w = match World::new(&parse_pack(files), &CheckContext::from_json(inp), opts) {
             Ok(w) => w,
@@ -1405,7 +1467,9 @@ impl World {
     /// The arena's map and settings for players' shots: walls stop or bounce
     /// them, and the settings give their life and damage. By default an
     /// empty map and [`ArenaSettings::default`]. Projectiles already in
-    /// flight keep flying, in the new arena.
+    /// flight keep flying, in the new arena. NPCs' flight is not changed:
+    /// they keep the ship settings they read from [`WorldOptions::ships`]
+    /// when they spawned (see [`ShipFlight::from_arena`]).
     ///
     /// [`ArenaSettings::default`]: oss_sim::ArenaSettings::default
     pub fn set_arena(&mut self, map: oss_sim::TileMap, settings: oss_sim::ArenaSettings) {
@@ -1639,6 +1703,24 @@ impl World {
                 })
             })
             .collect()
+    }
+
+    /// NPC `npc`'s motion after the last step (npc 0.16.0): its position, its
+    /// velocity for that tick and its facing, read straight from the engine at
+    /// any step, with no `pos` sample needed. `None` if the world holds no NPC
+    /// with that index.
+    pub fn motion(&self, npc: usize) -> Option<NpcMotion> {
+        self.npcs
+            .iter()
+            .find(|n| n.index == npc)
+            .map(|n| NpcMotion {
+                x: n.x,
+                y: n.y,
+                vx: n.vx,
+                vy: n.vy,
+                rot: n.facing,
+                alive: n.alive,
+            })
     }
 
     fn player(&self, pid: i64) -> Option<&Player> {
@@ -1966,7 +2048,19 @@ impl World {
             state_move: None,
             dialog: BTreeMap::new(),
             dialog_opts: BTreeMap::new(),
-            spin: 0,
+            heading: 180_000,
+            vx: 0,
+            vy: 0,
+            turn_cap: 0,
+            accel: 0,
+            top: 0,
+            react: None,
+            hit_from: None,
+            tell_face: None,
+            aim_goal: None,
+            want_face: None,
+            want_spin: 0,
+            moved: false,
             move_path_i: 0,
         };
         // home needs the NPC's parameters, so resolve it with the NPC in place
@@ -2086,6 +2180,28 @@ impl World {
         n.respawn_at = None;
         n.dash_done = false;
         n.state_move = None;
+        // npc 0.16.0: flight
+        let stats = d.get("stats");
+        let row = self
+            .ships
+            .get(&iv(stats.get("ship")))
+            .copied()
+            .unwrap_or_default();
+        let n = &mut self.npcs[i];
+        n.facing = 20;
+        n.heading = 180_000;
+        (n.vx, n.vy) = (0, 0);
+        n.turn_cap =
+            (9 * row.initial_rotation.min(row.maximum_rotation)).min(10 * iv(stats.get("turn")));
+        n.accel = row.initial_thrust.min(row.maximum_thrust);
+        n.top = row
+            .initial_speed
+            .min(row.maximum_speed)
+            .min(10 * iv(stats.get("speed")));
+        n.react = None;
+        n.hit_from = None;
+        n.tell_face = None;
+        n.aim_goal = None;
     }
 
     fn scaled_hp(&self, i: usize) -> i64 {
@@ -2315,35 +2431,177 @@ impl World {
         }
     }
 
-    /// Moves one tick toward (tx, ty) in milli-pixels; true on arrival.
-    fn step_toward(&mut self, i: usize, tx: i64, ty: i64, speed: i64) -> bool {
-        let n = &mut self.npcs[i];
-        let budget = speed * 10;
-        let (dx, dy) = (tx - n.x, ty - n.y);
-        let dist = isqrt(dx * dx + dy * dy);
-        if dist <= budget {
-            (n.x, n.y) = (tx, ty);
-            return true;
-        }
-        n.x += tdiv(dx * budget, dist);
-        n.y += tdiv(dy * budget, dist);
-        n.facing = rot_toward(dx, dy, n.facing);
-        false
+    // ---- flight (npc 0.16.0)
+
+    /// `ship` or `drone`: the state's flight, else the NPC's.
+    fn drone(&self, i: usize) -> bool {
+        let st = self.state_def(i);
+        let f = st
+            .as_ref()
+            .and_then(|s| s.get("flight").as_str().map(String::from));
+        f.as_deref()
+            .unwrap_or_else(|| self.npcs[i].d.get("flight").as_str().unwrap_or("ship"))
+            == "drone"
+    }
+
+    /// Flies one tick toward (tx, ty) in milli-pixels; true on arrival. A ship
+    /// brakes to stop there unless `brake` is false (a point it passes through).
+    fn step_toward(&mut self, i: usize, tx: i64, ty: i64, speed: i64, brake: bool) -> bool {
+        self.fly(i, Some(Req::Point(tx, ty, brake)), speed)
     }
 
     fn step_away(&mut self, i: usize, fx: i64, fy: i64, speed: i64) {
-        let n = &mut self.npcs[i];
+        let n = &self.npcs[i];
         let (mut dx, mut dy) = (n.x - fx, n.y - fy);
         if dx == 0 && dy == 0 {
             (dx, dy) = ROT[n.facing];
         }
-        let dist = isqrt(dx * dx + dy * dy);
-        let budget = speed * 10;
-        n.x += tdiv(dx * budget, dist);
-        n.y += tdiv(dy * budget, dist);
-        n.x = n.x.clamp(0, 16_383_999);
-        n.y = n.y.clamp(0, 16_383_999);
+        self.fly(i, Some(Req::Dir(dx, dy)), speed);
     }
+
+    /// Flies one tick along rotation `k` (a strafe or an evade).
+    fn step_rot(&mut self, i: usize, k: usize, speed: i64) {
+        let (dx, dy) = ROT[k];
+        self.fly(i, Some(Req::Dir(dx, dy)), speed);
+    }
+
+    /// The heading to turn toward, in millidegrees, and whether it is only the
+    /// direction of travel.
+    fn heading_goal(&self, i: usize, travel: Option<usize>) -> (Option<i64>, bool) {
+        let n = &self.npcs[i];
+        if let Some(r) = &n.react
+            && r.kind == "turn"
+        {
+            let (fx, fy) = r.from;
+            return (
+                Some(rot_toward(fx - n.x, fy - n.y, n.facing) as i64 * 9000),
+                false,
+            );
+        }
+        if let Some(g) = n.aim_goal.or(n.tell_face).or(n.want_face) {
+            return (Some(g as i64 * 9000), false);
+        }
+        if n.want_spin != 0 {
+            return (Some(n.heading + n.want_spin), false);
+        }
+        match travel {
+            Some(k) => (Some(k as i64 * 9000), true),
+            None => (None, false),
+        }
+    }
+
+    /// One tick of flight: a move asked for, or none (stop).
+    fn fly(&mut self, i: usize, req: Option<Req>, speed: i64) -> bool {
+        let drone = self.drone(i);
+        let n = &mut self.npcs[i];
+        n.moved = true;
+        let vec = req.map(|r| match r {
+            Req::Point(x, y, _) => (x - n.x, y - n.y),
+            Req::Dir(dx, dy) => (dx, dy),
+        });
+        let mut travel = vec
+            .filter(|v| *v != (0, 0))
+            .map(|v| rot_toward(v.0, v.1, n.facing));
+        // a ship within a pixel of its point is there: it neither turns toward it nor thrusts
+        let there = !drone
+            && matches!(req, Some(Req::Point(..)))
+            && vec.is_some_and(|v| v.0 * v.0 + v.1 * v.1 <= 1000 * 1000);
+        if there {
+            travel = None;
+        }
+        let (goal, by_travel) = self.heading_goal(i, travel);
+        let budget = speed * 10;
+        let n = &mut self.npcs[i];
+        if drone {
+            (n.vx, n.vy) = (0, 0);
+            let mut arrived = false;
+            if let (Some(r), Some(v)) = (req, vec) {
+                let dist = isqrt(v.0 * v.0 + v.1 * v.1);
+                match r {
+                    Req::Point(x, y, _) if dist <= budget => {
+                        (n.x, n.y) = (x, y);
+                        arrived = true;
+                    }
+                    _ if dist != 0 => {
+                        n.x = (n.x + tdiv(v.0 * budget, dist)).clamp(0, 16_383_999);
+                        n.y = (n.y + tdiv(v.1 * budget, dist)).clamp(0, 16_383_999);
+                    }
+                    _ => {}
+                }
+            }
+            // as before 0.16.0, a drone faces its move only while still moving, not on the arrival tick
+            if let Some(g) = goal.filter(|_| !(arrived && by_travel)) {
+                n.heading = fmod(g, 360_000);
+            }
+            n.facing = rot_of_mdeg(n.heading);
+            after_turn(n);
+            return arrived;
+        }
+        // a ship: turn at most turn_cap, the shorter way (clockwise on a tie), without passing the goal
+        if let Some(g) = goal {
+            let diff = fmod(g - n.heading, 360_000);
+            if diff != 0 && diff <= 180_000 {
+                n.heading = fmod(n.heading + diff.min(n.turn_cap), 360_000);
+            } else if diff != 0 {
+                n.heading = fmod(n.heading - (360_000 - diff).min(n.turn_cap), 360_000);
+            }
+        }
+        n.facing = rot_of_mdeg(n.heading);
+        after_turn(n);
+        let mut want = (0, 0);
+        if let (Some(r), Some(v), false) = (req, vec, there) {
+            let mut cap = n.top.min(budget);
+            if let Req::Point(_, _, true) = r {
+                cap = cap.min(isqrt(2 * n.accel * isqrt(v.0 * v.0 + v.1 * v.1)));
+            }
+            let d = travel.map_or(0, |k| (n.facing as i64 - k as i64).rem_euclid(40));
+            if !(by_travel && d.min(40 - d) > 1) {
+                want = limit(v, cap);
+            }
+        }
+        let (dx, dy) = limit((want.0 - n.vx, want.1 - n.vy), n.accel);
+        (n.vx, n.vy) = limit((n.vx + dx, n.vy + dy), n.top);
+        let (ox, oy) = (n.x, n.y);
+        (n.x, n.y) = (n.x + n.vx, n.y + n.vy);
+        if !(0..=16_383_999).contains(&n.x) {
+            n.x = n.x.clamp(0, 16_383_999);
+            n.vx = 0;
+        }
+        if !(0..=16_383_999).contains(&n.y) {
+            n.y = n.y.clamp(0, 16_383_999);
+            n.vy = 0;
+        }
+        let Some(Req::Point(tx, ty, _)) = req else {
+            return false;
+        };
+        if sq(tx - n.x) + sq(ty - n.y) <= 1000 * 1000 {
+            return true;
+        }
+        (tx - ox) * (tx - n.x) + (ty - oy) * (ty - n.y) <= 0
+    }
+}
+
+fn after_turn(n: &mut Npc) {
+    if n.tell_face == Some(n.facing) {
+        n.tell_face = None;
+    }
+}
+
+/// `v`, scaled down to length `b` (toward zero, by the ceiling of its length)
+/// when it is longer.
+fn limit(v: (i64, i64), b: i64) -> (i64, i64) {
+    let l2 = v.0 * v.0 + v.1 * v.1;
+    if b <= 0 {
+        return (0, 0);
+    }
+    if l2 <= b * b {
+        return v;
+    }
+    let mut ln = isqrt(l2);
+    if ln * ln != l2 {
+        ln += 1;
+    }
+    (tdiv(v.0 * b, ln), tdiv(v.1 * b, ln))
 }
 
 /// `run_npc` on the JSON input of the conformance vectors: `{ events, npcs }`,
@@ -2424,7 +2682,10 @@ fn tick(w: &mut World) {
                     x = fdiv(n.x, 1000),
                     y = fdiv(n.y, 1000),
                     hp = n.hp,
-                    state = n.state.clone()
+                    state = n.state.clone(),
+                    rot = n.facing,
+                    vx = n.vx,
+                    vy = n.vy
                 );
                 w.emit("pos", f);
             }
@@ -2605,7 +2866,13 @@ fn apply(w: &mut World, inp: HostInput) {
             p.level = st.level;
             p.ship = st.ship;
             p.freq = st.freq;
-            p.track = vec![(t, x, y)];
+            // the last point stays, so lead aim sees how far it moved (npc 0.16.0)
+            let last = p.track[p.track.len() - 1];
+            p.track = if last.0 < t {
+                vec![last, (t, x, y)]
+            } else {
+                vec![(t, x, y)]
+            };
             let (was_alive, was_present) = (p.alive, p.present);
             if was_alive && !st.alive {
                 player_death(w, pid);
@@ -2917,6 +3184,15 @@ fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, da
         threat_set(n, pid, th + amount * 1000);
         *n.damage.entry(pid).or_insert(0) += amount;
         n.events_next.push("attacked".into());
+    }
+    if amount > 0 {
+        // npc 0.16.0: hit, with the attacker's position for the reaction; the last one wins
+        let at = w.ppos(pid);
+        let n = &mut w.npcs[i];
+        if !n.events_next.iter().any(|e| e == "hit") {
+            n.events_next.push("hit".into());
+        }
+        n.hit_from = Some(at);
     }
     if let Some(tp) = &target_part
         && !tp.get("hp").is_null()
@@ -3401,13 +3677,18 @@ fn update(w: &mut World, i: usize, signals: &[(Option<usize>, String)]) {
         }
     }
     // transitions: the first entry, in order, whose event happened
+    let mut switched = false;
     for tr in list(beh.get("on")) {
         let (from, when, to) = (sv(tr.get("from")), sv(tr.get("when")), sv(tr.get("to")));
         let n = &w.npcs[i];
         if (from == n.state || from == "*") && events.iter().any(|e| e == when) && to != n.state {
             enter_state(w, i, to, when);
+            switched = true;
             break;
         }
+    }
+    if !switched && events.iter().any(|e| e == "hit") && w.npcs[i].hit_from.is_some() {
+        start_reaction(w, i);
     }
     barks(w, i, &events);
     if !w.npcs[i].alive {
@@ -3462,6 +3743,8 @@ fn enter_state(w: &mut World, i: usize, to: &str, why: &str) {
     n.orbit_k = None;
     n.dash_done = false;
     n.state_move = None;
+    n.react = None;
+    n.hit_from = None;
     script_behaviour(w, i);
     if w.state_kind(i) == "return" {
         let n = &mut w.npcs[i];
@@ -3744,6 +4027,7 @@ fn start_sequence(w: &mut World, i: usize, steps: &[Value]) {
         next: 0,
         end: w.t + fdiv(total, 10),
         skill: None,
+        held: None,
     });
 }
 
@@ -3767,6 +4051,7 @@ fn start_skill(w: &mut World, i: usize, sk: &Value, background: bool) {
         next: 0,
         end: w.t + fdiv(total, 10),
         skill: Some(id.clone()),
+        held: None,
     };
     let rate = w.rate(i);
     let cd = w.t + iv(sk.get("cooldown_ms")) * PPM / rate / 10;
@@ -3827,10 +4112,26 @@ fn advance(w: &mut World, i: usize, slot: Slot) {
         if run.start + fdiv(item.ms, 10) > t {
             return;
         }
-        run.next += 1;
         let skill = run.skill.clone();
         let start = run.start;
-        do_step(w, i, &item.step, item.volley, skill.as_deref());
+        if sv(item.step.get("do")) == "emit" {
+            if !emit(w, i, &item.step, item.volley, skill.as_deref(), slot) {
+                // npc 0.16.0: an aimed volley waits for the nose; the rest of the run waits with it
+                if let Some(run) = slot_run(&mut w.npcs[i], slot) {
+                    run.start += 1;
+                    run.end += 1;
+                }
+                return;
+            }
+            if let Some(run) = slot_run(&mut w.npcs[i], slot) {
+                run.next += 1;
+                run.held = None;
+            }
+            continue;
+        }
+        run.next += 1;
+        run.held = None;
+        do_step(w, i, &item.step, skill.as_deref());
         if !w.npcs[i].alive {
             return;
         }
@@ -3881,6 +4182,7 @@ fn npc_ctx(w: &mut World, i: usize) -> impl FnMut(&str, &str) -> Cv + '_ {
 
 fn skills(w: &mut World, i: usize) {
     let t = w.t;
+    w.npcs[i].aim_goal = None;
     // a running sequence (phase change, part destroyed) goes first
     if w.npcs[i].seq.is_some() {
         advance(w, i, Slot::Seq);
@@ -4000,7 +4302,7 @@ fn skills(w: &mut World, i: usize) {
     start_skill(w, i, &sk, false);
 }
 
-fn do_step(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>) {
+fn do_step(w: &mut World, i: usize, s: &Value, skill: Option<&str>) {
     let skill_v = Value::from(skill.map(String::from));
     match sv(s.get("do")) {
         "telegraph" => {
@@ -4023,14 +4325,14 @@ fn do_step(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>)
                 };
                 let n = &w.npcs[i];
                 let rot = if !s.get("angle_deg").is_null() {
-                    rot_of_mdeg(iv(s.get("angle_deg")) * 1000)
+                    rot_of_mdeg(n.facing as i64 * 9000 + iv(s.get("angle_deg")) * 1000)
                 } else if let Some(a) = aim {
                     rot_toward(a.0 - n.x, a.1 - n.y, n.facing)
                 } else {
                     n.facing
                 };
                 if sv(s.get("tell")) == "face" {
-                    w.npcs[i].facing = rot;
+                    w.npcs[i].tell_face = Some(rot);
                 }
                 let n = &w.npcs[i];
                 let (mut cx, mut cy) = centre.unwrap_or((n.x, n.y));
@@ -4061,7 +4363,7 @@ fn do_step(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>)
                 w.emit("telegraph", f);
             }
         }
-        "emit" => emit(w, i, s, volley, skill),
+        "emit" => {} // advance fires volleys (npc 0.16.0)
         "move" => {
             w.npcs[i].mv = Some(Move {
                 s: s.clone(),
@@ -4178,252 +4480,363 @@ fn do_step(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>)
     }
 }
 
-fn emit(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>) {
-    let sk = skill.and_then(|id| skill_def(&w.npcs[i], id));
-    let sources: Vec<Option<String>> = match sk.as_ref().map(|sk| list(sk.get("emitters"))) {
-        Some(e) if !e.is_empty() => e.iter().map(|x| Some(sv(x).to_string())).collect(),
-        _ => vec![None],
-    };
-    for src in sources {
-        emit_from(w, i, s, volley, skill, src.as_deref());
-    }
-}
-
-fn emitter_pos(w: &World, i: usize, src: Option<&str>) -> Pt {
-    let n = &w.npcs[i];
-    if let Some(src) = src {
-        for e in list(n.d.get("emitter")) {
-            if sv(e.get("id")) == src {
-                return w.resolve_point(i, e.get("at"), &[]).unwrap_or((n.x, n.y));
-            }
-        }
-    }
-    (n.x, n.y)
-}
-
 fn pt_list(v: Vec<(i64, i64)>) -> Vec<Value> {
     v.into_iter()
         .map(|(x, y)| Value::List(vec![Value::Int(x), Value::Int(y)]))
         .collect()
 }
 
-fn emit_from(
-    w: &mut World,
-    i: usize,
-    s: &Value,
-    volley: i64,
-    skill: Option<&str>,
-    src: Option<&str>,
-) {
+/// How many rotations apart two rotations are, the shorter way.
+fn arc_rot(a: usize, b: usize) -> i64 {
+    let d = (a as i64 - b as i64).abs() % 40;
+    d.min(40 - d)
+}
+
+/// npc 0.16.0: where a player will be in 10 ticks at its speed over the last tick.
+fn lead_point(w: &World, who: Who, tp: Pt) -> Pt {
+    let Who::P(pid) = who else { return tp };
+    let Some(p) = w.player(pid) else { return tp };
+    if w.t == 0 {
+        return tp;
+    }
+    let (x0, y0) = p.pos(w.t - 1);
+    let (x1, y1) = p.pos(w.t);
+    let on_map = |v: i64| v.clamp(0, MAP_PX - 1);
+    (
+        on_map(x1 + 10 * (x1 - x0)) * 1000,
+        on_map(y1 + 10 * (y1 - y0)) * 1000,
+    )
+}
+
+/// One volley (npc 0.16.0): it leaves the nose along the facing, once the
+/// facing is within `aim_arc_deg` of its aim; until then it is held (false)
+/// and asks to turn.
+fn emit(w: &mut World, i: usize, s: &Value, volley: i64, skill: Option<&str>, slot: Slot) -> bool {
+    let pattern = sv(s.get("pattern"));
+    let pat = if pattern.starts_with("script:") {
+        "script"
+    } else {
+        pattern
+    };
+    let sk = skill.and_then(|id| skill_def(&w.npcs[i], id));
+    let sources: Vec<Option<String>> = match sk.as_ref().map(|sk| list(sk.get("emitters"))) {
+        Some(e) if !e.is_empty() => e.iter().map(|x| Some(sv(x).to_string())).collect(),
+        _ => vec![None],
+    };
+    if matches!(pat, "mines" | "repel") {
+        for src in sources {
+            fire(w, i, s, skill, src.as_deref(), false);
+        }
+        return true;
+    }
+    let who_list = if s.get("target").truthy() {
+        w.select(i, s.get("target"))
+    } else {
+        vec![Who::Me]
+    };
+    let Some(&who) = who_list.first() else {
+        return true;
+    };
+    let lead = match s.get("aim").as_str() {
+        Some(a) => a == "lead",
+        None => s.get("lead").truthy(),
+    };
+    let gi = |k: &str| iv(s.get(k));
+    let facing = w.npcs[i].facing;
+    let goal = if who != Who::Me {
+        let Some(mut tp) = w.aim_pos(i, who) else {
+            return true;
+        };
+        if lead {
+            tp = lead_point(w, who, tp);
+        }
+        let n = &w.npcs[i];
+        rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing)
+    } else if let Some(g) = slot_run(&mut w.npcs[i], slot).and_then(|r| r.held) {
+        g
+    } else {
+        let mut off = if s.get("angle_deg").is_null() {
+            0
+        } else {
+            gi("angle_deg") * 1000
+        };
+        if pat == "spiral" {
+            off += (gi("start_deg") + volley * gi("step_deg")) * 1000;
+        } else if pat == "sweep" {
+            let sign = if gi("to_deg") >= gi("from_deg") {
+                1
+            } else {
+                -1
+            };
+            off += (gi("from_deg") + sign * volley * gi("step_deg")) * 1000;
+        }
+        let g = rot_of_mdeg(facing as i64 * 9000 + off);
+        if let Some(r) = slot_run(&mut w.npcs[i], slot) {
+            r.held = Some(g);
+        }
+        g
+    };
+    if 9 * arc_rot(goal, facing) > gi("aim_arc_deg") {
+        let n = &mut w.npcs[i];
+        if n.aim_goal.is_none() {
+            n.aim_goal = Some(goal);
+        }
+        return false;
+    }
+    for src in sources {
+        fire(w, i, s, skill, src.as_deref(), who != Who::Me && lead);
+    }
+    true
+}
+
+/// Reports one volley from the nose and charges the budget.
+fn fire(w: &mut World, i: usize, s: &Value, skill: Option<&str>, src: Option<&str>, lead: bool) {
     let pattern = sv(s.get("pattern")).to_string();
     let pat = if pattern.starts_with("script:") {
         "script"
     } else {
         pattern.as_str()
     };
-    let who_list = if s.get("target").truthy() {
-        w.select(i, s.get("target"))
-    } else {
-        vec![Who::Me]
-    };
-    if who_list.is_empty() {
-        return;
-    }
     let gi = |k: &str| iv(s.get(k));
-    for who in who_list {
-        let aim = if who != Who::Me {
-            w.aim_pos(i, who)
-        } else {
-            None
-        };
-        let (ox, oy) = emitter_pos(w, i, src);
-        let facing = w.npcs[i].facing;
-        let base = if !s.get("angle_deg").is_null() {
-            gi("angle_deg") * 1000
-        } else if let Some(a) = aim {
-            rot_toward(a.0 - ox, a.1 - oy, facing) as i64 * 9000
-        } else {
-            facing as i64 * 9000
-        };
-        let mut f: Vec<(&'static str, Value)> = fields!(
-            npc = i,
-            skill = Value::from(skill.map(String::from)),
-            pattern = pattern.clone(),
-            weapon = s.get("weapon").clone(),
-            level = s.get("level").clone()
-        );
-        let mut xy = Some((fdiv(ox, 1000), fdiv(oy, 1000)));
-        if let Some(src) = src {
-            f.push(("from", src.v()));
-        }
-        let mut at: Option<Vec<(i64, i64)>> = None;
-        let mut call: Option<usize> = None;
-        // the number of shots a script pattern made, kept or not
-        let mut made: Option<i64> = None;
-        let angles: Vec<i64> = match pat {
-            "aimed" | "bomb" | "thor" => vec![base],
-            "spread" => {
-                let (c, arc) = (gi("count"), gi("arc_deg") * 1000);
-                (0..c)
-                    .map(|k| base - fdiv(arc, 2) + fdiv(arc * k, c - 1))
-                    .collect()
-            }
-            "ring" => (0..gi("count"))
-                .map(|k| base + fdiv(360_000 * k, gi("count")))
-                .collect(),
-            "spiral" => {
-                let a0 = gi("start_deg") * 1000 + volley * gi("step_deg") * 1000;
-                (0..gi("arms"))
-                    .map(|a| a0 + fdiv(360_000 * a, gi("arms")))
-                    .collect()
-            }
-            "sweep" => {
-                let sign = if gi("to_deg") >= gi("from_deg") {
-                    1
-                } else {
-                    -1
-                };
-                vec![gi("from_deg") * 1000 + sign * volley * gi("step_deg") * 1000]
-            }
-            "rain" => {
-                let Some(area) = w.resolve_area(i, s.get("at")) else {
-                    return;
-                };
-                let (x0, y0, x1, _) = w.places.bbox(&area);
-                let cols = gi("columns");
-                let mut gaps: BTreeSet<i64> = BTreeSet::new();
-                while (gaps.len() as i64) < gi("gaps") {
-                    gaps.insert(w.rng.below(&format!("gaps:{i}"), cols));
-                }
-                let xs: Vec<i64> = (0..cols)
-                    .map(|k| x0 + fdiv((x1 - x0) * (2 * k + 1), 2 * cols))
-                    .collect();
-                at = Some(
-                    xs.iter()
-                        .enumerate()
-                        .filter(|(k, _)| !gaps.contains(&(*k as i64)))
-                        .map(|(_, x)| (*x, y0))
-                        .collect(),
-                );
-                xy = None;
-                vec![if s.get("angle_deg").is_null() {
-                    180_000
-                } else {
-                    gi("angle_deg") * 1000
-                }]
-            }
-            "script" => {
-                let name = pattern["script:".len()..].to_string();
-                let key = (i, name.clone());
-                let k = *w.script_calls.get(&key).unwrap_or(&0);
-                w.script_calls.insert(key, k + 1);
-                let mut sink = ShotSink::new(w.budget_left(i) as usize);
-                if let Err(e) = w.scripts.pattern(&name, i, k, &mut sink) {
-                    script_error(w, Some(i), &name, e);
-                    continue;
-                }
-                made = Some(sink.total as i64);
-                let shots = sink.kept;
-                at = Some(
-                    shots
-                        .iter()
-                        .map(|sh| (fdiv(ox, 1000) + sh.dx, fdiv(oy, 1000) + sh.dy))
-                        .collect(),
-                );
-                call = Some(k);
-                shots.iter().map(|sh| sh.rot * 9000).collect()
-            }
-            "mines" => {
-                let (c, sp) = (gi("count"), gi("spacing"));
-                let n = &w.npcs[i];
-                let (nx, ny) = (fdiv(n.x, 1000), fdiv(n.y, 1000));
-                at = Some(match sv(s.get("layout")) {
-                    "around" => {
-                        if c > 1 {
-                            (0..c)
-                                .map(|k| {
-                                    let r = ROT[(40 * k / c) as usize];
-                                    (nx + fdiv(r.0 * sp, 1000), ny + fdiv(r.1 * sp, 1000))
-                                })
-                                .collect()
-                        } else {
-                            vec![(nx, ny)]
-                        }
-                    }
-                    "trail" => {
-                        let (bx, by) = ROT[(n.facing + 20) % 40];
-                        (0..c)
-                            .map(|k| (nx + fdiv(bx * sp * k, 1000), ny + fdiv(by * sp * k, 1000)))
-                            .collect()
-                    }
-                    _ => {
-                        let tp = aim.unwrap_or((n.x, n.y));
-                        (0..c)
-                            .map(|_| (fdiv(tp.0, 1000), fdiv(tp.1, 1000)))
-                            .collect()
-                    }
-                });
-                vec![]
-            }
-            _ => vec![],
-        };
-        let mut rot: Vec<i64> = angles.iter().map(|a| rot_of_mdeg(*a) as i64).collect();
-        // the budget: count the projectiles, and keep the first ones it allows
-        let count = if pat == "repel" {
-            0
-        } else if let Some(m) = made {
-            m
-        } else if let Some(a) = &at {
-            a.len() as i64
-        } else {
-            rot.len() as i64
-        };
-        let ok = w.budget(i, count);
-        let mut dropped = None;
-        if ok < count {
-            if let Some(a) = &mut at {
-                a.truncate(ok as usize);
-                if rot.len() as i64 == count {
-                    rot.truncate(ok as usize);
-                }
-            } else {
-                rot.truncate(ok as usize);
-            }
-            dropped = Some(count - ok);
-        }
-        if let Some((x, y)) = xy {
-            f.push(("x", x.v()));
-            f.push(("y", y.v()));
-        }
-        if let Some(a) = at {
-            f.push(("at", pt_list(a).v()));
-        }
-        if let Some(c) = call {
-            f.push(("call", c.v()));
-        }
-        f.push((
-            "rot",
-            rot.into_iter().map(Value::Int).collect::<Vec<_>>().v(),
-        ));
-        if s.get("lead").truthy() {
-            f.push(("lead", true.v()));
-        }
-        if let Some(dr) = dropped {
-            f.push(("dropped", dr.v()));
-        }
-        w.emit("emit", f);
+    let n = &w.npcs[i];
+    let k = n.facing;
+    let r = iv(n.d.get("stats").get("radius"));
+    let nx = fdiv((n.x + r * ROT[k].0).clamp(0, 16_383_999), 1000);
+    let ny = fdiv((n.y + r * ROT[k].1).clamp(0, 16_383_999), 1000);
+    let mut f: Vec<(&'static str, Value)> = fields!(
+        npc = i,
+        skill = Value::from(skill.map(String::from)),
+        pattern = pattern.clone(),
+        weapon = s.get("weapon").clone(),
+        level = s.get("level").clone()
+    );
+    if let Some(src) = src {
+        f.push(("from", src.v()));
     }
+    let mut xy = Some((nx, ny));
+    let mut at: Option<Vec<(i64, i64)>> = None;
+    let mut call: Option<usize> = None;
+    let count: i64 = match pat {
+        "aimed" | "bomb" | "thor" | "sweep" => 1,
+        "spread" | "ring" => gi("count"),
+        "spiral" => gi("arms"),
+        "rain" => {
+            let cols = gi("columns");
+            let mut gaps: BTreeSet<i64> = BTreeSet::new();
+            while (gaps.len() as i64) < gi("gaps") {
+                gaps.insert(w.rng.below(&format!("gaps:{i}"), cols));
+            }
+            let c = cols - gaps.len() as i64;
+            at = Some(vec![(nx, ny); c as usize]);
+            xy = None;
+            c
+        }
+        "script" => {
+            let name = pattern["script:".len()..].to_string();
+            let key = (i, name.clone());
+            let c = *w.script_calls.get(&key).unwrap_or(&0);
+            w.script_calls.insert(key, c + 1);
+            let mut sink = ShotSink::new(w.budget_left(i) as usize);
+            if let Err(e) = w.scripts.pattern(&name, i, c, &mut sink) {
+                // a failed call fires nothing and reports no emit
+                script_error(w, Some(i), &name, e);
+                return;
+            }
+            at = Some(vec![(nx, ny); sink.kept.len()]);
+            call = Some(c);
+            sink.total as i64
+        }
+        "mines" => {
+            let (c, sp) = (gi("count"), gi("spacing"));
+            let layout = sv(s.get("layout")).to_string();
+            let tp = if layout == "at" {
+                let sel = if s.get("target").truthy() {
+                    w.select(i, s.get("target"))
+                } else {
+                    vec![]
+                };
+                sel.first().and_then(|who| w.aim_pos(i, *who))
+            } else {
+                None
+            };
+            let n = &w.npcs[i];
+            let (px, py) = (fdiv(n.x, 1000), fdiv(n.y, 1000));
+            at = Some(match layout.as_str() {
+                "around" => {
+                    if c > 1 {
+                        (0..c)
+                            .map(|k| {
+                                let r = ROT[(40 * k / c) as usize];
+                                (px + fdiv(r.0 * sp, 1000), py + fdiv(r.1 * sp, 1000))
+                            })
+                            .collect()
+                    } else {
+                        vec![(px, py)]
+                    }
+                }
+                "trail" => {
+                    let (bx, by) = ROT[(n.facing + 20) % 40];
+                    (0..c)
+                        .map(|k| (px + fdiv(bx * sp * k, 1000), py + fdiv(by * sp * k, 1000)))
+                        .collect()
+                }
+                _ => {
+                    let tp = tp.unwrap_or((n.x, n.y));
+                    (0..c)
+                        .map(|_| (fdiv(tp.0, 1000), fdiv(tp.1, 1000)))
+                        .collect()
+                }
+            });
+            c
+        }
+        _ => 0,
+    };
+    let mut rot: Vec<i64> = if matches!(pat, "mines" | "repel") {
+        vec![]
+    } else {
+        vec![k as i64; count.max(0) as usize]
+    };
+    if pat == "script" {
+        // the shots kept, of the ones the script made
+        rot.truncate(at.as_ref().map_or(0, Vec::len));
+    }
+    // the budget: count the projectiles, and keep the first ones it allows
+    let ok = w.budget(i, count);
+    let mut dropped = None;
+    if ok < count {
+        if let Some(a) = &mut at {
+            a.truncate(ok as usize);
+        }
+        rot.truncate(ok as usize);
+        dropped = Some(count - ok);
+    }
+    if let Some((x, y)) = xy {
+        f.push(("x", x.v()));
+        f.push(("y", y.v()));
+    }
+    if let Some(a) = at {
+        f.push(("at", pt_list(a).v()));
+    }
+    if let Some(c) = call {
+        f.push(("call", c.v()));
+    }
+    f.push((
+        "rot",
+        rot.into_iter().map(Value::Int).collect::<Vec<_>>().v(),
+    ));
+    if lead {
+        f.push(("lead", true.v()));
+    }
+    if let Some(dr) = dropped {
+        f.push(("dropped", dr.v()));
+    }
+    w.emit("emit", f);
 }
 
 // ---- movement
 
+/// Step 3.11: the behaviour asks for a heading and a move, and the NPC flies
+/// them (npc 0.16.0); with no move asked for it stops (a ship brakes).
 fn movement(w: &mut World, i: usize) {
+    {
+        let n = &mut w.npcs[i];
+        n.moved = false;
+        n.want_face = None;
+        n.want_spin = 0;
+    }
+    plan(w, i);
+    if !w.npcs[i].moved {
+        w.fly(i, None, 0);
+    }
+    let n = &mut w.npcs[i];
+    if let Some(r) = &mut n.react {
+        r.i += 1;
+        if r.i >= REACTION_TICKS {
+            n.react = None;
+        }
+    }
+}
+
+fn face_target(w: &mut World, i: usize) {
+    if let Some(tp) = w.target_pos(i) {
+        let n = &mut w.npcs[i];
+        n.want_face = Some(rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing));
+    }
+}
+
+/// A hit no transition answered: the state's reaction, for [`REACTION_TICKS`] updates.
+fn start_reaction(w: &mut World, i: usize) {
+    let st = w.state_def(i);
+    let kind = st
+        .as_ref()
+        .and_then(|s| s.get("hit").as_str().map(String::from))
+        .unwrap_or_else(|| {
+            match w.state_kind(i).as_str() {
+                "chase" | "guard" => "turn",
+                "wander" | "patrol" => "evade",
+                _ => "none",
+            }
+            .to_string()
+        });
+    let jink = st
+        .as_ref()
+        .is_some_and(|s| s.get("evade").as_str() == Some("jink"));
+    let n = &mut w.npcs[i];
+    let Some((fx, fy)) = n.hit_from.take() else {
+        return;
+    };
+    let kind: &'static str = match kind.as_str() {
+        "turn" => "turn",
+        "evade" => "evade",
+        "flinch" => "flinch",
+        _ => return,
+    };
+    n.react = Some(React {
+        kind,
+        i: 0,
+        from: (fx, fy),
+        k: rot_toward(n.x - fx, n.y - fy, n.facing),
+        jink,
+    });
+}
+
+fn plan(w: &mut World, i: usize) {
     let t = w.t;
     if let Some(mut mv) = w.npcs[i].mv.take() {
         let done = move_step(w, i, &mut mv);
         // a step may have set a new move meanwhile; keep this one only if not done and none was set
         if !done && w.npcs[i].mv.is_none() {
             w.npcs[i].mv = Some(mv);
+        }
+        return;
+    }
+    if let Some(r) = w.npcs[i].react.clone()
+        && r.kind != "turn"
+    {
+        // replaces movement and pauses its progress, waits included
+        let n = &mut w.npcs[i];
+        if let Some(wu) = &mut n.patrol.wait_until {
+            *wu += 1;
+        }
+        if let Some(ww) = &mut n.wander_wait {
+            *ww += 1;
+        }
+        if r.kind == "evade" {
+            let mut k = r.k;
+            if r.jink {
+                k = if r.i < REACTION_TICKS / 2 {
+                    (k + 5) % 40
+                } else {
+                    (k + 35) % 40
+                };
+            }
+            let sp = w.speed(
+                i,
+                w.state_def(i)
+                    .as_ref()
+                    .map_or(&Value::Null, |s| s.get("speed")),
+            );
+            w.step_rot(i, k, sp);
         }
         return;
     }
@@ -4458,7 +4871,11 @@ fn movement(w: &mut World, i: usize) {
             }
             let k = w.npcs[i].patrol.i as usize;
             let (px, py) = path[k.min(path.len() - 1)];
-            if w.step_toward(i, px, py, sp) {
+            let pt = &w.npcs[i].patrol;
+            let nxt = pt.i + pt.dir;
+            let brake = iv(st.get("wait_ms")) != 0
+                || (!(0 <= nxt && nxt < path.len() as i64) && sv(st.get("loop")) != "loop");
+            if w.step_toward(i, px, py, sp, brake) {
                 let wait = iv(st.get("wait_ms"));
                 let pt = &mut w.npcs[i].patrol;
                 if wait != 0 {
@@ -4492,21 +4909,18 @@ fn movement(w: &mut World, i: usize) {
                 w.npcs[i].wander_goal = Some((x * 1000, y * 1000));
             }
             let g = w.npcs[i].wander_goal.unwrap_or_default();
-            if w.step_toward(i, g.0, g.1, sp) {
+            if w.step_toward(i, g.0, g.1, sp, true) {
                 w.npcs[i].wander_goal = None;
                 w.npcs[i].wander_wait = Some(t + fdiv(iv(st.get("pause_ms")), 10));
             }
         }
         "guard" => {
+            face_target(w, i);
             if let Some(at) = w.resolve_point(i, st.get("at"), &[]) {
                 let n = &w.npcs[i];
                 if dist2(n.x, n.y, at.0, at.1) > sq(iv(st.get("radius")) * 1000) {
-                    w.step_toward(i, at.0, at.1, sp);
+                    w.step_toward(i, at.0, at.1, sp, true);
                 }
-            }
-            if let Some(tp) = w.target_pos(i) {
-                let n = &mut w.npcs[i];
-                n.facing = rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing);
             }
         }
         "chase" => {
@@ -4518,23 +4932,33 @@ fn movement(w: &mut World, i: usize) {
                 w.aim_pos(i, sel2[0])
             };
             let Some(tp) = tp else { return };
-            let n = &w.npcs[i];
+            let n = &mut w.npcs[i];
+            n.want_face = Some(rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing));
             let d = isqrt(dist2(n.x, n.y, tp.0, tp.1));
             let keep = list(st.get("keep"));
             let (lo, hi) = (iv(&keep[0]) * 1000, iv(&keep[1]) * 1000);
+            let strafe = sv(st.get("strafe"));
             if d > hi {
-                w.step_toward(i, tp.0, tp.1, sp);
+                w.step_toward(i, tp.0, tp.1, sp, true);
             } else if d < lo {
                 w.step_away(i, tp.0, tp.1, sp);
+            } else if strafe == "cw" || strafe == "ccw" {
+                // npc 0.16.0: circle the target inside the band
+                let n = &w.npcs[i];
+                let out = rot_toward(n.x - tp.0, n.y - tp.1, n.facing);
+                let k = if strafe == "cw" {
+                    (out + 10) % 40
+                } else {
+                    (out + 30) % 40
+                };
+                w.step_rot(i, k, sp);
             }
-            let n = &mut w.npcs[i];
-            n.facing = rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing);
         }
         "flee" => {
             if !st.get("to").is_null()
                 && let Some(to) = w.resolve_point(i, st.get("to"), &["group"])
             {
-                w.step_toward(i, to.0, to.1, sp);
+                w.step_toward(i, to.0, to.1, sp, true);
                 return;
             }
             let sel = w.select(i, st.get("from"));
@@ -4547,7 +4971,13 @@ fn movement(w: &mut World, i: usize) {
             if let Some(m) = w.find_who(i, st.get("who")) {
                 let off = list(st.get("offset"));
                 let (mx, my) = (w.npcs[m].x, w.npcs[m].y);
-                w.step_toward(i, mx + iv(&off[0]) * 1000, my + iv(&off[1]) * 1000, sp);
+                w.step_toward(
+                    i,
+                    mx + iv(&off[0]) * 1000,
+                    my + iv(&off[1]) * 1000,
+                    sp,
+                    true,
+                );
             }
         }
         "escort" => {
@@ -4559,7 +4989,8 @@ fn movement(w: &mut World, i: usize) {
             match path {
                 Some(path) if !path.is_empty() && !w.npcs[i].patrol.done => {
                     let k = (w.npcs[i].patrol.i as usize).min(path.len() - 1);
-                    if w.step_toward(i, path[k].0, path[k].1, sp) {
+                    let last = k + 1 >= path.len();
+                    if w.step_toward(i, path[k].0, path[k].1, sp, last) {
                         let pt = &mut w.npcs[i].patrol;
                         if (pt.i + 1) < path.len() as i64 {
                             pt.i += 1;
@@ -4571,7 +5002,7 @@ fn movement(w: &mut World, i: usize) {
                 _ => {
                     if let Some(m) = w.find_who(i, st.get("who")) {
                         let (mx, my) = (w.npcs[m].x, w.npcs[m].y);
-                        w.step_toward(i, mx, my, sp);
+                        w.step_toward(i, mx, my, sp, true);
                     }
                 }
             }
@@ -4600,7 +5031,7 @@ fn movement(w: &mut World, i: usize) {
                 Ok(Some(wp)) => {
                     let speed = w.speed(i, &Value::from(wp.speed));
                     let (x, y) = (wp.to.0.clamp(0, MAP_PX - 1), wp.to.1.clamp(0, MAP_PX - 1));
-                    w.step_toward(i, x * 1000, y * 1000, speed);
+                    w.step_toward(i, x * 1000, y * 1000, speed, true);
                 }
                 Ok(None) => {}
                 Err(e) => script_error(w, Some(i), name, e),
@@ -4608,7 +5039,7 @@ fn movement(w: &mut World, i: usize) {
         }
         "return" => {
             let home = w.npcs[i].home;
-            if w.step_toward(i, home.0, home.1, sp) {
+            if w.step_toward(i, home.0, home.1, sp, true) {
                 let n = &mut w.npcs[i];
                 if st.get("heal").truthy() && n.hp < n.hp_max {
                     n.hp = n.hp_max;
@@ -4643,19 +5074,14 @@ fn move_kind(w: &mut World, i: usize, m: &Value) -> bool {
     let sp = w.speed(i, m.get("speed"));
     match k.as_str() {
         "hold" => {
-            if let Some(at) = w.resolve_point(i, m.get("at"), &[]) {
-                w.step_toward(i, at.0, at.1, sp);
-            }
             let face = m.get("face").as_str().unwrap_or("none");
             if face == "target" {
-                if let Some(tp) = w.target_pos(i) {
-                    let n = &mut w.npcs[i];
-                    n.facing = rot_toward(tp.0 - n.x, tp.1 - n.y, n.facing);
-                }
+                face_target(w, i);
             } else if face == "spin" && m.get("spin_dps").truthy() {
-                let n = &mut w.npcs[i];
-                n.spin += iv(m.get("spin_dps")) * 10;
-                n.facing = rot_of_mdeg(n.spin);
+                w.npcs[i].want_spin = iv(m.get("spin_dps")) * 10;
+            }
+            if let Some(at) = w.resolve_point(i, m.get("at"), &[]) {
+                w.step_toward(i, at.0, at.1, sp, true);
             }
             false
         }
@@ -4669,7 +5095,7 @@ fn move_kind(w: &mut World, i: usize, m: &Value) -> bool {
                 .orbit_k
                 .get_or_insert_with(|| rot_toward(n.x - c.0, n.y - c.1, 0));
             let (tx, ty) = (c.0 + ROT[ok].0 * r, c.1 + ROT[ok].1 * r);
-            if w.step_toward(i, tx, ty, sp) {
+            if w.step_toward(i, tx, ty, sp, false) {
                 let step = if m.get("dir").as_str().unwrap_or("cw") == "cw" {
                     1
                 } else {
@@ -4684,12 +5110,13 @@ fn move_kind(w: &mut World, i: usize, m: &Value) -> bool {
                 return true;
             };
             let to = overshoot(w, i, m, to);
-            w.step_toward(i, to.0, to.1, sp)
+            w.step_toward(i, to.0, to.1, sp, true)
         }
         "warp" => {
             if let Some(to) = w.resolve_point(i, m.get("to"), &["target", "home"]) {
                 let n = &mut w.npcs[i];
                 (n.x, n.y) = to;
+                (n.vx, n.vy) = (0, 0);
                 let (x, y) = (fdiv(n.x, 1000), fdiv(n.y, 1000));
                 w.emit("warp", fields!(npc = i, x = x, y = y));
             }
@@ -4702,7 +5129,7 @@ fn move_kind(w: &mut World, i: usize, m: &Value) -> bool {
                 w.npcs[i].move_path_i = 0;
                 return true;
             }
-            if w.step_toward(i, path[k].0, path[k].1, sp) {
+            if w.step_toward(i, path[k].0, path[k].1, sp, true) {
                 w.npcs[i].move_path_i = k + 1;
                 if k + 1 >= path.len() {
                     w.npcs[i].move_path_i = 0;
@@ -4727,7 +5154,7 @@ fn move_step(w: &mut World, i: usize, mv: &mut Move) -> bool {
     if matches!(kind, "to" | "dash") {
         let f = mv.fixed.unwrap_or_default();
         let sp = w.speed(i, s.get("speed"));
-        return w.step_toward(i, f.0, f.1, sp);
+        return w.step_toward(i, f.0, f.1, sp, true);
     }
     move_kind(w, i, &s)
 }

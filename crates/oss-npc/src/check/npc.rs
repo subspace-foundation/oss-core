@@ -54,6 +54,8 @@ fn emit_fields(pattern: &str) -> Vec<F> {
         fd("target", c_enum(SELECTORS)),
         fd("angle_deg", c_int(0.0, 359.0)),
         fd("lead", c_bool()).def(false),
+        fd("aim", c_enum(&["direct", "lead"])),
+        fd("aim_arc_deg", c_int(0.0, 180.0)).def(10),
     ];
     v.extend(match pattern {
         "spread" => vec![
@@ -428,6 +430,7 @@ fn state_fields(kind: &str) -> Vec<F> {
             fd("target", c_enum(SELECTORS)).def("top_threat"),
             fd("keep", c_pair(0.0, 4096.0)).def_v(pair(0, 300)),
             speed(),
+            fd("strafe", c_enum(&["none", "cw", "ccw"])).def("none"),
         ],
         "flee" => vec![
             fd("from", c_enum(SELECTORS)).def("top_threat"),
@@ -477,6 +480,9 @@ fn c_state_entry() -> Chk {
         vec![
             fd("id", c_id()).req(),
             fd("kind", c_enum(STATE_KINDS)).req(),
+            fd("flight", c_enum(&["ship", "drone"])),
+            fd("hit", c_enum(&["turn", "evade", "flinch", "none"])),
+            fd("evade", c_enum(&["away", "jink"])).def("away"),
         ],
         Rc::new(state_fields),
         Some(state),
@@ -986,6 +992,7 @@ fn npc_top(stem: &str) -> Vec<F> {
         fd("title", c_text(0, 32)).def(""),
         fd("level", c_int(1.0, 99.0)).def(1),
         fd("attitude", c_enum(&["hostile", "neutral", "friendly"])).def("hostile"),
+        fd("flight", c_enum(&["ship", "drone"])).def("ship"),
         fd(
             "faction",
             ck(|fl, v, f| {

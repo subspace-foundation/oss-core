@@ -93,6 +93,10 @@ pub const NPC_FILES: &[(&str, &str)] = &[
         include_str!("../vectors/npc/run-extensions.json"),
     ),
     (
+        "run-flight.json",
+        include_str!("../vectors/npc/run-flight.json"),
+    ),
+    (
         "run-host.json",
         include_str!("../vectors/npc/run-host.json"),
     ),
@@ -107,7 +111,7 @@ pub const NPC_FILES: &[(&str, &str)] = &[
 ];
 
 /// The subspace-extensions commit the npc vectors come from.
-pub const NPC_VECTORS_COMMIT: &str = "46a69ffc3ede9392bbad0bb02f39234672990e7e";
+pub const NPC_VECTORS_COMMIT: &str = "978281b8cca9bf5d7bdc6f266cbd56b3b980fea8";
 
 /// What a correct adapter answers.
 #[derive(Debug, Clone, PartialEq, Eq)]

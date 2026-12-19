@@ -1085,6 +1085,7 @@ pub(crate) fn condition_problem(
 
 const EVENT_WORDS: &[&str] = &[
     "aggro",
+    "hit",
     "attacked",
     "no_target",
     "leash",
