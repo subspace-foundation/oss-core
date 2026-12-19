@@ -2509,7 +2509,8 @@ impl World {
                     _ => {}
                 }
             }
-            if let Some(g) = goal {
+            // as before 0.16.0, a drone faces its move only while still moving, not on the arrival tick
+            if let Some(g) = goal.filter(|_| !(arrived && by_travel)) {
                 n.heading = fmod(g, 360_000);
             }
             n.facing = rot_of_mdeg(n.heading);
