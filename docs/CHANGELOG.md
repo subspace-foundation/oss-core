@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.24.0: an NPC gone without dying)
+
+**New: a host can say an NPC left without dying.** The vendored npc and quest vectors move to npc 0.24.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- **`quest::Trigger::NpcGone { npc }`** (a `run_quest` `npc_gone` entry, with `instance`): an NPC of a pack id removed without dying, such as one despawned, or one removed right after its spawn. It counts no death and fires no trigger.
+  - **With an `Npc::Instance`:** that instance leaves the living as after a death. Its health is no longer read, so the id's health falls back to the others' lowest, or full, crossing nothing. It is no centre for `near`. A `kill` or `npc_death` with it does nothing until an `NpcMove`, or an `NpcHp` above 0, brings it back afresh.
+  - **On an id read as one NPC:** its health goes back to full, its position is forgotten, and it is dead for the next death.
+  - **Does nothing:** on an id the pack lacks, on an id read by instances but named without one, or on a quest spawn's index.
+- `instance` is now allowed on an `npc_gone` entry too.
+
 ### oss-npc, oss-conformance (npc 0.23.0: flag reports by index)
 
 **Behaviour change: a flag report must name a flag.** The vendored npc and quest vectors move to npc 0.23.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.

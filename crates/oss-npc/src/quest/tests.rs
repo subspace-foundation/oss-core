@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 166);
+    assert_eq!(cases.len(), 178);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1652,6 +1652,115 @@ fn an_npc_instance_is_read_apart_on_the_live_host_api() {
     engine.step([Trigger::NpcDeath { npc: drone(1) }]);
     assert!(!completes(&mut engine, Trigger::NpcDeath { npc: drone(1) }));
     assert!(completes(&mut engine, Trigger::NpcDeath { npc: drone(2) }));
+}
+
+#[test]
+fn an_npc_gone_leaves_the_living_with_no_death_on_the_live_host_api() {
+    // npc 0.24.0: a gone instance's health is no longer read
+    let mut engine = drone_engine(r#"on="npc_hp",npc="grunt",above=0.5"#);
+    engine.step([
+        Trigger::NpcHp {
+            npc: drone(1),
+            hp: 0.2,
+        },
+        Trigger::NpcHp {
+            npc: drone(2),
+            hp: 0.4,
+        },
+    ]);
+    // the others' lowest is then 0.4, crossing nothing
+    assert!(!completes(&mut engine, Trigger::NpcGone { npc: drone(1) }));
+    // the gone one's 0.2 no longer holds it down: the other's rise crosses
+    assert!(completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(2),
+            hp: 0.6
+        }
+    ));
+    // a gone instance is no centre for a near
+    let mut engine = drone_engine(r#"on="near",npc="grunt",radius=50"#);
+    engine.set_position(1, 1000, 1000);
+    engine.step([
+        Trigger::NpcMove {
+            npc: drone(1),
+            x: 1010,
+            y: 1000,
+        },
+        Trigger::NpcGone { npc: drone(1) },
+    ]);
+    assert!(!completes(
+        &mut engine,
+        Trigger::Signal { name: "x".into() }
+    ));
+    // brought back by a move, it is a centre again
+    assert!(completes(
+        &mut engine,
+        Trigger::NpcMove {
+            npc: drone(1),
+            x: 1000,
+            y: 1010,
+        }
+    ));
+    // gone counts no death, and a death after it does nothing
+    let mut engine = drone_engine(r#"on="npc_death",npc="grunt""#);
+    assert!(!completes(&mut engine, Trigger::NpcGone { npc: drone(1) }));
+    assert!(!completes(&mut engine, Trigger::NpcDeath { npc: drone(1) }));
+    assert!(!completes(
+        &mut engine,
+        Trigger::Kill {
+            pid: 1,
+            npc: drone(1)
+        }
+    ));
+    assert!(completes(&mut engine, Trigger::NpcDeath { npc: drone(2) }));
+}
+
+#[test]
+fn an_npc_gone_on_an_id_read_as_one_npc_on_the_live_host_api() {
+    // npc 0.24.0: its health goes back to full and it is dead for the next
+    // death
+    let plain = || Npc::Id("grunt".into());
+    let mut engine = drone_engine(r#"on="npc_hp",npc="grunt",above=0.5"#);
+    engine.step([Trigger::NpcHp {
+        npc: plain(),
+        hp: 0.2,
+    }]);
+    assert!(!completes(&mut engine, Trigger::NpcGone { npc: plain() }));
+    assert_eq!(engine.named_npcs["grunt"].hp, crate::engine::PPM);
+    assert!(engine.named_npcs["grunt"].pos.is_none());
+    let mut engine = drone_engine(r#"on="npc_death",npc="grunt""#);
+    assert!(!completes(&mut engine, Trigger::NpcGone { npc: plain() }));
+    assert!(!completes(&mut engine, Trigger::NpcDeath { npc: plain() }));
+    // brought back by a health above 0, its death counts
+    engine.step([Trigger::NpcHp {
+        npc: plain(),
+        hp: 0.5,
+    }]);
+    assert!(completes(&mut engine, Trigger::NpcDeath { npc: plain() }));
+    // a plain gone does nothing once the id is read by instances
+    let mut engine = drone_engine(r#"on="npc_death",npc="grunt""#);
+    engine.step([Trigger::NpcHp {
+        npc: drone(1),
+        hp: 0.5,
+    }]);
+    engine.step([Trigger::NpcGone { npc: plain() }]);
+    assert!(completes(&mut engine, Trigger::NpcDeath { npc: drone(1) }));
+    // and an id the pack lacks is no NPC the run keeps
+    let mut engine = drone_engine(r#"on="npc_death",npc="grunt""#);
+    engine.step([Trigger::NpcGone {
+        npc: Npc::Id("nobody".into()),
+    }]);
+    assert!(!engine.named_npcs.contains_key("nobody"));
+}
+
+#[test]
+fn an_npc_gone_is_given_its_instance() {
+    let gone = Trigger::NpcGone { npc: drone(7) }.into_row();
+    assert_eq!(
+        (&gone["ev"], &gone["npc"], &gone["instance"]),
+        (&json!("npc_gone"), &json!("grunt"), &json!(7))
+    );
 }
 
 #[test]

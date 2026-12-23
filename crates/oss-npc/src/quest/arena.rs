@@ -492,6 +492,31 @@ impl Engine {
         // first entry with one ends the reading of the id as one NPC, and an
         // entry without one naming it then does nothing
         let instance = e["instance"].as_i64();
+        // npc 0.24.0: an NPC removed without dying counts no death and fires
+        // no trigger; naming a quest spawn's index, or an id the run does
+        // not keep, it does nothing
+        if kind == "npc_gone" {
+            if let Some(id) = e["npc"].as_str()
+                && self.known_npcs.contains(id)
+            {
+                let x = self.named_npcs.entry(id.into()).or_default();
+                if let Some(k) = instance {
+                    // leaves the living as after a death, until a move or a
+                    // health above 0 brings it back afresh
+                    let insts = x.insts.get_or_insert_default();
+                    if !insts.is_dead(k) {
+                        insts.die(k);
+                    }
+                } else if x.insts.is_none() {
+                    // an id read as one NPC: full health, no position, and
+                    // dead for the next death
+                    x.hp = crate::engine::PPM;
+                    x.pos = None;
+                    x.dead = true;
+                }
+            }
+            return false;
+        }
         if matches!(kind, "npc_move" | "npc_hp" | "kill" | "npc_death")
             && let Some(id) = e["npc"].as_str()
             && self.known_npcs.contains(id)

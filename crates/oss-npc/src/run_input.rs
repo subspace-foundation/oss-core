@@ -51,6 +51,8 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
         "npc_phase" => &["npc", "phase"],
         "npc_state" => &["npc", "state"],
         "npc_move" => &["npc", "x", "y"],
+        // npc 0.24.0: an NPC removed without dying
+        "npc_gone" => &["npc"],
         "signal" => &["name"],
         "world" => &["flag"],
         _ => &[],
@@ -263,11 +265,13 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         // npc 0.20.0
         if quest
             && given("instance").is_some()
-            && (!matches!(kind, "npc_move" | "npc_hp" | "kill" | "npc_death")
-                || !given("npc").is_some_and(J::is_string))
+            && (!matches!(
+                kind,
+                "npc_move" | "npc_hp" | "kill" | "npc_death" | "npc_gone"
+            ) || !given("npc").is_some_and(J::is_string))
         {
             return bad(
-                "instance is only on an npc_move, npc_hp, kill or npc_death entry naming an NPC id",
+                "instance is only on an npc_move, npc_hp, kill, npc_death or npc_gone entry naming an NPC id",
             );
         }
         if given("pid").is_some_and(|v| !whole(v)) {
