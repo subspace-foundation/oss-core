@@ -10448,7 +10448,7 @@
               "severity": "error",
               "file": "server/quests/q.quest.toml",
               "where": "stage[0].goals[0].on",
-              "message": "stage[0].goals[0].on \"teleport\" is not one of: enter, leave, gate, near, hold, ball_carry, ball_goal, flag_pickup, flag_drop, prize, attach, npc_arrive, npc_hp, npc_death, npc_phase, npc_state, talk, choice, hit_taken, death, kill, ship_change, timer, elapsed, world, signal."
+              "message": "stage[0].goals[0].on \"teleport\" is not one of: enter, leave, gate, near, hold, ball_carry, ball_goal, ball_drop, flag_pickup, flag_drop, prize, attach, npc_arrive, npc_hp, npc_death, npc_phase, npc_state, talk, choice, hit_taken, death, kill, ship_change, timer, elapsed, world, signal."
             }
           ],
           "npcs": [

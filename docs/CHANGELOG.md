@@ -4,6 +4,13 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (ball_drop and ball_goal at areas)
+
+**Additive.** The quest checker accepts `ball_drop` as a goal and start trigger, with an optional `ball` (a ball @ref) and `at` (an area, as `flag_drop` has), and gives `ball_goal` an optional `at` area. The quest engine's trigger matching honours `at` for both, checked against the player named by the event's `pid`; `Trigger::BallGoal` gains that `pid` (additive).
+
+- A bad `at` ref is refused with `unknown_ref`, as any other unbound area ref.
+- The vendored npc vector `quest-bad-trigger` now lists `ball_drop` among the valid triggers in its expected refusal.
+
 ### oss-npc, oss-conformance (npc 0.16.0: ship flight, nose-only firing, hit reactions)
 
 **Behaviour change: NPCs fly as ships and fire from the nose.** The vendored npc and quest vectors move to npc 0.16.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files; they also bring npc 0.15.0 (a quest `size` allows only ASCII space and tab around its operator).

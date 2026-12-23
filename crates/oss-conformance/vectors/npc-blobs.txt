@@ -1,5 +1,5 @@
 # git blob ids of the vendored npc and quest vectors: `git ls-tree <NPC_VECTORS_COMMIT> conformance/vectors/npc/`
-824176c758ba064264ba7684ef60a3389ae55cd5 errors.json
+a0c6e364dd61f43651663a4352d93bc8216321a8 errors.json
 08bf4bcaeab50b63db24ab95332fea414c170067 examples.json
 141f7277443f366b2d81780666d9cf43a7c1303b run-behaviours.json
 9503ee9f19244dea1474dd244adf495fb1844dab run-combat.json

@@ -157,6 +157,28 @@ on_enter = [ {{ {action} }} ]
     check(&pack, ctx)
 }
 
+fn quest_goal(goal: &str) -> Vec<oss_npc::Problem> {
+    let quest = format!(
+        r#"format = 1
+id = "q"
+name = "Test"
+start = {{ on = "enter", region = "home" }}
+[[stage]]
+id = "one"
+goals = [ {{ {goal} }} ]
+"#
+    );
+    let pack = parse_pack([
+        ("server/quests/q.quest.toml".to_string(), quest),
+        (
+            "server/places.toml".to_string(),
+            "[circle]\nhome = { x = 1000, y = 1000, r = 100 }\n".to_string(),
+        ),
+        (PATH.to_string(), npc("", "")),
+    ]);
+    check(&pack, &CheckContext::default())
+}
+
 #[test]
 fn quest_action_numbers_are_decimal_text() {
     let problems = |action| quest_action(action, &CheckContext::default());
@@ -225,4 +247,44 @@ fn party_size_ignores_leading_zeros() {
     assert!(size(0).is_empty());
     assert!(size(16).is_empty());
     assert_eq!(size(17)[0].code, "bad_size");
+}
+
+#[test]
+fn ball_drop_and_ball_goal_at_areas() {
+    let goal_codes = |goal: &str| {
+        quest_goal(goal)
+            .into_iter()
+            .map(|p| (p.code, p.field))
+            .collect::<Vec<_>>()
+    };
+    // ball_drop is valid with and without an at area
+    assert!(goal_codes(r#"id = "g", on = "ball_drop""#).is_empty());
+    assert!(goal_codes(r#"id = "g", on = "ball_drop", at = "home""#).is_empty());
+    // ball_goal takes an at area
+    assert!(goal_codes(r#"id = "g", on = "ball_goal", at = "home""#).is_empty());
+    // a bad at ref is refused with the usual code
+    assert_eq!(
+        goal_codes(r#"id = "g", on = "ball_drop", at = "@missing""#),
+        vec![("unknown_ref", Some("stage[0].goals[0].at".to_string()))]
+    );
+    // the ball field is an at-ref bound by a spawn_ball action
+    let quest = r#"format = 1
+id = "q"
+name = "Test"
+start = { on = "enter", region = "home" }
+[[stage]]
+id = "one"
+on_enter = [ { do = "spawn_ball", at = [1000, 1000], ref = "crate" } ]
+goals = [ { id = "g", on = "ball_drop", ball = "@crate", at = "home" } ]
+"#
+    .to_string();
+    let pack = parse_pack([
+        ("server/quests/q.quest.toml".to_string(), quest),
+        (
+            "server/places.toml".to_string(),
+            "[circle]\nhome = { x = 1000, y = 1000, r = 100 }\n".to_string(),
+        ),
+        (PATH.to_string(), npc("", "")),
+    ]);
+    assert!(check(&pack, &CheckContext::default()).is_empty());
 }

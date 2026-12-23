@@ -152,6 +152,40 @@ fn sustain_is_checked_not_dropped() {
 }
 
 #[test]
+fn ball_goal_and_ball_drop_match_their_at_area() {
+    let mut data = input(
+        r#"on_enter=[{do="spawn_ball",at=[0,0],ref="crate"}]
+rules=[{on="ball_drop",at="home",do=[{do="signal",name="drop"}]},{on="ball_goal",at="home",do=[{do="signal",name="goal"}]}]"#,
+    );
+    data["files"]["server/places.toml"] = "[circle]\nhome={x=1000,y=1000,r=100}".into();
+    let mut engine = Engine::new(&data).unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.take_events();
+    let fired = |log: &[Event], name: &str| {
+        log.iter()
+            .any(|e| matches!(e, Event::Action(_, v) if v["do"] == "signal" && v["name"] == name))
+    };
+    // outside the area, neither the ball_drop rule nor the ball_goal rule fires
+    engine.set_position(1, 0, 0);
+    engine.step([
+        Trigger::BallDrop { pid: 1, ball: 0 },
+        Trigger::BallGoal { pid: 1, ball: 0 },
+    ]);
+    let log = engine.take_events();
+    assert!(!fired(&log, "drop"), "{log:?}");
+    assert!(!fired(&log, "goal"), "{log:?}");
+    // inside the area, both fire
+    engine.set_position(1, 1000, 1000);
+    engine.step([
+        Trigger::BallDrop { pid: 1, ball: 0 },
+        Trigger::BallGoal { pid: 1, ball: 0 },
+    ]);
+    let log = engine.take_events();
+    assert!(fired(&log, "drop"), "{log:?}");
+    assert!(fired(&log, "goal"), "{log:?}");
+}
+
+#[test]
 fn tracks_are_clamped_to_the_map() {
     let mut data = input(r#"goals=[{id="stay",on="near",at="corner",radius=5}]"#);
     data["files"]["server/places.toml"] = "[point]\ncorner=[16383,0]".into();

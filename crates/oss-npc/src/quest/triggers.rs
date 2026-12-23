@@ -111,6 +111,13 @@ impl Engine {
             let name = s(&t[key]);
             a.map_or(name, |a| a.area(name))
         };
+        let in_area = |key: &str| {
+            t[key].is_null()
+                || self
+                    .players
+                    .get(&n(&e["pid"]))
+                    .is_some_and(|p| self.contains(area(key), p.pos))
+        };
         match s(&t["on"]) {
             "enter" | "leave" => e["region"] == area("region"),
             "npc_arrive" => e["at"] == area("at"),
@@ -125,14 +132,12 @@ impl Engine {
                 }
             }
             "world" => e["flag"] == t["flag"] && e["set"] == t["set"],
-            "ball_carry" | "ball_goal" => t["ball"].is_null() || reference("ball"),
+            "ball_carry" => t["ball"].is_null() || reference("ball"),
+            "ball_goal" | "ball_drop" => {
+                (t["ball"].is_null() || reference("ball")) && in_area("at")
+            }
             "flag_pickup" | "flag_drop" => {
-                (t["flag"].is_null() || reference("flag"))
-                    && (t["at"].is_null()
-                        || self
-                            .players
-                            .get(&n(&e["pid"]))
-                            .is_some_and(|p| self.contains(area("at"), p.pos)))
+                (t["flag"].is_null() || reference("flag")) && in_area("at")
             }
             _ => true,
         }
