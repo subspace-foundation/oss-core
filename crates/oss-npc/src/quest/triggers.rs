@@ -209,11 +209,7 @@ impl Engine {
                             // npc 0.20.0: any living instance with a position
                             Some(Named {
                                 insts: Some(insts), ..
-                            }) => insts
-                                .values()
-                                .filter(|x| !x.dead)
-                                .filter_map(|x| x.pos)
-                                .collect(),
+                            }) => insts.living.values().filter_map(|&(pos, _)| pos).collect(),
                             x => x.and_then(|x| x.pos).into_iter().collect(),
                         },
                     }

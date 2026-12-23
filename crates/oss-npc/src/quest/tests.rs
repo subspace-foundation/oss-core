@@ -1671,3 +1671,82 @@ fn an_npc_instance_is_given_only_where_it_is_read() {
         (&json!("grunt"), &J::Null)
     );
 }
+
+#[test]
+fn dead_instance_numbers_are_kept_as_ranges() {
+    // a host numbering every spawn afresh: 5000 spawns, each dying
+    let mut engine = drone_engine(r#"on="signal",name="never""#);
+    for k in 0..5000 {
+        engine.step([
+            Trigger::NpcMove {
+                npc: drone(k),
+                x: 10,
+                y: 10,
+            },
+            Trigger::NpcDeath { npc: drone(k) },
+        ]);
+    }
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    assert!(insts.living.is_empty());
+    assert_eq!(insts.dead.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
+    // one brought back splits its range, and leaves it whole on its death
+    engine.step([Trigger::NpcHp {
+        npc: drone(2500),
+        hp: 0.5,
+    }]);
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    assert_eq!(insts.living.len(), 1);
+    assert_eq!(
+        insts.dead.iter().collect::<Vec<_>>(),
+        vec![(&0, &2499), (&2501, &4999)]
+    );
+    engine.step([Trigger::NpcDeath { npc: drone(2500) }]);
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    assert!(insts.living.is_empty());
+    assert_eq!(insts.dead.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
+}
+
+#[test]
+fn a_near_and_a_kill_read_npc_instances_on_the_live_host_api() {
+    // npc 0.20.0: near any living instance
+    let mut engine = drone_engine(r#"on="near",npc="grunt",radius=50"#);
+    engine.set_position(1, 1000, 1000);
+    engine.step([Trigger::NpcMove {
+        npc: drone(1),
+        x: 0,
+        y: 0,
+    }]);
+    // close, but dead before the tick reads it
+    engine.step([
+        Trigger::NpcMove {
+            npc: drone(2),
+            x: 1010,
+            y: 1000,
+        },
+        Trigger::NpcDeath { npc: drone(2) },
+    ]);
+    assert!(
+        !completes(&mut engine, Trigger::Signal { name: "x".into() }),
+        "not near a dead one"
+    );
+    assert!(
+        completes(
+            &mut engine,
+            Trigger::NpcMove {
+                npc: drone(3),
+                x: 1000,
+                y: 1020,
+            }
+        ),
+        "near a living one"
+    );
+    // a kill of each instance counts once
+    let mut engine = drone_engine(r#"on="kill",npc="grunt",count=2"#);
+    let kill = |k| Trigger::Kill {
+        pid: 1,
+        npc: drone(k),
+    };
+    engine.step([kill(1)]);
+    assert!(!completes(&mut engine, kill(1)));
+    assert!(completes(&mut engine, kill(2)));
+}

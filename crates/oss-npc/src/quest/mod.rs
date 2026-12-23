@@ -214,7 +214,71 @@ struct Named {
     dead: bool,
     /// Its NPCs by the host's `instance` number (npc 0.20.0), once an entry
     /// gives one: from then on the id is read from them, not as one NPC.
-    insts: Option<Map<i64, Named>>,
+    insts: Option<Instances>,
+}
+
+/// The NPCs of one id by the host's `instance` number (npc 0.20.0). Only
+/// the living ones keep state; a dead one needs none, so the dead numbers
+/// are kept as merged ranges, and a host that numbers every spawn afresh
+/// leaves one range, not an entry per death.
+#[derive(Clone, Default)]
+struct Instances {
+    /// The living ones: their position, once a move gave one, and health.
+    living: Map<i64, (Option<Point>, i64)>,
+    /// The dead numbers, as ranges: first → last, both dead, none touching.
+    dead: Map<i64, i64>,
+}
+impl Instances {
+    /// The lowest health among the living ones, full with none.
+    fn lowest(&self) -> i64 {
+        self.living
+            .values()
+            .map(|&(_, hp)| hp)
+            .min()
+            .unwrap_or(crate::engine::PPM)
+    }
+    fn is_dead(&self, k: i64) -> bool {
+        self.dead
+            .range(..=k)
+            .next_back()
+            .is_some_and(|(_, &last)| last >= k)
+    }
+    /// Number `k` dies: it leaves the living, and joins the dead ranges.
+    fn die(&mut self, k: i64) {
+        self.living.remove(&k);
+        if self.is_dead(k) {
+            return;
+        }
+        let mut first = k;
+        let mut last = k;
+        if let Some((&s, &e)) = self.dead.range(..k).next_back()
+            && e.checked_add(1) == Some(k)
+        {
+            first = s;
+        }
+        if let Some(e) = k.checked_add(1).and_then(|n| self.dead.remove(&n)) {
+            last = e;
+        }
+        self.dead.insert(first, last);
+    }
+    /// Number `k`, dead, is brought back: it leaves the dead ranges, and
+    /// starts afresh.
+    fn revive(&mut self, k: i64) {
+        let Some((&s, &e)) = self.dead.range(..=k).next_back() else {
+            return;
+        };
+        if e < k {
+            return;
+        }
+        self.dead.remove(&s);
+        if s < k {
+            self.dead.insert(s, k - 1);
+        }
+        if k < e {
+            self.dead.insert(k + 1, e);
+        }
+        self.living.insert(k, (None, crate::engine::PPM));
+    }
 }
 impl Default for Named {
     fn default() -> Self {
@@ -226,18 +290,7 @@ impl Default for Named {
         }
     }
 }
-impl Named {
-    /// An id read by its instances: the lowest health among the living
-    /// ones, full with none (npc 0.20.0).
-    fn lowest(insts: &Map<i64, Named>) -> i64 {
-        insts
-            .values()
-            .filter(|x| !x.dead)
-            .map(|x| x.hp)
-            .min()
-            .unwrap_or(crate::engine::PPM)
-    }
-}
+
 struct Spawn {
     id: String,
     pos: Point,

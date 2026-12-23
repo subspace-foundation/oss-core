@@ -498,33 +498,41 @@ impl Engine {
             let x = self.named_npcs.entry(id.into()).or_default();
             if let Some(k) = instance {
                 let insts = x.insts.get_or_insert_default();
-                let old = Named::lowest(insts);
-                let one = insts.entry(k).or_default();
+                let old = insts.lowest();
+                let dead = insts.is_dead(k);
                 match kind {
                     "npc_move" => {
                         // brought back, it starts afresh, as a new NPC with that number
-                        if one.dead {
-                            *one = Named::default();
+                        if dead {
+                            insts.revive(k);
                         }
-                        one.pos = Some((n(&e["x"]), n(&e["y"])));
+                        let one = insts.living.entry(k).or_insert((None, crate::engine::PPM));
+                        one.0 = Some((n(&e["x"]), n(&e["y"])));
                         return false;
                     }
                     "npc_hp" => {
                         let new = fixed(&e["hp"]);
-                        if one.dead && new > 0 {
-                            *one = Named::default();
+                        if dead && new > 0 {
+                            insts.revive(k);
                         }
-                        one.hp = new;
+                        // a dead one's health is not read
+                        if !insts.is_dead(k) {
+                            insts
+                                .living
+                                .entry(k)
+                                .or_insert((None, crate::engine::PPM))
+                                .1 = new;
+                        }
                         e["old"] = old.into();
-                        e["new"] = Named::lowest(insts).into();
+                        e["new"] = insts.lowest().into();
                         return true;
                     }
                     _ => {
                         // each instance's death counts once
-                        if one.dead {
+                        if dead {
                             return false;
                         }
-                        one.dead = true;
+                        insts.die(k);
                     }
                 }
             } else if x.insts.is_some() {

@@ -15,6 +15,9 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
   - an instance brought back starts afresh.
 
   Once an instance is given for an id, those four triggers naming the id without one do nothing. On other triggers the instance is ignored and the id is used.
+
+  **Breaking for exhaustive matches:** `Npc` has a new variant, so a `match` on it with no `_` arm must add `Npc::Instance`.
+- **Memory:** only living instances keep state. Dead numbers are kept as merged ranges, so a host that numbers each spawn afresh holds one range, not an entry per death.
 - **Input:** a `run_quest` entry may give `instance` (0–2147483647) only on an `npc_move`, `npc_hp`, `kill` or `npc_death` naming an NPC id; else `bad_input`.
 - **Arena balls (npc 0.19.0), tightened:**
   - only ids 0–255 are kept, so no report past them grows memory;

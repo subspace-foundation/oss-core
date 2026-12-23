@@ -15,7 +15,10 @@ pub enum Npc {
     Instance {
         /// The pack NPC id.
         id: String,
-        /// The host's number for this NPC of the id.
+        /// The host's number for this NPC of the id. The spec's form is 0 to
+        /// 2147483647 (a `run_quest` input refuses more); the engine keeps
+        /// any `u32` apart, so a host should keep to that range for its runs
+        /// to replay as input.
         instance: u32,
     },
 }
