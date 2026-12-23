@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.19.0: the arena's own balls)
+
+**Behaviour change: quests follow the arena's own balls, and a lost ball or flag ends its carry.** The vendored npc and quest vectors move to npc 0.19.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- **`quest::ARENA_BALL`** (`1 << 30`): a host reports the arena's ball `id` as ball index `ARENA_BALL + id` in `Trigger::BallCarry`, `BallDrop` and `BallGoal`. Its carrier counts for `ball_carry` with `to`, `sustain` and `carried`, as a spawned ball's does, and it fires those triggers when they have no `ball`. A `ball` ref never names it. Before, only balls a quest spawned were followed.
+- **A carry ends** on a player's death, ship change, team change or leaving the arena, for any ball or flag, with no `ball_drop` or `flag_drop`. Before, the player stayed the carrier and went on counting.
+- **Input:** a `run_quest` `ball_carry`, `ball_drop` or `ball_goal` entry gives `ball` or `arena_ball` (0–255), exactly one; else `bad_input`.
+
 ### oss-npc, oss-conformance (npc 0.18.1)
 
 The vendored npc and quest vectors move to npc 0.18.1 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. Matching is unchanged. A host reports a goal's position as the pixel centre of the goal tile it scored in (16 × tile + 8), now in `Trigger::BallGoal`'s docs.

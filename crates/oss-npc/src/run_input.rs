@@ -42,8 +42,8 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
         "ship_change" => &["pid", "ship"],
         // npc 0.17.0: a team change or spectating
         "freq_change" => &["pid", "freq"],
-        "ball_carry" | "ball_drop" => &["pid", "ball"],
-        "ball_goal" => &["ball"],
+        // npc 0.19.0: and `ball` or `arena_ball`, exactly one
+        "ball_carry" | "ball_drop" => &["pid"],
         "flag_pickup" | "flag_drop" => &["pid", "flag"],
         "npc_arrive" => &["npc", "at"],
         "npc_hp" => &["npc", "hp"],
@@ -139,6 +139,8 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         // a fraction of the NPC's health
         (true, "hp") => |v| v.as_f64().is_some_and(|h| (0.0..=1.0).contains(&h)),
         (true, "x" | "y") => whole,
+        // npc 0.19.0: one of the arena's own balls, by its id
+        (true, "arena_ball") => |v| v.as_u64().is_some_and(|b| b <= 255),
         _ => return None,
     })
 }
@@ -246,6 +248,15 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         };
         if needs.iter().any(|m| absent(e, m)) {
             return Err(format!("a {kind} entry needs {}", needs.join(", ")));
+        }
+        // npc 0.19.0: a ball by its spawn's index or the arena's id, one of them
+        if quest
+            && matches!(kind, "ball_carry" | "ball_drop" | "ball_goal")
+            && given("ball").is_some() == given("arena_ball").is_some()
+        {
+            return Err(format!(
+                "a {kind} entry gives ball or arena_ball, exactly one"
+            ));
         }
         if given("pid").is_some_and(|v| !whole(v)) {
             return bad("a script entry's pid is a whole number");
