@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 72);
+    assert_eq!(cases.len(), 79);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1341,4 +1341,63 @@ fn a_spectating_starter_takes_part_alone() {
     ]);
     engine.step([kill_by(1)]);
     assert_eq!(party_starts(&mut engine), vec![json!([1, 2])]);
+}
+
+/// A quest that starts on any kill, spawns ball `@b` and waits for `goal`,
+/// on the live-host API with player 1; `home` is the square 0–100.
+fn ball_engine(goal: &str) -> Engine {
+    let quest = format!(
+        r#"format=1
+id="drop"
+name="Drop"
+start={{on="kill"}}
+[[stage]]
+id="one"
+on_enter=[{{do="spawn_ball",at=[50,50],ref="b"}}]
+goals=[{{id="g",{goal}}}]"#
+    );
+    let input = json!({"files":{
+        "server/quests/drop.quest.toml": quest,
+        "server/places.toml": "[rect]\nhome = { x = 0, y = 0, w = 100, h = 100 }\n"},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    engine.set_position(1, 500, 500);
+    engine.step([kill_by(1)]);
+    engine.step([Trigger::BallCarry { pid: 1, ball: 0 }]);
+    engine
+}
+
+fn completes(engine: &mut Engine, t: Trigger) -> bool {
+    events(engine);
+    engine.step([t]);
+    events(engine).iter().any(|e| e["ev"] == "complete")
+}
+
+#[test]
+fn a_host_ball_drop_meets_its_goal_only_in_its_area() {
+    // npc 0.18.0: at is the dropper's position
+    let mut engine = ball_engine(r#"on="ball_drop",ball="@b",at="home""#);
+    assert!(!completes(
+        &mut engine,
+        Trigger::BallDrop { pid: 1, ball: 0 }
+    ));
+    engine.step([Trigger::BallCarry { pid: 1, ball: 0 }]);
+    engine.set_position(1, 40, 40);
+    assert!(completes(
+        &mut engine,
+        Trigger::BallDrop { pid: 1, ball: 0 }
+    ));
+}
+
+#[test]
+fn a_host_ball_goal_meets_its_goal_only_where_it_scored() {
+    // npc 0.18.0: at is where the host says it scored; without both x and y,
+    // never
+    let goal = |x, y| Trigger::BallGoal { ball: 0, x, y };
+    let mut engine = ball_engine(r#"on="ball_goal",ball="@b",at="home""#);
+    assert!(!completes(&mut engine, goal(Some(500), Some(500))));
+    assert!(!completes(&mut engine, goal(None, None)));
+    assert!(!completes(&mut engine, goal(Some(40), None)));
+    assert!(completes(&mut engine, goal(Some(40), Some(40))));
 }

@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.18.0: ball_drop, and ball_goal's at)
+
+The vendored npc and quest vectors move to npc 0.18.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- **`ball_drop`**: a goal, rule or start trigger, with an optional `ball` and `at`. `Trigger::BallDrop` already existed; quests can now name it. Its `at` is the dropper's position, as for `flag_drop`.
+- **`ball_goal` takes an optional `at`**, matched on where the ball scored. **API change:** `Trigger::BallGoal` gains `x: Option<i64>, y: Option<i64>`, the centre of the goal tile it scored in, in pixels (16 × tile + 8). A goal without both never fires a `ball_goal` that has `at`; one without `at` fires as before.
+- The `run_quest` input's `ball_goal` entry takes the same optional `x` and `y`, whole numbers.
+
 ### oss-npc, oss-conformance (npc 0.17.0: team changes and spectators in parties)
 
 **Behaviour change: a `party` quest matches the starter's teammates on their current frequency, and never picks a spectator.** The vendored npc and quest vectors move to npc 0.17.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
