@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.16.0",
+  "spec_version": "0.17.0",
   "description": "run_quest: the five example quests and world events, played through.",
   "cases": [
     {
@@ -4681,6 +4681,433 @@
             "name": 1
           }
         ]
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "input-script-freq-change-freq-missing",
+      "description": "a freq_change entry without its freq is refused (since 0.17.0).",
+      "section": "errors",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\nvault_door = [[9900, 1880], [10100, 1880]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/corner.quest.toml": "format = 1\nid = \"corner\"\nname = \"Round the Corner\"\nstart = { on = \"enter\", region = \"ell\" }\n[[stage]]\nid = \"out\"\nnext = \"back\"\ngoals = [ { id = \"left\", on = \"leave\", region = \"ell\" } ]\n[[stage]]\nid = \"back\"\ngoals = [ { id = \"back\", on = \"enter\", region = \"ell\" } ]\n"
+        },
+        "regions": {
+          "ell": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ],
+              [
+                64,
+                84,
+                20,
+                20
+              ]
+            ]
+          }
+        },
+        "clock": 1700000000,
+        "ticks": 400,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 900,
+                "y": 1100
+              },
+              {
+                "tick": 50,
+                "x": 1100,
+                "y": 1100
+              },
+              {
+                "tick": 150,
+                "x": 1500,
+                "y": 1100
+              },
+              {
+                "tick": 250,
+                "x": 1500,
+                "y": 1500
+              },
+              {
+                "tick": 350,
+                "x": 1200,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "freq_change",
+            "pid": 1
+          }
+        ]
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "input-script-freq-change-freq-wrong-form",
+      "description": "a freq_change entry whose freq is '1' is refused: a whole number from 0 to 9999 (since 0.17.0).",
+      "section": "errors",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\nvault_door = [[9900, 1880], [10100, 1880]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/corner.quest.toml": "format = 1\nid = \"corner\"\nname = \"Round the Corner\"\nstart = { on = \"enter\", region = \"ell\" }\n[[stage]]\nid = \"out\"\nnext = \"back\"\ngoals = [ { id = \"left\", on = \"leave\", region = \"ell\" } ]\n[[stage]]\nid = \"back\"\ngoals = [ { id = \"back\", on = \"enter\", region = \"ell\" } ]\n"
+        },
+        "regions": {
+          "ell": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ],
+              [
+                64,
+                84,
+                20,
+                20
+              ]
+            ]
+          }
+        },
+        "clock": 1700000000,
+        "ticks": 400,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 900,
+                "y": 1100
+              },
+              {
+                "tick": 50,
+                "x": 1100,
+                "y": 1100
+              },
+              {
+                "tick": 150,
+                "x": 1500,
+                "y": 1100
+              },
+              {
+                "tick": 250,
+                "x": 1500,
+                "y": 1500
+              },
+              {
+                "tick": 350,
+                "x": 1200,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "freq_change",
+            "pid": 1,
+            "freq": "1"
+          }
+        ]
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "input-script-freq-change-freq-below-zero",
+      "description": "a freq_change entry whose freq is -1 is refused: a whole number from 0 to 9999 (since 0.17.0).",
+      "section": "errors",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\nvault_door = [[9900, 1880], [10100, 1880]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/corner.quest.toml": "format = 1\nid = \"corner\"\nname = \"Round the Corner\"\nstart = { on = \"enter\", region = \"ell\" }\n[[stage]]\nid = \"out\"\nnext = \"back\"\ngoals = [ { id = \"left\", on = \"leave\", region = \"ell\" } ]\n[[stage]]\nid = \"back\"\ngoals = [ { id = \"back\", on = \"enter\", region = \"ell\" } ]\n"
+        },
+        "regions": {
+          "ell": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ],
+              [
+                64,
+                84,
+                20,
+                20
+              ]
+            ]
+          }
+        },
+        "clock": 1700000000,
+        "ticks": 400,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 900,
+                "y": 1100
+              },
+              {
+                "tick": 50,
+                "x": 1100,
+                "y": 1100
+              },
+              {
+                "tick": 150,
+                "x": 1500,
+                "y": 1100
+              },
+              {
+                "tick": 250,
+                "x": 1500,
+                "y": 1500
+              },
+              {
+                "tick": 350,
+                "x": 1200,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "freq_change",
+            "pid": 1,
+            "freq": -1
+          }
+        ]
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "input-script-freq-change-freq-above-9999",
+      "description": "a freq_change entry whose freq is 10000 is refused: a whole number from 0 to 9999 (since 0.17.0).",
+      "section": "errors",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\nvault_door = [[9900, 1880], [10100, 1880]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/corner.quest.toml": "format = 1\nid = \"corner\"\nname = \"Round the Corner\"\nstart = { on = \"enter\", region = \"ell\" }\n[[stage]]\nid = \"out\"\nnext = \"back\"\ngoals = [ { id = \"left\", on = \"leave\", region = \"ell\" } ]\n[[stage]]\nid = \"back\"\ngoals = [ { id = \"back\", on = \"enter\", region = \"ell\" } ]\n"
+        },
+        "regions": {
+          "ell": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ],
+              [
+                64,
+                84,
+                20,
+                20
+              ]
+            ]
+          }
+        },
+        "clock": 1700000000,
+        "ticks": 400,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 900,
+                "y": 1100
+              },
+              {
+                "tick": 50,
+                "x": 1100,
+                "y": 1100
+              },
+              {
+                "tick": 150,
+                "x": 1500,
+                "y": 1100
+              },
+              {
+                "tick": 250,
+                "x": 1500,
+                "y": 1500
+              },
+              {
+                "tick": 350,
+                "x": 1200,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "freq_change",
+            "pid": 1,
+            "freq": 10000
+          }
+        ]
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "input-spec-freq-above-9999",
+      "description": "a spec_freq of 10000 is refused: a whole number from 0 to 9999 (since 0.17.0).",
+      "section": "errors",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/places.toml": "[circle]\nwreck_hold = { x = 2000, y = 2000, r = 80 }\nfence = { x = 2000, y = 600, r = 120 }\nsurge_a = { x = 9000, y = 3000, r = 300 }\nsurge_b = { x = 10000, y = 4000, r = 300 }\nsurge_c = { x = 11000, y = 3000, r = 300 }\nvault = { x = 10000, y = 2000, r = 100 }\nn1 = { x = 5100, y = 5000, r = 60 }\nn2 = { x = 5300, y = 5000, r = 60 }\nn3 = { x = 5500, y = 5000, r = 60 }\nn4 = { x = 5700, y = 5000, r = 60 }\nn5 = { x = 5900, y = 5000, r = 60 }\nn6 = { x = 6100, y = 5000, r = 60 }\nn7 = { x = 6300, y = 5000, r = 60 }\nn8 = { x = 6500, y = 5000, r = 60 }\n\n[path]\nloop = [[9800, 2000], [10200, 2000], [10000, 2300]]\nvault_door = [[9900, 1880], [10100, 1880]]\n\n[rect]\nneedle_start = { x = 4800, y = 4900, w = 150, h = 200 }\n",
+          "server/rewards.toml": "titles = [\n  { id = \"untouched\", text = \"Untouched\" },\n  { id = \"threader\", text = \"Threader\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1, 2, 3] },\n]\nitems = [\n  { id = \"gem\", name = \"Rift Gem\" },\n]\n",
+          "server/loot/surge.toml": "drops = [ { points = 200 }, { credits = 50, chance = 0.5 } ]\n",
+          "server/npcs/smuggler.npc.toml": "format = 1\nid = \"smuggler\"\nname = \"Wreck Smuggler\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"job\"\nnode = [\n  { id = \"job\", text = \"Quiet, pilot. A crate needs moving, and nobody asks what is in it.\", options = [ { text = \"I'll carry it.\", do = \"start_quest\", arg = \"contraband\" }, { text = \"Not my business.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/harbourmaster.npc.toml": "format = 1\nid = \"harbourmaster\"\nname = \"Harbourmaster\"\nattitude = \"friendly\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n[dialogue]\nstart = \"root\"\nnode = [\n  { id = \"root\", text = \"The harbour never sleeps.\", options = [ { text = \"About that crate.\", go = \"crate_offer\" }, { text = \"Goodbye.\", do = \"end\" } ] },\n  { id = \"crate_offer\", text = \"Hand that crate to me and the dock will remember it.\", options = [ { text = \"It's yours.\", do = \"end\" }, { text = \"No deal.\", do = \"end\" } ] },\n]\n",
+          "server/npcs/vesper.npc.toml": "format = 1\nid = \"vesper\"\nname = \"Vesper\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-sentinel.npc.toml": "format = 1\nid = \"rift-sentinel\"\nname = \"Rift Sentinel\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-spawn.npc.toml": "format = 1\nid = \"rift-spawn\"\nname = \"Rift Spawn\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/npcs/rift-turret.npc.toml": "format = 1\nid = \"rift-turret\"\nname = \"Rift Turret\"\nattitude = \"hostile\"\n[stats]\nhp = 1000\nship = 3\n[behaviour]\ninitial = \"w\"\nstates = [ { id = \"w\", kind = \"idle\" } ]\n",
+          "server/quests/corner.quest.toml": "format = 1\nid = \"corner\"\nname = \"Round the Corner\"\nstart = { on = \"enter\", region = \"ell\" }\n[[stage]]\nid = \"out\"\nnext = \"back\"\ngoals = [ { id = \"left\", on = \"leave\", region = \"ell\" } ]\n[[stage]]\nid = \"back\"\ngoals = [ { id = \"back\", on = \"enter\", region = \"ell\" } ]\n"
+        },
+        "regions": {
+          "ell": {
+            "tiles": [
+              [
+                64,
+                64,
+                40,
+                20
+              ],
+              [
+                64,
+                84,
+                20,
+                20
+              ]
+            ]
+          }
+        },
+        "clock": 1700000000,
+        "ticks": 400,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 900,
+                "y": 1100
+              },
+              {
+                "tick": 50,
+                "x": 1100,
+                "y": 1100
+              },
+              {
+                "tick": 150,
+                "x": 1500,
+                "y": 1100
+              },
+              {
+                "tick": 250,
+                "x": 1500,
+                "y": 1500
+              },
+              {
+                "tick": 350,
+                "x": 1200,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spec_freq": 10000
       },
       "expect": {
         "error": "bad_input"
@@ -11973,6 +12400,1059 @@
               "records": {},
               "quests": {
                 "lantern-run": "failed"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "party-after-freq-change-left",
+      "description": "Pilot2 leaves the starter's frequency before the start: the party is the starter alone, though Pilot2 entered on it (since 0.17.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"raider\"\nregion = \"south_docks\"\ngroup_size = 2\nmax_alive = 4\nrespawn_s = 60\nparams = { path = \"lantern_route\", target = \"lantern-barge\" }\n\n[[spawner]]\nnpc = \"lantern-barge\"\nregion = \"dock_slip\"\nmax_alive = 1\nrespawn_s = 0\nparams = { follow_path = \"lantern_route\" }\n",
+          "server/quests/lantern-run.quest.toml": "format = 1\nid = \"lantern-run\"\nname = \"The Lantern Run\"\nkind = \"quest\"\nwho = \"party\"\nparty_max = 4\njoin_range = 600\nstart = { talk = \"ilse\", node = \"thanks\" }\nrequires = \"level >= 5\"\nrepeat = \"daily\"\ntime_limit = 420\n\n[[stage]]\nid = \"escort\"\ntext = \"Escort the lantern barge to the halfway buoy.\"\non_enter = [\n  { do = \"spawn\", npc = \"lantern-barge\", at = \"dock_slip\", ref = \"barge\" },\n  { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route\" },\n  { do = \"banner\", text = \"The Lantern Run\", style = \"quest\" },\n]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp1\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp1\", size = \"party + 1\" }] },\n  { on = \"npc_hp\", npc = \"@barge\", below = 0.5, do = [{ do = \"bark\", npc = \"@barge\", text = \"Hull breach! Keep them off me!\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [ { id = \"half\", on = \"npc_arrive\", npc = \"@barge\", at = \"halfway\", text = \"Reach the halfway buoy\" } ]\nnext = \"restart\"\n\n[[stage]]\nid = \"restart\"\ntext = \"The barge has stalled. Hold the buoy while it restarts.\"\non_enter = [\n  { do = \"npc_state\", npc = \"@barge\", state = \"hold\" },\n  { do = \"spawn_group\", npc = \"raider\", at = \"halfway\", size = \"party * 2\" },\n]\nrules = [ { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] } ]\ngoals = [ { id = \"hold\", on = \"hold\", region = \"halfway\", seconds = 30, text = \"Hold the buoy 30 s\" } ]\nnext = \"home\"\n\n[[stage]]\nid = \"home\"\ntext = \"Bring the barge to the Rift beacon.\"\non_enter = [ { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route_2\" } ]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp3\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp3\", size = \"party + 2\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [\n  { id = \"arrive\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", text = \"Reach the beacon\" },\n  { id = \"unscathed\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", if = \"npc_hp:@barge >= 0.5\", optional = true, text = \"Bonus: barge above half health\" },\n]\n\n[rewards]\non_complete = [\n  { do = \"give_xp\", amount = 450 },\n  { do = \"standing\", faction = \"dock\", amount = 10 },\n  { do = \"title\", id = \"lanternkeeper\", banner = \"lanternkeeper\" },\n]\non_goal.unscathed = [ { do = \"give_credits\", amount = 150 } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        },
+        "clock": 0,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 8
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 6
+          },
+          {
+            "pid": 4,
+            "name": "Pilot4",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8300,
+                "y": 8650
+              }
+            ],
+            "level": 7,
+            "freq": 1
+          }
+        ],
+        "script": [
+          {
+            "tick": 2,
+            "ev": "freq_change",
+            "pid": 2,
+            "freq": 1
+          },
+          {
+            "tick": 5,
+            "ev": "talk",
+            "pid": 1,
+            "npc": "ilse",
+            "node": "thanks"
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 5,
+              "ev": "start",
+              "quest": "lantern-run",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "escort"
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "spawn",
+              "npc": "lantern-barge",
+              "at": "dock_slip",
+              "ref": "barge",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "npc_path",
+              "npc": "@barge",
+              "path": "lantern_route",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "banner",
+              "text": "The Lantern Run",
+              "style": "quest",
+              "to": "participants"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 8,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            },
+            {
+              "pid": 2,
+              "level": 6,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {}
+            },
+            {
+              "pid": 4,
+              "level": 7,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {}
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "party-after-freq-change-joined",
+      "description": "Pilot4 comes onto the starter's frequency before the start: the party picks them, in pid order (since 0.17.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"raider\"\nregion = \"south_docks\"\ngroup_size = 2\nmax_alive = 4\nrespawn_s = 60\nparams = { path = \"lantern_route\", target = \"lantern-barge\" }\n\n[[spawner]]\nnpc = \"lantern-barge\"\nregion = \"dock_slip\"\nmax_alive = 1\nrespawn_s = 0\nparams = { follow_path = \"lantern_route\" }\n",
+          "server/quests/lantern-run.quest.toml": "format = 1\nid = \"lantern-run\"\nname = \"The Lantern Run\"\nkind = \"quest\"\nwho = \"party\"\nparty_max = 4\njoin_range = 600\nstart = { talk = \"ilse\", node = \"thanks\" }\nrequires = \"level >= 5\"\nrepeat = \"daily\"\ntime_limit = 420\n\n[[stage]]\nid = \"escort\"\ntext = \"Escort the lantern barge to the halfway buoy.\"\non_enter = [\n  { do = \"spawn\", npc = \"lantern-barge\", at = \"dock_slip\", ref = \"barge\" },\n  { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route\" },\n  { do = \"banner\", text = \"The Lantern Run\", style = \"quest\" },\n]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp1\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp1\", size = \"party + 1\" }] },\n  { on = \"npc_hp\", npc = \"@barge\", below = 0.5, do = [{ do = \"bark\", npc = \"@barge\", text = \"Hull breach! Keep them off me!\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [ { id = \"half\", on = \"npc_arrive\", npc = \"@barge\", at = \"halfway\", text = \"Reach the halfway buoy\" } ]\nnext = \"restart\"\n\n[[stage]]\nid = \"restart\"\ntext = \"The barge has stalled. Hold the buoy while it restarts.\"\non_enter = [\n  { do = \"npc_state\", npc = \"@barge\", state = \"hold\" },\n  { do = \"spawn_group\", npc = \"raider\", at = \"halfway\", size = \"party * 2\" },\n]\nrules = [ { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] } ]\ngoals = [ { id = \"hold\", on = \"hold\", region = \"halfway\", seconds = 30, text = \"Hold the buoy 30 s\" } ]\nnext = \"home\"\n\n[[stage]]\nid = \"home\"\ntext = \"Bring the barge to the Rift beacon.\"\non_enter = [ { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route_2\" } ]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp3\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp3\", size = \"party + 2\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [\n  { id = \"arrive\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", text = \"Reach the beacon\" },\n  { id = \"unscathed\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", if = \"npc_hp:@barge >= 0.5\", optional = true, text = \"Bonus: barge above half health\" },\n]\n\n[rewards]\non_complete = [\n  { do = \"give_xp\", amount = 450 },\n  { do = \"standing\", faction = \"dock\", amount = 10 },\n  { do = \"title\", id = \"lanternkeeper\", banner = \"lanternkeeper\" },\n]\non_goal.unscathed = [ { do = \"give_credits\", amount = 150 } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        },
+        "clock": 0,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 8
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 6
+          },
+          {
+            "pid": 4,
+            "name": "Pilot4",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8300,
+                "y": 8650
+              }
+            ],
+            "level": 7,
+            "freq": 1
+          }
+        ],
+        "script": [
+          {
+            "tick": 2,
+            "ev": "freq_change",
+            "pid": 4,
+            "freq": 0
+          },
+          {
+            "tick": 5,
+            "ev": "talk",
+            "pid": 1,
+            "npc": "ilse",
+            "node": "thanks"
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 5,
+              "ev": "start",
+              "quest": "lantern-run",
+              "inst": 0,
+              "pids": [
+                1,
+                2,
+                4
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "escort"
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "spawn",
+              "npc": "lantern-barge",
+              "at": "dock_slip",
+              "ref": "barge",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "npc_path",
+              "npc": "@barge",
+              "path": "lantern_route",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "banner",
+              "text": "The Lantern Run",
+              "style": "quest",
+              "to": "participants"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 8,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            },
+            {
+              "pid": 2,
+              "level": 6,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            },
+            {
+              "pid": 4,
+              "level": 7,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "party-freq-change-mid-attempt",
+      "description": "The party is chosen at the start: Pilot2 and then the starter change frequency mid-attempt, both stay to the end, and Pilot4, now on the starter's frequency, is not added (since 0.17.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"raider\"\nregion = \"south_docks\"\ngroup_size = 2\nmax_alive = 4\nrespawn_s = 60\nparams = { path = \"lantern_route\", target = \"lantern-barge\" }\n\n[[spawner]]\nnpc = \"lantern-barge\"\nregion = \"dock_slip\"\nmax_alive = 1\nrespawn_s = 0\nparams = { follow_path = \"lantern_route\" }\n",
+          "server/quests/lantern-run.quest.toml": "format = 1\nid = \"lantern-run\"\nname = \"The Lantern Run\"\nkind = \"quest\"\nwho = \"party\"\nparty_max = 4\njoin_range = 600\nstart = { talk = \"ilse\", node = \"thanks\" }\nrequires = \"level >= 5\"\nrepeat = \"daily\"\ntime_limit = 420\n\n[[stage]]\nid = \"escort\"\ntext = \"Escort the lantern barge to the halfway buoy.\"\non_enter = [\n  { do = \"spawn\", npc = \"lantern-barge\", at = \"dock_slip\", ref = \"barge\" },\n  { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route\" },\n  { do = \"banner\", text = \"The Lantern Run\", style = \"quest\" },\n]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp1\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp1\", size = \"party + 1\" }] },\n  { on = \"npc_hp\", npc = \"@barge\", below = 0.5, do = [{ do = \"bark\", npc = \"@barge\", text = \"Hull breach! Keep them off me!\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [ { id = \"half\", on = \"npc_arrive\", npc = \"@barge\", at = \"halfway\", text = \"Reach the halfway buoy\" } ]\nnext = \"restart\"\n\n[[stage]]\nid = \"restart\"\ntext = \"The barge has stalled. Hold the buoy while it restarts.\"\non_enter = [\n  { do = \"npc_state\", npc = \"@barge\", state = \"hold\" },\n  { do = \"spawn_group\", npc = \"raider\", at = \"halfway\", size = \"party * 2\" },\n]\nrules = [ { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] } ]\ngoals = [ { id = \"hold\", on = \"hold\", region = \"halfway\", seconds = 30, text = \"Hold the buoy 30 s\" } ]\nnext = \"home\"\n\n[[stage]]\nid = \"home\"\ntext = \"Bring the barge to the Rift beacon.\"\non_enter = [ { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route_2\" } ]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp3\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp3\", size = \"party + 2\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [\n  { id = \"arrive\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", text = \"Reach the beacon\" },\n  { id = \"unscathed\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", if = \"npc_hp:@barge >= 0.5\", optional = true, text = \"Bonus: barge above half health\" },\n]\n\n[rewards]\non_complete = [\n  { do = \"give_xp\", amount = 450 },\n  { do = \"standing\", faction = \"dock\", amount = 10 },\n  { do = \"title\", id = \"lanternkeeper\", banner = \"lanternkeeper\" },\n]\non_goal.unscathed = [ { do = \"give_credits\", amount = 150 } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        },
+        "clock": 0,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 8
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 6
+          },
+          {
+            "pid": 4,
+            "name": "Pilot4",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8300,
+                "y": 8650
+              }
+            ],
+            "level": 7,
+            "freq": 1
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "talk",
+            "pid": 1,
+            "npc": "ilse",
+            "node": "thanks"
+          },
+          {
+            "tick": 10,
+            "ev": "freq_change",
+            "pid": 2,
+            "freq": 2
+          },
+          {
+            "tick": 11,
+            "ev": "freq_change",
+            "pid": 1,
+            "freq": 1
+          },
+          {
+            "tick": 100,
+            "ev": "npc_hp",
+            "npc": 0,
+            "hp": 0.4
+          },
+          {
+            "tick": 120,
+            "ev": "npc_death",
+            "npc": 0
+          }
+        ],
+        "ticks": 130
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 5,
+              "ev": "start",
+              "quest": "lantern-run",
+              "inst": 0,
+              "pids": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "escort"
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "spawn",
+              "npc": "lantern-barge",
+              "at": "dock_slip",
+              "ref": "barge",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "npc_path",
+              "npc": "@barge",
+              "path": "lantern_route",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "banner",
+              "text": "The Lantern Run",
+              "style": "quest",
+              "to": "participants"
+            },
+            {
+              "tick": 100,
+              "ev": "action",
+              "inst": 0,
+              "do": "bark",
+              "npc": "@barge",
+              "text": "Hull breach! Keep them off me!",
+              "index": 0
+            },
+            {
+              "tick": 120,
+              "ev": "fail",
+              "inst": 0,
+              "quest": "lantern-run",
+              "pids": [
+                1,
+                2
+              ],
+              "text": "The lantern is lost."
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 8,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "failed"
+              }
+            },
+            {
+              "pid": 2,
+              "level": 6,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "failed"
+              }
+            },
+            {
+              "pid": 4,
+              "level": 7,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {}
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "party-spectating-starter",
+      "description": "A starter on the spectator frequency (8025 by default) has no party: Pilot2, spectating beside them, is not picked (since 0.17.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"raider\"\nregion = \"south_docks\"\ngroup_size = 2\nmax_alive = 4\nrespawn_s = 60\nparams = { path = \"lantern_route\", target = \"lantern-barge\" }\n\n[[spawner]]\nnpc = \"lantern-barge\"\nregion = \"dock_slip\"\nmax_alive = 1\nrespawn_s = 0\nparams = { follow_path = \"lantern_route\" }\n",
+          "server/quests/lantern-run.quest.toml": "format = 1\nid = \"lantern-run\"\nname = \"The Lantern Run\"\nkind = \"quest\"\nwho = \"party\"\nparty_max = 4\njoin_range = 600\nstart = { talk = \"ilse\", node = \"thanks\" }\nrequires = \"level >= 5\"\nrepeat = \"daily\"\ntime_limit = 420\n\n[[stage]]\nid = \"escort\"\ntext = \"Escort the lantern barge to the halfway buoy.\"\non_enter = [\n  { do = \"spawn\", npc = \"lantern-barge\", at = \"dock_slip\", ref = \"barge\" },\n  { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route\" },\n  { do = \"banner\", text = \"The Lantern Run\", style = \"quest\" },\n]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp1\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp1\", size = \"party + 1\" }] },\n  { on = \"npc_hp\", npc = \"@barge\", below = 0.5, do = [{ do = \"bark\", npc = \"@barge\", text = \"Hull breach! Keep them off me!\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [ { id = \"half\", on = \"npc_arrive\", npc = \"@barge\", at = \"halfway\", text = \"Reach the halfway buoy\" } ]\nnext = \"restart\"\n\n[[stage]]\nid = \"restart\"\ntext = \"The barge has stalled. Hold the buoy while it restarts.\"\non_enter = [\n  { do = \"npc_state\", npc = \"@barge\", state = \"hold\" },\n  { do = \"spawn_group\", npc = \"raider\", at = \"halfway\", size = \"party * 2\" },\n]\nrules = [ { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] } ]\ngoals = [ { id = \"hold\", on = \"hold\", region = \"halfway\", seconds = 30, text = \"Hold the buoy 30 s\" } ]\nnext = \"home\"\n\n[[stage]]\nid = \"home\"\ntext = \"Bring the barge to the Rift beacon.\"\non_enter = [ { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route_2\" } ]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp3\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp3\", size = \"party + 2\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [\n  { id = \"arrive\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", text = \"Reach the beacon\" },\n  { id = \"unscathed\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", if = \"npc_hp:@barge >= 0.5\", optional = true, text = \"Bonus: barge above half health\" },\n]\n\n[rewards]\non_complete = [\n  { do = \"give_xp\", amount = 450 },\n  { do = \"standing\", faction = \"dock\", amount = 10 },\n  { do = \"title\", id = \"lanternkeeper\", banner = \"lanternkeeper\" },\n]\non_goal.unscathed = [ { do = \"give_credits\", amount = 150 } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        },
+        "clock": 0,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 8,
+            "freq": 8025
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 6,
+            "freq": 8025
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "talk",
+            "pid": 1,
+            "npc": "ilse",
+            "node": "thanks"
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 5,
+              "ev": "start",
+              "quest": "lantern-run",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "escort"
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "spawn",
+              "npc": "lantern-barge",
+              "at": "dock_slip",
+              "ref": "barge",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "npc_path",
+              "npc": "@barge",
+              "path": "lantern_route",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "banner",
+              "text": "The Lantern Run",
+              "style": "quest",
+              "to": "participants"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 8,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            },
+            {
+              "pid": 2,
+              "level": 6,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {}
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "party-spectating-given-spec-freq",
+      "description": "The spectator frequency is the host's spec_freq: with 7, a starter on 7 has no party (since 0.17.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"raider\"\nregion = \"south_docks\"\ngroup_size = 2\nmax_alive = 4\nrespawn_s = 60\nparams = { path = \"lantern_route\", target = \"lantern-barge\" }\n\n[[spawner]]\nnpc = \"lantern-barge\"\nregion = \"dock_slip\"\nmax_alive = 1\nrespawn_s = 0\nparams = { follow_path = \"lantern_route\" }\n",
+          "server/quests/lantern-run.quest.toml": "format = 1\nid = \"lantern-run\"\nname = \"The Lantern Run\"\nkind = \"quest\"\nwho = \"party\"\nparty_max = 4\njoin_range = 600\nstart = { talk = \"ilse\", node = \"thanks\" }\nrequires = \"level >= 5\"\nrepeat = \"daily\"\ntime_limit = 420\n\n[[stage]]\nid = \"escort\"\ntext = \"Escort the lantern barge to the halfway buoy.\"\non_enter = [\n  { do = \"spawn\", npc = \"lantern-barge\", at = \"dock_slip\", ref = \"barge\" },\n  { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route\" },\n  { do = \"banner\", text = \"The Lantern Run\", style = \"quest\" },\n]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp1\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp1\", size = \"party + 1\" }] },\n  { on = \"npc_hp\", npc = \"@barge\", below = 0.5, do = [{ do = \"bark\", npc = \"@barge\", text = \"Hull breach! Keep them off me!\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [ { id = \"half\", on = \"npc_arrive\", npc = \"@barge\", at = \"halfway\", text = \"Reach the halfway buoy\" } ]\nnext = \"restart\"\n\n[[stage]]\nid = \"restart\"\ntext = \"The barge has stalled. Hold the buoy while it restarts.\"\non_enter = [\n  { do = \"npc_state\", npc = \"@barge\", state = \"hold\" },\n  { do = \"spawn_group\", npc = \"raider\", at = \"halfway\", size = \"party * 2\" },\n]\nrules = [ { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] } ]\ngoals = [ { id = \"hold\", on = \"hold\", region = \"halfway\", seconds = 30, text = \"Hold the buoy 30 s\" } ]\nnext = \"home\"\n\n[[stage]]\nid = \"home\"\ntext = \"Bring the barge to the Rift beacon.\"\non_enter = [ { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route_2\" } ]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp3\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp3\", size = \"party + 2\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [\n  { id = \"arrive\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", text = \"Reach the beacon\" },\n  { id = \"unscathed\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", if = \"npc_hp:@barge >= 0.5\", optional = true, text = \"Bonus: barge above half health\" },\n]\n\n[rewards]\non_complete = [\n  { do = \"give_xp\", amount = 450 },\n  { do = \"standing\", faction = \"dock\", amount = 10 },\n  { do = \"title\", id = \"lanternkeeper\", banner = \"lanternkeeper\" },\n]\non_goal.unscathed = [ { do = \"give_credits\", amount = 150 } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        },
+        "clock": 0,
+        "spec_freq": 7,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 8,
+            "freq": 7
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 6,
+            "freq": 7
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "talk",
+            "pid": 1,
+            "npc": "ilse",
+            "node": "thanks"
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 5,
+              "ev": "start",
+              "quest": "lantern-run",
+              "inst": 0,
+              "pids": [
+                1
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "escort"
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "spawn",
+              "npc": "lantern-barge",
+              "at": "dock_slip",
+              "ref": "barge",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "npc_path",
+              "npc": "@barge",
+              "path": "lantern_route",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "banner",
+              "text": "The Lantern Run",
+              "style": "quest",
+              "to": "participants"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 8,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            },
+            {
+              "pid": 2,
+              "level": 6,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {}
+            }
+          ],
+          "world": []
+        }
+      }
+    },
+    {
+      "id": "party-8025-a-team-when-not-spectating",
+      "description": "With a spec_freq of 7, players on 8025 are a team like any other: the starter's mate is picked (since 0.17.0).",
+      "section": "running-quests",
+      "op": "run_quest",
+      "input": {
+        "files": {
+          "server/npcs/ilse.npc.toml": "format = 1\nid = \"ilse\"\nname = \"Quartermaster Ilse\"\nlevel = 15\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 1\nmarker = \"offer\"\nlook = { sheet = \"sheets/ilse.png\", sprite = \"ilse\", radius = 18 }\n\n[stats]\nhp = 20000\nship = 3\ninvulnerable = true\n\n[behaviour]\ninitial = \"idle\"\nstates = [ { id = \"idle\", kind = \"guard\", at = \"dock_office\", radius = 40 } ]\n\n[dialogue]\ntalk_range = 180\ngreeting = \"Pilot. The Rift is stirring again and my lantern barge won't sail alone.\"\nstart = \"root\"\nbarks = [ { when = \"player_near 400\", lines = [\"Need supplies? Come talk.\"], every_s = 60 } ]\n\n[[dialogue.node]]\nid = \"root\"\ntext = \"$greeting\"\noptions = [\n  { text = \"What's in the Rift?\",   go = \"rift\" },\n  { text = \"I'll run the lantern.\", go = \"offer\", if = \"level >= 5 and not quest:lantern-run = active\", else_text = \"[Lv 5+]\" },\n  { text = \"Show me your wares.\",   do = \"shop\" },\n  { text = \"Goodbye.\",              do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"rift\"\ntext = \"A warden called Vesper. Old, angry, and it doesn't like visitors. Bring friends.\"\noptions = [ { text = \"Back.\", go = \"root\" } ]\n\n[[dialogue.node]]\nid = \"offer\"\ntext = \"My lantern barge needs an escort to the Rift beacon. Raiders love it. Bring friends, $player.\"\noptions = [\n  { text = \"Cast off.\", do = \"start_quest\", arg = \"lantern-run\", go = \"thanks\" },\n  { text = \"Not now.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"thanks\"\ntext = \"She leaves the south slip now. Keep the raiders off her hull.\"\noptions = [ { text = \"On it.\", do = \"give_item\", arg = \"harbour-pass\" } ]\n",
+          "server/npcs/lantern-barge.npc.toml": "format = 1\nid = \"lantern-barge\"\nname = \"Lantern Barge\"\nlevel = 10\nattitude = \"friendly\"\nfaction = \"dock\"\nprominence = 2\nlook = { sheet = \"sheets/barge.png\", sprite = \"barge\", radius = 28 }\n\n[stats]\nhp = 6000\nship = 5\nspeed = 70\n\n[behaviour]\ninitial = \"sail\"\nstates = [\n  { id = \"sail\", kind = \"patrol\", path = \"$follow_path\", speed = 70, loop = \"once\" },\n  { id = \"hold\", kind = \"hold\" },\n]\non = [ { from = \"sail\", when = \"signal barge_stop\", to = \"hold\" } ]\n\n[dialogue]\nbarks = [ { when = \"hp < 0.5\", lines = [\"Hull breach! Keep them off me!\"], every_s = 20 } ]\n",
+          "server/npcs/raider.npc.toml": "format = 1\nid = \"raider\"\nname = \"Raider\"\nlevel = 6\nattitude = \"hostile\"\nprominence = 1\n\n[stats]\nhp = 900\nship = 7\nspeed = 200\n\n[behaviour]\ninitial = \"advance\"\naggro_radius = 250\nstates = [\n  { id = \"advance\", kind = \"escort\", path = \"$path\", who = \"$target\", mode = \"assault\", defend_radius = 0 },\n  { id = \"fight\",   kind = \"chase\",  keep = [140, 320], speed = 220 },\n]\non = [\n  { from = \"advance\", when = \"aggro\",     to = \"fight\" },\n  { from = \"fight\",   when = \"no_target\", to = \"advance\" },\n]\n\n[[skill]]\nid = \"shots\"\nrange = [0, 450]\ncooldown_ms = 1500\nsteps = [\n  { at_ms = 0,   do = \"telegraph\", shape = \"line\", target = \"nearest\", size = 450, ms = 300, tell = \"face\" },\n  { at_ms = 300, do = \"emit\", pattern = \"aimed\", target = \"nearest\", shots = 2, every_ms = 150 },\n]\n\n[rewards]\nxp = 50\n",
+          "server/places.toml": "[circle]\ndock_office = { x = 8192, y = 8600, r = 160 }\ndock_slip = { x = 7900, y = 8900, r = 120 }\nhalfway = { x = 6400, y = 7200, r = 260 }\nrift_beacon = { x = 4800, y = 5600, r = 200 }\n\n[rect]\nsouth_docks = { x = 7600, y = 8800, w = 900, h = 400 }\n\n[polygon]\nreef = [[6000, 7000], [6300, 7050], [6200, 7300]]\n\n[path]\nlantern_route = [[7900, 8900], [7400, 8400], [6900, 7800], [6400, 7200]]\nlantern_route_2 = [[6400, 7200], [5900, 6600], [5300, 6100], [4800, 5600]]\n\n[point]\nwp1 = [7400, 8400]\nwp3 = [5900, 6600]\n\n[gates]\nharbour_run = [\"dock_slip\", \"halfway\", \"rift_beacon\"]\n",
+          "server/rewards.toml": "titles = [\n  { id = \"lanternkeeper\", text = \"Lanternkeeper\" },\n]\nlooks = [\n  { id = \"dockside-livery\", name = \"Dockside Livery\", sheet = \"sheets/livery.png\", ships = [1, 4] },\n]\nitems = [\n  { id = \"harbour-pass\", name = \"Harbour Pass\", text = \"Lets the dock patrol wave you through.\", stack = 1 },\n]\nuses_banners = [\"example.banners-dock\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"raider\"\nregion = \"south_docks\"\ngroup_size = 2\nmax_alive = 4\nrespawn_s = 60\nparams = { path = \"lantern_route\", target = \"lantern-barge\" }\n\n[[spawner]]\nnpc = \"lantern-barge\"\nregion = \"dock_slip\"\nmax_alive = 1\nrespawn_s = 0\nparams = { follow_path = \"lantern_route\" }\n",
+          "server/quests/lantern-run.quest.toml": "format = 1\nid = \"lantern-run\"\nname = \"The Lantern Run\"\nkind = \"quest\"\nwho = \"party\"\nparty_max = 4\njoin_range = 600\nstart = { talk = \"ilse\", node = \"thanks\" }\nrequires = \"level >= 5\"\nrepeat = \"daily\"\ntime_limit = 420\n\n[[stage]]\nid = \"escort\"\ntext = \"Escort the lantern barge to the halfway buoy.\"\non_enter = [\n  { do = \"spawn\", npc = \"lantern-barge\", at = \"dock_slip\", ref = \"barge\" },\n  { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route\" },\n  { do = \"banner\", text = \"The Lantern Run\", style = \"quest\" },\n]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp1\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp1\", size = \"party + 1\" }] },\n  { on = \"npc_hp\", npc = \"@barge\", below = 0.5, do = [{ do = \"bark\", npc = \"@barge\", text = \"Hull breach! Keep them off me!\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [ { id = \"half\", on = \"npc_arrive\", npc = \"@barge\", at = \"halfway\", text = \"Reach the halfway buoy\" } ]\nnext = \"restart\"\n\n[[stage]]\nid = \"restart\"\ntext = \"The barge has stalled. Hold the buoy while it restarts.\"\non_enter = [\n  { do = \"npc_state\", npc = \"@barge\", state = \"hold\" },\n  { do = \"spawn_group\", npc = \"raider\", at = \"halfway\", size = \"party * 2\" },\n]\nrules = [ { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] } ]\ngoals = [ { id = \"hold\", on = \"hold\", region = \"halfway\", seconds = 30, text = \"Hold the buoy 30 s\" } ]\nnext = \"home\"\n\n[[stage]]\nid = \"home\"\ntext = \"Bring the barge to the Rift beacon.\"\non_enter = [ { do = \"npc_path\", npc = \"@barge\", path = \"lantern_route_2\" } ]\nrules = [\n  { on = \"npc_arrive\", npc = \"@barge\", at = \"wp3\", do = [{ do = \"spawn_group\", npc = \"raider\", at = \"wp3\", size = \"party + 2\" }] },\n  { on = \"npc_death\", npc = \"@barge\", do = [{ do = \"fail\", text = \"The lantern is lost.\" }] },\n]\ngoals = [\n  { id = \"arrive\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", text = \"Reach the beacon\" },\n  { id = \"unscathed\", on = \"npc_arrive\", npc = \"@barge\", at = \"rift_beacon\", if = \"npc_hp:@barge >= 0.5\", optional = true, text = \"Bonus: barge above half health\" },\n]\n\n[rewards]\non_complete = [\n  { do = \"give_xp\", amount = 450 },\n  { do = \"standing\", faction = \"dock\", amount = 10 },\n  { do = \"title\", id = \"lanternkeeper\", banner = \"lanternkeeper\" },\n]\non_goal.unscathed = [ { do = \"give_credits\", amount = 150 } ]\n"
+        },
+        "banner_packs": {
+          "example.banners-dock": [
+            "lanternkeeper",
+            "lantern",
+            "anchor"
+          ],
+          "example.banners-sea": [
+            "anchor",
+            "gull"
+          ]
+        },
+        "clock": 0,
+        "spec_freq": 7,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8200,
+                "y": 8650
+              }
+            ],
+            "level": 8,
+            "freq": 8025
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 8250,
+                "y": 8650
+              }
+            ],
+            "level": 6,
+            "freq": 8025
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "ev": "talk",
+            "pid": 1,
+            "npc": "ilse",
+            "node": "thanks"
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 5,
+              "ev": "start",
+              "quest": "lantern-run",
+              "inst": 0,
+              "pids": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 5,
+              "ev": "stage",
+              "inst": 0,
+              "stage": "escort"
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "spawn",
+              "npc": "lantern-barge",
+              "at": "dock_slip",
+              "ref": "barge",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "npc_path",
+              "npc": "@barge",
+              "path": "lantern_route",
+              "index": 0
+            },
+            {
+              "tick": 5,
+              "ev": "action",
+              "inst": 0,
+              "do": "banner",
+              "text": "The Lantern Run",
+              "style": "quest",
+              "to": "participants"
+            }
+          ],
+          "players": [
+            {
+              "pid": 1,
+              "level": 8,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
+              }
+            },
+            {
+              "pid": 2,
+              "level": 6,
+              "xp": 0,
+              "credits": 0,
+              "flags": [],
+              "items": {},
+              "standing": {},
+              "titles": [],
+              "looks": [],
+              "banners": [],
+              "wearing": "still",
+              "records": {},
+              "quests": {
+                "lantern-run": "active"
               }
             }
           ],
