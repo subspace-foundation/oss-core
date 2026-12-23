@@ -9,8 +9,8 @@ pub enum Npc {
     Spawn(usize),
     /// One of several NPCs of a pack id, by the host's number for it, which
     /// no other living NPC of the id has (npc 0.20.0). Read on
-    /// [`Trigger::NpcMove`], [`Trigger::NpcHp`], [`Trigger::Kill`] and
-    /// [`Trigger::NpcDeath`]; elsewhere it is the id. Once one is given for
+    /// [`Trigger::NpcMove`], [`Trigger::NpcHp`], [`Trigger::Kill`],
+    /// [`Trigger::NpcDeath`] and [`Trigger::NpcGone`]; elsewhere it is the id. Once one is given for
     /// an id, those triggers naming the id without one do nothing.
     Instance {
         /// The pack NPC id.
@@ -59,7 +59,7 @@ macro_rules! triggers {
                 // an Npc::Instance gives the id as npc and its number as instance
                 if let Some(o) = row["npc"].as_object().cloned() {
                     row["npc"] = o["id"].clone();
-                    if matches!(row["ev"].as_str(), Some("npc_move" | "npc_hp" | "kill" | "npc_death")) {
+                    if matches!(row["ev"].as_str(), Some("npc_move" | "npc_hp" | "kill" | "npc_death" | "npc_gone")) {
                         row["instance"] = o["instance"].clone();
                     }
                 }
@@ -90,6 +90,13 @@ triggers! {
     NpcArrive = "npc_arrive" { npc: Npc, at: String },
     NpcHp = "npc_hp" { npc: Npc, hp: f64 },
     NpcDeath = "npc_death" { npc: Npc },
+    /// An NPC of a pack id gone without dying, such as one despawned or one
+    /// removed right after its spawn (npc 0.24.0): it counts no death and
+    /// fires no trigger. With an [`Npc::Instance`] that instance leaves the
+    /// living; on an id read as one NPC, its health goes back to full, its
+    /// position is forgotten and it is dead for the next death. A quest
+    /// spawn's index does nothing: the quest's own `despawn` takes those.
+    NpcGone = "npc_gone" { npc: Npc },
     NpcPhase = "npc_phase" { npc: Npc, phase: String },
     NpcState = "npc_state" { npc: Npc, state: String },
     Talk = "talk" { pid: Pid, npc: String, node: String },
