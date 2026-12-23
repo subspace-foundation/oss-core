@@ -841,15 +841,19 @@ fn quest_vectors() -> Vec<(String, J)> {
     out
 }
 
-// The same run, with its players and clock given through the live-host API
-// before the first tick instead of in the input.
+// The same run, with its players, clock and spectator frequency (npc 0.17.0)
+// given through the live-host API before the first tick instead of in the input.
 fn live(case: &J, split: bool) -> J {
     let input = &case["input"];
     let mut bare = input.clone();
     bare["players"] = json!([]);
     bare["clock"] = json!(0);
+    bare.as_object_mut().unwrap().remove("spec_freq");
     let mut engine = Engine::new(&bare).unwrap();
     engine.set_clock(n(&input["clock"]));
+    if let Some(f) = input["spec_freq"].as_i64() {
+        engine.set_spec_freq(f);
+    }
     for p in list(&input["players"]) {
         let pid = n(&p["pid"]);
         if split {
@@ -870,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 66);
+    assert_eq!(cases.len(), 72);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1242,4 +1246,99 @@ goals=[{id="t",on="signal",name="never"}]"#;
         starts(json!({"tick":1,"ev":"npc_hp","npc":"grunt","hp":0.5,"death":true})),
         0
     );
+}
+
+/// A party quest that starts on any kill and then waits, run on the live-host
+/// API: three players side by side, pids 1 and 2 on frequency 0, pid 3 on 5.
+fn party_engine() -> Engine {
+    let quest = r#"format=1
+id="hunt"
+name="Hunt"
+who="party"
+join_range=500
+party_max=4
+start={on="kill"}
+[[stage]]
+id="one"
+goals=[{id="wait",on="elapsed",seconds=60}]"#;
+    let input =
+        json!({"files":{"server/quests/hunt.quest.toml":quest},"players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    for (pid, freq) in [(1, 0), (2, 0), (3, 5)] {
+        assert!(engine.add_player(pid, &json!({"pid": pid, "freq": freq})));
+        engine.set_position(pid, 8000 + 50 * pid, 8000);
+    }
+    engine
+}
+
+fn events(engine: &mut Engine) -> Vec<J> {
+    engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect()
+}
+
+fn party_starts(engine: &mut Engine) -> Vec<J> {
+    events(engine)
+        .into_iter()
+        .filter(|e| e["ev"] == "start")
+        .map(|e| e["pids"].clone())
+        .collect()
+}
+
+fn kill_by(pid: Pid) -> Trigger {
+    Trigger::Kill {
+        pid,
+        npc: Npc::Id("ghost".into()),
+    }
+}
+
+#[test]
+fn a_host_freq_change_moves_a_player_between_parties() {
+    // npc 0.17.0: the party matches on the frequency the host last reported
+    let mut engine = party_engine();
+    engine.step([
+        Trigger::FreqChange { pid: 2, freq: 5 },
+        Trigger::FreqChange { pid: 3, freq: 0 },
+    ]);
+    engine.step([kill_by(1)]);
+    assert_eq!(party_starts(&mut engine), vec![json!([1, 3])]);
+    // and it is fixed for the attempt: a later change neither drops nor adds
+    engine.step([
+        Trigger::FreqChange { pid: 3, freq: 5 },
+        Trigger::FreqChange { pid: 2, freq: 0 },
+    ]);
+    engine.step([]);
+    let log = events(&mut engine);
+    assert!(
+        !log.iter().any(|e| e["ev"] == "leave" || e["ev"] == "join"),
+        "{log:?}"
+    );
+}
+
+#[test]
+fn a_spectating_starter_takes_part_alone() {
+    // npc 0.17.0: on the default spectator frequency, 8025
+    let mut engine = party_engine();
+    engine.step([
+        Trigger::FreqChange { pid: 1, freq: 8025 },
+        Trigger::FreqChange { pid: 2, freq: 8025 },
+    ]);
+    engine.step([kill_by(1)]);
+    assert_eq!(party_starts(&mut engine), vec![json!([1])]);
+    // on one the host sets live: pids 1 and 2 on 0 are now spectators
+    let mut engine = party_engine();
+    engine.set_spec_freq(0);
+    engine.step([kill_by(1)]);
+    assert_eq!(party_starts(&mut engine), vec![json!([1])]);
+    // and with another spectator frequency, 8025 is a team like any other
+    let mut engine = party_engine();
+    engine.set_spec_freq(5);
+    engine.step([
+        Trigger::FreqChange { pid: 1, freq: 8025 },
+        Trigger::FreqChange { pid: 2, freq: 8025 },
+    ]);
+    engine.step([kill_by(1)]);
+    assert_eq!(party_starts(&mut engine), vec![json!([1, 2])]);
 }

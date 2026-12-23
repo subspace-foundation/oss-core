@@ -40,6 +40,8 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
         "attach" | "hit_taken" | "death" | "respawn" | "leave_arena" | "enter_arena" => &["pid"],
         "kill" => &["pid", "npc"],
         "ship_change" => &["pid", "ship"],
+        // npc 0.17.0: a team change or spectating
+        "freq_change" => &["pid", "freq"],
         "ball_carry" | "ball_drop" => &["pid", "ball"],
         "ball_goal" => &["ball"],
         "flag_pickup" | "flag_drop" => &["pid", "flag"],
@@ -95,6 +97,11 @@ fn ship(v: &J) -> bool {
     v.as_u64().is_some_and(|s| (1..=8).contains(&s))
 }
 
+/// A frequency a host reports: a whole number from 0 to 9999 (npc 0.17.0).
+fn freq(v: &J) -> bool {
+    v.as_u64().is_some_and(|f| f <= 9999)
+}
+
 /// The form of a player's member, when given (npc 0.10.0); `None` for a
 /// member without one.
 fn player_form(m: &str, quest: bool) -> Option<fn(&J) -> bool> {
@@ -127,6 +134,8 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         (true, "flag") if kind == "world" => text,
         (true, "flag") => count,
         (true, "ship") => ship,
+        // npc 0.17.0
+        (true, "freq") => freq,
         // a fraction of the NPC's health
         (true, "hp") => |v| v.as_f64().is_some_and(|h| (0.0..=1.0).contains(&h)),
         (true, "x" | "y") => whole,
@@ -272,6 +281,10 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
     if quest {
         if inp.get("clock").is_some_and(|c| !whole(c)) {
             return bad("clock must be a whole number");
+        }
+        // npc 0.17.0: the arena's spectator frequency
+        if inp.get("spec_freq").is_some_and(|f| !freq(f)) {
+            return bad("spec_freq must be a whole number from 0 to 9999");
         }
         return Ok(());
     }
@@ -502,6 +515,22 @@ mod tests {
         };
         assert_eq!(q("clock", json!(5)), Ok(()));
         assert!(q("clock", json!(1.5)).is_err());
+        // npc 0.17.0: spec_freq and a freq_change's freq are 0 to 9999
+        for (f, ok) in [
+            (json!(0), true),
+            (json!(9999), true),
+            (json!(-1), false),
+            (json!(10000), false),
+            (json!("1"), false),
+            (json!(1.5), false),
+        ] {
+            assert_eq!(q("spec_freq", f.clone()).is_ok(), ok, "spec_freq {f}");
+            let change = json!([{"tick": 0, "ev": "freq_change", "pid": 1, "freq": f}]);
+            let mut b = with("script", change);
+            b.as_object_mut().unwrap().remove("spawns");
+            b["players"] = json!([{"pid": 1}]);
+            assert_eq!(check(&b, true).is_ok(), ok, "freq_change freq {f}");
+        }
         assert!(q("scripts", json!({"f": 1})).is_err());
         assert_eq!(q("scripts", json!({"f": true})), Ok(()));
         let world = |set: J| json!([{"tick": 0, "ev": "world", "flag": "f", "set": set}]);

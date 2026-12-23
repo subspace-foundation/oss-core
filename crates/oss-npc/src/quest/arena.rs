@@ -106,6 +106,9 @@ impl Player {
     }
 }
 
+/// The spectator frequency when the input gives none (npc 0.17.0).
+const SPEC_FREQ: i64 = 8025;
+
 impl Engine {
     /// Check a pack and initialize an arena from the run_quest input.
     ///
@@ -165,6 +168,7 @@ impl Engine {
         let mut engine = Self {
             tick: 0,
             clock: n(&input["clock"]),
+            spec_freq: input["spec_freq"].as_i64().unwrap_or(SPEC_FREQ),
             pack: input["pack_id"].as_str().unwrap_or("example.pack").into(),
             rng: Rng::new(input["seed"].as_u64().unwrap_or_default()),
             scripts: Box::new(JsonScripts(
@@ -455,6 +459,14 @@ impl Engine {
         self.clock = unix_seconds.saturating_sub(self.tick / 100);
     }
 
+    /// Sets the arena's spectator frequency (npc 0.17.0), as `run_quest`'s
+    /// `spec_freq`; 8025 until set. A host sets it from the arena's settings
+    /// and again when they change. A party starting from then on picks no
+    /// player on it, and a starter on it takes part alone.
+    pub fn set_spec_freq(&mut self, freq: i64) {
+        self.spec_freq = freq;
+    }
+
     fn update_input(&mut self, e: &mut J) -> bool {
         let pid = n(&e["pid"]);
         let kind = s(&e["ev"]);
@@ -493,6 +505,8 @@ impl Engine {
                 "death" => p.alive = false,
                 "respawn" => p.alive = true,
                 "ship_change" => p.data["ship"] = e["ship"].clone(),
+                // npc 0.17.0: matched on from now on; an attempt's party stays
+                "freq_change" => p.data["freq"] = e["freq"].clone(),
                 "enter_arena" => p.present = true,
                 "leave_arena" => self.leave(pid),
                 _ => (),

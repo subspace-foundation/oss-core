@@ -67,6 +67,7 @@ triggers! {
     Death = "death" { pid: Pid },
     Kill = "kill" { pid: Pid, npc: Npc },
     ShipChange = "ship_change" { pid: Pid, ship: i64 },
+    FreqChange = "freq_change" { pid: Pid, freq: i64 },
     World = "world" { flag: String, set: bool },
     Signal = "signal" { name: String },
     StartQuest = "start_quest" { pid: Pid, quest: String },
