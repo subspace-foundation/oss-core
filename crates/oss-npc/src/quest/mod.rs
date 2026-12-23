@@ -228,6 +228,8 @@ struct Spawn {
 pub struct Engine {
     tick: i64,
     clock: i64,
+    /// The arena's spectator frequency (npc 0.17.0): no one on it is a party mate.
+    spec_freq: i64,
     pack: String,
     rng: Rng,
     scripts: Box<dyn Scripts>,
@@ -382,7 +384,11 @@ impl Engine {
             _ => {
                 if let Some(m) = pid {
                     a.members.push(m);
-                    if q["who"] == "party" {
+                    // npc 0.17.0: a spectating starter takes part alone, so no
+                    // spectator is picked (mates share the starter's frequency);
+                    // the party is fixed here
+                    let spectating = n(&self.players[&m].data["freq"]) == self.spec_freq;
+                    if q["who"] == "party" && !spectating {
                         let p = &self.players[&m];
                         for (&k, x) in &self.players {
                             if a.members.len() >= n(&q["party_max"]) as usize {

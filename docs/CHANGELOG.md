@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.17.0: team changes and spectators in parties)
+
+**Behaviour change: a `party` quest matches the starter's teammates on their current frequency, and never picks a spectator.** The vendored npc and quest vectors move to npc 0.17.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- **`Trigger::FreqChange { pid, freq }`** (`freq_change`): the host's report that a player changed team or went into spectator mode. A party starting afterwards matches on the new frequency; a party already chosen stays as it is, so the change neither drops nor adds anyone. Before, only the frequency a player entered with counted.
+- **`Engine::set_spec_freq`**, and the `run_quest` input `spec_freq` (default 8025): the arena's spectator frequency. A host sets it from the arena's settings, and again when they change. A starter on it takes part alone. Before, spectators on one frequency were matched as a team.
+- Input checks: a `freq_change`'s `freq` and `spec_freq` are whole numbers from 0 to 9999, else `bad_input`.
+
 ### oss-npc, oss-conformance (npc 0.16.0: ship flight, nose-only firing, hit reactions)
 
 **Behaviour change: NPCs fly as ships and fire from the nose.** The vendored npc and quest vectors move to npc 0.16.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files; they also bring npc 0.15.0 (a quest `size` allows only ASCII space and tab around its operator).
