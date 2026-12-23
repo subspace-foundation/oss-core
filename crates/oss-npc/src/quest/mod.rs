@@ -64,7 +64,44 @@ type Point = (i64, i64);
 /// [`Trigger::BallCarry`], [`Trigger::BallDrop`] or [`Trigger::BallGoal`],
 /// and `run_quest`'s `arena_ball` entries become it. Its carrier counts as a
 /// spawned ball's does; no ball ref names it.
+///
+/// A ball report counts only for a spawned ball's index or an arena ball's
+/// (ids 0–255). One naming a spawned flag's index (npc 0.21.0), an index no
+/// spawn has made (npc 0.22.0) or `ARENA_BALL + 256` and up does nothing:
+/// it fires no trigger and starts or ends no carry. A flag report counts
+/// only for a spawned flag's index; one naming a spawned ball's index or an
+/// index no spawn has made does nothing (npc 0.23.0).
 pub const ARENA_BALL: usize = 1 << 30;
+
+// A set of indices kept as merged ranges (first → last), so indices given
+// one after another take one entry.
+#[derive(Clone, Default)]
+struct IndexRanges(Map<usize, usize>);
+
+impl IndexRanges {
+    fn contains(&self, k: usize) -> bool {
+        self.0
+            .range(..=k)
+            .next_back()
+            .is_some_and(|(_, &last)| last >= k)
+    }
+    fn insert(&mut self, k: usize) {
+        if self.contains(k) {
+            return;
+        }
+        let mut first = k;
+        let mut last = k;
+        if let Some((&s, &e)) = self.0.range(..k).next_back()
+            && e.checked_add(1) == Some(k)
+        {
+            first = s;
+        }
+        if let Some(e) = k.checked_add(1).and_then(|n| self.0.remove(&n)) {
+            last = e;
+        }
+        self.0.insert(first, last);
+    }
+}
 
 // The attempt an arena ball belongs to: none, so it is never freed.
 const NO_ATTEMPT: usize = usize::MAX;
@@ -334,9 +371,11 @@ pub struct Engine {
     // ARENA_BALL + id, with NO_ATTEMPT.
     balls: Map<usize, (usize, Option<Pid>)>,
     balls_made: usize,
-    // The indices below `balls_made` that a spawn_flag made (npc 0.21.0): a
-    // ball entry naming one does nothing.
-    flags_made: Set<usize>,
+    // The indices below `balls_made` that a spawn_flag made: a ball entry
+    // naming one does nothing (npc 0.21.0), and a flag entry counts only for
+    // one (npc 0.23.0). Kept as ranges, so it grows by a run of flags, not
+    // by each flag.
+    flags_made: IndexRanges,
     // Attempts that ended this tick, whose balls are freed when the tick ends.
     ended: Vec<usize>,
     schedule: Map<String, i64>,

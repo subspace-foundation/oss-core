@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.23.0: flag reports by index)
+
+**Behaviour change: a flag report must name a flag.** The vendored npc and quest vectors move to npc 0.23.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- A `flag_pickup` or `flag_drop` (a `Trigger::FlagPickup` or `FlagDrop`, or a `run_quest` entry) whose flag is a spawned ball's index, or an index no spawn has made, does nothing. It fires no trigger and starts or ends no carry. Before, it fired the flag triggers, and could start or end a ball's carry.
+- The docs on `quest::ARENA_BALL` and on the ball and flag triggers say which indices a report counts for.
+- **Memory:** the indices `spawn_flag` made are kept as merged ranges, so a run of flags takes one entry, not one per flag.
+
 ### oss-npc, oss-conformance (npc 0.21.0 to 0.22.1: ball reports by index)
 
 **Behaviour change: a ball report must name a ball.** The vendored npc and quest vectors move to npc 0.22.1 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.

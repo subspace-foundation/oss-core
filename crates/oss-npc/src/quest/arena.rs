@@ -207,7 +207,7 @@ impl Engine {
             known_npcs: Set::new(),
             balls: Map::new(),
             balls_made: 0,
-            flags_made: Set::new(),
+            flags_made: super::IndexRanges::default(),
             ended: vec![],
             schedule: Map::new(),
             until: Map::new(),
@@ -630,7 +630,18 @@ impl Engine {
                 {
                     let i = usize::try_from(i).unwrap_or(usize::MAX);
                     let arena = (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i);
-                    if !arena && (i >= self.balls_made || self.flags_made.contains(&i)) {
+                    if !arena && (i >= self.balls_made || self.flags_made.contains(i)) {
+                        return false;
+                    }
+                }
+                // npc 0.23.0: the mirror for flags; a flag entry naming a
+                // spawned ball's index, or an index no spawn has made, does
+                // nothing
+                if matches!(kind, "flag_pickup" | "flag_drop")
+                    && let Some(i) = e["flag"].as_u64()
+                {
+                    let i = usize::try_from(i).unwrap_or(usize::MAX);
+                    if i >= self.balls_made || !self.flags_made.contains(i) {
                         return false;
                     }
                 }

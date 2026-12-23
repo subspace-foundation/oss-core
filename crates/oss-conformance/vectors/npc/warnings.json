@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.22.0",
+  "spec_version": "0.23.0",
   "description": "check_npc_pack: one case for each warning, and their order.",
   "cases": [
     {
