@@ -4,6 +4,23 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.20.0: several NPCs of one id)
+
+**New: a host can tell several NPCs of one pack id apart.** The vendored npc and quest vectors move to npc 0.20.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- **`quest::Npc::Instance { id, instance }`**: one NPC of a pack id, by the host's number for it. On `NpcMove`, `NpcHp`, `Kill` and `NpcDeath` the engine keeps each instance's health, position and death apart, and reads the id from all of them:
+  - an `npc_hp` trigger reads the lowest health among the living instances;
+  - a `near` is near any living instance with a position;
+  - each instance's death counts once;
+  - an instance brought back starts afresh.
+
+  Once an instance is given for an id, those four triggers naming the id without one do nothing. On other triggers the instance is ignored and the id is used.
+- **Input:** a `run_quest` entry may give `instance` (0–2147483647) only on an `npc_move`, `npc_hp`, `kill` or `npc_death` naming an NPC id; else `bad_input`.
+- **Arena balls (npc 0.19.0), tightened:**
+  - only ids 0–255 are kept, so no report past them grows memory;
+  - `run` reads `arena_ball` only on `ball_carry`, `ball_drop` and `ball_goal` entries.
+- **Fix:** a sustained `ball_carry` with `to` reads its `if` once a tick for a carrier of two balls. Before, a `chance` was drawn twice.
+
 ### oss-npc, oss-conformance (npc 0.19.0: the arena's own balls)
 
 **Behaviour change: quests follow the arena's own balls, and a lost ball or flag ends its carry.** The vendored npc and quest vectors move to npc 0.19.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.

@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 128);
+    assert_eq!(cases.len(), 142);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1584,4 +1584,90 @@ goals=[{id="g",on="ball_carry",to="home"}]"#;
     assert!(!completes(
         json!({"tick": 2, "ev": "flag_pickup", "pid": 1, "flag": 9, "arena_ball": 3})
     ));
+}
+
+/// A quest that starts on any kill and waits for `goal`, naming pack id
+/// `grunt`, on the live-host API with player 1.
+fn drone_engine(goal: &str) -> Engine {
+    let quest = format!(
+        r#"format=1
+id="swarm"
+name="Swarm"
+start={{on="kill"}}
+[[stage]]
+id="one"
+goals=[{{id="g",{goal}}}]"#
+    );
+    let input = json!({"files":{"server/quests/swarm.quest.toml": quest, "server/npcs/grunt.npc.toml": GRUNT},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    engine.step([kill_by(1)]);
+    engine
+}
+
+fn drone(instance: u32) -> Npc {
+    Npc::Instance {
+        id: "grunt".into(),
+        instance,
+    }
+}
+
+#[test]
+fn an_npc_instance_is_read_apart_on_the_live_host_api() {
+    // npc 0.20.0: npc_hp reads the lowest living instance
+    let mut engine = drone_engine(r#"on="npc_hp",npc="grunt",below=0.5"#);
+    // the lowest goes to 0.6, above the threshold
+    assert!(!completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(1),
+            hp: 0.6
+        }
+    ));
+    assert!(!completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(2),
+            hp: 0.9
+        }
+    ));
+    // a plain report of the id does nothing once it has instances
+    assert!(!completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: Npc::Id("grunt".into()),
+            hp: 0.1
+        }
+    ));
+    assert!(completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(2),
+            hp: 0.3
+        }
+    ));
+    // each instance's death counts once
+    let mut engine = drone_engine(r#"on="npc_death",npc="grunt",count=2"#);
+    engine.step([Trigger::NpcDeath { npc: drone(1) }]);
+    assert!(!completes(&mut engine, Trigger::NpcDeath { npc: drone(1) }));
+    assert!(completes(&mut engine, Trigger::NpcDeath { npc: drone(2) }));
+}
+
+#[test]
+fn an_npc_instance_is_given_only_where_it_is_read() {
+    let row = |t: Trigger| t.into_row();
+    let hp = row(Trigger::NpcHp {
+        npc: drone(4),
+        hp: 0.5,
+    });
+    assert_eq!((&hp["npc"], &hp["instance"]), (&json!("grunt"), &json!(4)));
+    let state = row(Trigger::NpcState {
+        npc: drone(4),
+        state: "w".into(),
+    });
+    assert_eq!(
+        (&state["npc"], &state["instance"]),
+        (&json!("grunt"), &J::Null)
+    );
 }

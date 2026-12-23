@@ -203,7 +203,7 @@ struct Player {
     xp_day: Map<(String, usize), i64>,
 }
 /// An NPC the host reports by id (npc 0.12.0).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Named {
     /// The position of its last `npc_move`, none before one.
     pos: Option<Point>,
@@ -212,6 +212,9 @@ struct Named {
     /// Dead after a death (npc 0.13.0): a second one does nothing until an
     /// `npc_move`, or an `npc_hp` above 0, brings it back.
     dead: bool,
+    /// Its NPCs by the host's `instance` number (npc 0.20.0), once an entry
+    /// gives one: from then on the id is read from them, not as one NPC.
+    insts: Option<Map<i64, Named>>,
 }
 impl Default for Named {
     fn default() -> Self {
@@ -219,7 +222,20 @@ impl Default for Named {
             pos: None,
             hp: crate::engine::PPM,
             dead: false,
+            insts: None,
         }
+    }
+}
+impl Named {
+    /// An id read by its instances: the lowest health among the living
+    /// ones, full with none (npc 0.20.0).
+    fn lowest(insts: &Map<i64, Named>) -> i64 {
+        insts
+            .values()
+            .filter(|x| !x.dead)
+            .map(|x| x.hp)
+            .min()
+            .unwrap_or(crate::engine::PPM)
     }
 }
 struct Spawn {

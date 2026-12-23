@@ -487,10 +487,55 @@ impl Engine {
                 x.gone = true;
             }
         }
+        // npc 0.20.0: with instance the run keeps each NPC of an id apart; the
+        // first entry with one ends the reading of the id as one NPC, and an
+        // entry without one naming it then does nothing
+        let instance = e["instance"].as_i64();
+        if matches!(kind, "npc_move" | "npc_hp" | "kill" | "npc_death")
+            && let Some(id) = e["npc"].as_str()
+            && self.known_npcs.contains(id)
+        {
+            let x = self.named_npcs.entry(id.into()).or_default();
+            if let Some(k) = instance {
+                let insts = x.insts.get_or_insert_default();
+                let old = Named::lowest(insts);
+                let one = insts.entry(k).or_default();
+                match kind {
+                    "npc_move" => {
+                        // brought back, it starts afresh, as a new NPC with that number
+                        if one.dead {
+                            *one = Named::default();
+                        }
+                        one.pos = Some((n(&e["x"]), n(&e["y"])));
+                        return false;
+                    }
+                    "npc_hp" => {
+                        let new = fixed(&e["hp"]);
+                        if one.dead && new > 0 {
+                            *one = Named::default();
+                        }
+                        one.hp = new;
+                        e["old"] = old.into();
+                        e["new"] = Named::lowest(insts).into();
+                        return true;
+                    }
+                    _ => {
+                        // each instance's death counts once
+                        if one.dead {
+                            return false;
+                        }
+                        one.dead = true;
+                    }
+                }
+            } else if x.insts.is_some() {
+                return false;
+            }
+        }
         // npc 0.13.0: an NPC id the run keeps is dead after a death, and a
         // second one does nothing until a report brings it back; entries apply
         // in input order, within a tick too
         if matches!(kind, "npc_death" | "kill")
+            && instance.is_none()
             && let Some(id) = e["npc"].as_str()
             && self.known_npcs.contains(id)
         {

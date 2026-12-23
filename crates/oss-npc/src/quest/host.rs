@@ -7,12 +7,24 @@ pub enum Npc {
     Id(String),
     /// Index returned by a spawn action.
     Spawn(usize),
+    /// One of several NPCs of a pack id, by the host's number for it, which
+    /// no other living NPC of the id has (npc 0.20.0). Read on
+    /// [`Trigger::NpcMove`], [`Trigger::NpcHp`], [`Trigger::Kill`] and
+    /// [`Trigger::NpcDeath`]; elsewhere it is the id. Once one is given for
+    /// an id, those triggers naming the id without one do nothing.
+    Instance {
+        /// The pack NPC id.
+        id: String,
+        /// The host's number for this NPC of the id.
+        instance: u32,
+    },
 }
 impl From<Npc> for J {
     fn from(npc: Npc) -> J {
         match npc {
             Npc::Id(id) => id.into(),
             Npc::Spawn(i) => i.into(),
+            Npc::Instance { id, instance } => json!({ "id": id, "instance": instance }),
         }
     }
 }
@@ -36,11 +48,19 @@ macro_rules! triggers {
         }
         impl Trigger {
             pub(super) fn into_row(self) -> J {
-                match self {
+                let mut row = match self {
                     $(Self::$name { $($key),* } => json!({
                         "ev": $tag, $(stringify!($key): J::from($key)),*
                     })),*
+                };
+                // an Npc::Instance gives the id as npc and its number as instance
+                if let Some(o) = row["npc"].as_object().cloned() {
+                    row["npc"] = o["id"].clone();
+                    if matches!(row["ev"].as_str(), Some("npc_move" | "npc_hp" | "kill" | "npc_death")) {
+                        row["instance"] = o["instance"].clone();
+                    }
                 }
+                row
             }
         }
     }
