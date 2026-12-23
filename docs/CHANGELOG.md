@@ -4,6 +4,10 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.18.1)
+
+The vendored npc and quest vectors move to npc 0.18.1 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files. Matching is unchanged. A host reports a goal's position as the pixel centre of the goal tile it scored in (16 × tile + 8), now in `Trigger::BallGoal`'s docs.
+
 ### oss-npc, oss-conformance (npc 0.18.0: ball_drop, and ball_goal's at)
 
 The vendored npc and quest vectors move to npc 0.18.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
