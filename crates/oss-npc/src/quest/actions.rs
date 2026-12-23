@@ -103,6 +103,9 @@ impl Engine {
                     let index = self.balls_made;
                     self.balls.insert(index, (a.id, None));
                     self.balls_made += 1;
+                    if kind == "spawn_flag" {
+                        self.flags_made.insert(index);
+                    }
                     row["index"] = index.into();
                     if x["ref"].is_string() {
                         a.refs.insert(reference, index);
