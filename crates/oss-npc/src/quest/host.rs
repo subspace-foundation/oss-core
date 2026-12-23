@@ -27,11 +27,11 @@ pub enum Spot {
 }
 
 macro_rules! triggers {
-    ($($name:ident = $tag:literal { $($key:ident: $ty:ty),* }),* $(,)?) => {
+    ($($(#[doc = $doc:literal])* $name:ident = $tag:literal { $($key:ident: $ty:ty),* }),* $(,)?) => {
         /// Arena inputs. The engine derives gate, near, hold, elapsed and timer events itself.
         #[derive(Clone,Debug)]
         pub enum Trigger {
-            $(#[doc = $tag]
+            $(#[doc = $tag] $(#[doc = ""] #[doc = $doc])*
             $name { $(#[doc = stringify!($key)] $key: $ty),* }),*
         }
         impl Trigger {
@@ -50,6 +50,9 @@ triggers! {
     Enter = "enter" { pid: Pid, region: String },
     Leave = "leave" { pid: Pid, region: String },
     BallCarry = "ball_carry" { pid: Pid, ball: usize },
+    /// `x` and `y` are the pixel centre of the goal tile the ball scored
+    /// in, 16 × tile + 8 on each axis. A `ball_goal` with `at` fires only
+    /// when both are given and inside it (npc 0.18.0).
     BallGoal = "ball_goal" { ball: usize, x: Option<i64>, y: Option<i64> },
     BallDrop = "ball_drop" { pid: Pid, ball: usize },
     FlagPickup = "flag_pickup" { pid: Pid, flag: usize },
