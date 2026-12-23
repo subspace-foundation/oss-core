@@ -141,6 +141,8 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         (true, "x" | "y") => whole,
         // npc 0.19.0: one of the arena's own balls, by its id
         (true, "arena_ball") => |v| v.as_u64().is_some_and(|b| b <= 255),
+        // npc 0.20.0: one of several NPCs of one id, by the host's number for it
+        (true, "instance") => |v| v.as_u64().is_some_and(|i| i <= 2_147_483_647),
         _ => return None,
     })
 }
@@ -257,6 +259,16 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
             return Err(format!(
                 "a {kind} entry gives ball or arena_ball, exactly one"
             ));
+        }
+        // npc 0.20.0
+        if quest
+            && given("instance").is_some()
+            && (!matches!(kind, "npc_move" | "npc_hp" | "kill" | "npc_death")
+                || !given("npc").is_some_and(J::is_string))
+        {
+            return bad(
+                "instance is only on an npc_move, npc_hp, kill or npc_death entry naming an NPC id",
+            );
         }
         if given("pid").is_some_and(|v| !whole(v)) {
             return bad("a script entry's pid is a whole number");

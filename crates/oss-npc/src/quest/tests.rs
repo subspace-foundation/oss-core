@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 128);
+    assert_eq!(cases.len(), 142);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1441,4 +1441,312 @@ fn an_arena_ball_carried_into_to_counts_until_its_carrier_loses_it() {
             "carried again after {loss:?}"
         );
     }
+}
+
+#[test]
+fn a_sustained_carry_reads_its_if_once_a_tick_for_two_balls() {
+    // a carrier of both balls is one carrier: the chance is drawn once a tick
+    let goal = r#"on="ball_carry",to="home",sustain=1,if="chance:99""#;
+    let mut one = ball_engine(goal);
+    let mut two = ball_engine(goal);
+    one.step([]);
+    two.step([Trigger::BallCarry { pid: 1, ball: 0 }]);
+    for engine in [&mut one, &mut two] {
+        engine.set_position(1, 40, 40);
+        for _ in 0..10 {
+            engine.step([]);
+        }
+    }
+    assert_eq!(one.rng.next("chance:drop"), two.rng.next("chance:drop"));
+}
+
+#[test]
+fn an_arena_ball_carry_ends_on_leaving() {
+    // npc 0.19.0: leaving ends the carry; on coming back, a new attempt
+    // does not count the ball until it is picked up again
+    let quest = r#"format=1
+id="drop"
+name="Drop"
+repeat="always"
+start={on="kill"}
+[[stage]]
+id="one"
+goals=[{id="g",on="ball_carry",to="home"}]"#;
+    let input = json!({"files":{
+        "server/quests/drop.quest.toml": quest,
+        "server/places.toml": "[rect]\nhome = { x = 0, y = 0, w = 100, h = 100 }\n"},
+        "players":[],"script":[],"ticks":0});
+    let arena = ARENA_BALL + 7;
+    for (leave, back) in [(true, false), (true, true), (false, false)] {
+        let mut engine = Engine::new(&input).unwrap();
+        assert!(engine.add_player(1, &json!({"pid": 1})));
+        engine.set_position(1, 500, 500);
+        engine.step([kill_by(1)]);
+        engine.step([Trigger::BallCarry {
+            pid: 1,
+            ball: arena,
+        }]);
+        if leave {
+            engine.step([Trigger::LeaveArena { pid: 1 }]);
+            engine.step([Trigger::EnterArena { pid: 1 }]);
+            engine.step([kill_by(1)]);
+        }
+        if back {
+            engine.step([Trigger::BallCarry {
+                pid: 1,
+                ball: arena,
+            }]);
+        }
+        engine.set_position(1, 40, 40);
+        let done = completes(&mut engine, Trigger::Signal { name: "x".into() });
+        assert_eq!(
+            done,
+            !leave || back,
+            "leave {leave}, picked up again {back}"
+        );
+    }
+}
+
+#[test]
+fn a_flag_carry_ends_on_a_death_a_ship_or_team_change() {
+    // npc 0.19.0: carried stops counting a flag its carrier lost
+    let quest = r#"format=1
+id="hold"
+name="Hold"
+start={on="kill"}
+[[stage]]
+id="one"
+on_enter=[{do="spawn_flag",at=[60,60],ref="f"}]
+goals=[{id="g",on="signal",name="x",if="carried > 0.05"}]"#;
+    let input = json!({"files":{"server/quests/hold.quest.toml": quest},
+        "players":[],"script":[],"ticks":0});
+    for loss in [
+        None,
+        Some(Trigger::Death { pid: 1 }),
+        Some(Trigger::ShipChange { pid: 1, ship: 2 }),
+        Some(Trigger::FreqChange { pid: 1, freq: 1 }),
+    ] {
+        let mut engine = Engine::new(&input).unwrap();
+        assert!(engine.add_player(1, &json!({"pid": 1})));
+        engine.step([kill_by(1)]);
+        engine.step([Trigger::FlagPickup { pid: 1, flag: 0 }]);
+        engine.step(loss.clone());
+        for _ in 0..10 {
+            engine.step([]);
+        }
+        let done = completes(&mut engine, Trigger::Signal { name: "x".into() });
+        assert_eq!(done, loss.is_none(), "after {loss:?}");
+    }
+}
+
+#[test]
+fn only_arena_ball_ids_0_to_255_are_kept() {
+    // a report past the 256 arena balls is no ball, so it can't grow the map
+    for (ball, kept) in [
+        (ARENA_BALL, true),
+        (ARENA_BALL + 255, true),
+        (ARENA_BALL + 256, false),
+    ] {
+        let mut engine = ball_engine(r#"on="ball_carry",to="home""#);
+        engine.step([Trigger::BallCarry { pid: 1, ball }]);
+        assert_eq!(engine.balls.contains_key(&ball), kept, "{ball}");
+    }
+}
+
+#[test]
+fn arena_ball_names_a_ball_only_in_a_ball_entry() {
+    // npc 0.19.0: arena_ball is read on ball_carry, ball_drop and ball_goal
+    // only; on a flag_pickup of no flag it names no ball either
+    let quest = r#"format=1
+id="run"
+name="Run"
+start={on="kill"}
+[[stage]]
+id="one"
+goals=[{id="g",on="ball_carry",to="home"}]"#;
+    let completes = |e: J| {
+        let out = run_quest_json(&json!({
+            "files": {
+                "server/quests/run.quest.toml": quest,
+                "server/places.toml": "[rect]\nhome = { x = 0, y = 0, w = 100, h = 100 }\n",
+            },
+            "players": [{"pid": 1, "track": [{"tick": 0, "x": 500, "y": 500}, {"tick": 5, "x": 40, "y": 40}]}],
+            "script": [{"tick": 1, "ev": "kill", "pid": 1, "npc": "x"}, e],
+            "ticks": 10,
+        }));
+        let events = out["events"].as_array().cloned();
+        assert!(events.is_some(), "{out}");
+        events.unwrap().iter().any(|e| e["ev"] == "complete")
+    };
+    assert!(completes(
+        json!({"tick": 2, "ev": "ball_carry", "pid": 1, "arena_ball": 3})
+    ));
+    assert!(!completes(
+        json!({"tick": 2, "ev": "flag_pickup", "pid": 1, "flag": 9, "arena_ball": 3})
+    ));
+}
+
+/// A quest that starts on any kill and waits for `goal`, naming pack id
+/// `grunt`, on the live-host API with player 1.
+fn drone_engine(goal: &str) -> Engine {
+    let quest = format!(
+        r#"format=1
+id="swarm"
+name="Swarm"
+start={{on="kill"}}
+[[stage]]
+id="one"
+goals=[{{id="g",{goal}}}]"#
+    );
+    let input = json!({"files":{"server/quests/swarm.quest.toml": quest, "server/npcs/grunt.npc.toml": GRUNT},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    engine.step([kill_by(1)]);
+    engine
+}
+
+fn drone(instance: u32) -> Npc {
+    Npc::Instance {
+        id: "grunt".into(),
+        instance,
+    }
+}
+
+#[test]
+fn an_npc_instance_is_read_apart_on_the_live_host_api() {
+    // npc 0.20.0: npc_hp reads the lowest living instance
+    let mut engine = drone_engine(r#"on="npc_hp",npc="grunt",below=0.5"#);
+    // the lowest goes to 0.6, above the threshold
+    assert!(!completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(1),
+            hp: 0.6
+        }
+    ));
+    assert!(!completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(2),
+            hp: 0.9
+        }
+    ));
+    // a plain report of the id does nothing once it has instances
+    assert!(!completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: Npc::Id("grunt".into()),
+            hp: 0.1
+        }
+    ));
+    assert!(completes(
+        &mut engine,
+        Trigger::NpcHp {
+            npc: drone(2),
+            hp: 0.3
+        }
+    ));
+    // each instance's death counts once
+    let mut engine = drone_engine(r#"on="npc_death",npc="grunt",count=2"#);
+    engine.step([Trigger::NpcDeath { npc: drone(1) }]);
+    assert!(!completes(&mut engine, Trigger::NpcDeath { npc: drone(1) }));
+    assert!(completes(&mut engine, Trigger::NpcDeath { npc: drone(2) }));
+}
+
+#[test]
+fn an_npc_instance_is_given_only_where_it_is_read() {
+    let row = |t: Trigger| t.into_row();
+    let hp = row(Trigger::NpcHp {
+        npc: drone(4),
+        hp: 0.5,
+    });
+    assert_eq!((&hp["npc"], &hp["instance"]), (&json!("grunt"), &json!(4)));
+    let state = row(Trigger::NpcState {
+        npc: drone(4),
+        state: "w".into(),
+    });
+    assert_eq!(
+        (&state["npc"], &state["instance"]),
+        (&json!("grunt"), &J::Null)
+    );
+}
+
+#[test]
+fn dead_instance_numbers_are_kept_as_ranges() {
+    // a host numbering every spawn afresh: 5000 spawns, each dying
+    let mut engine = drone_engine(r#"on="signal",name="never""#);
+    for k in 0..5000 {
+        engine.step([
+            Trigger::NpcMove {
+                npc: drone(k),
+                x: 10,
+                y: 10,
+            },
+            Trigger::NpcDeath { npc: drone(k) },
+        ]);
+    }
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    assert!(insts.living.is_empty());
+    assert_eq!(insts.dead.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
+    // one brought back splits its range, and leaves it whole on its death
+    engine.step([Trigger::NpcHp {
+        npc: drone(2500),
+        hp: 0.5,
+    }]);
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    assert_eq!(insts.living.len(), 1);
+    assert_eq!(
+        insts.dead.iter().collect::<Vec<_>>(),
+        vec![(&0, &2499), (&2501, &4999)]
+    );
+    engine.step([Trigger::NpcDeath { npc: drone(2500) }]);
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    assert!(insts.living.is_empty());
+    assert_eq!(insts.dead.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
+}
+
+#[test]
+fn a_near_and_a_kill_read_npc_instances_on_the_live_host_api() {
+    // npc 0.20.0: near any living instance
+    let mut engine = drone_engine(r#"on="near",npc="grunt",radius=50"#);
+    engine.set_position(1, 1000, 1000);
+    engine.step([Trigger::NpcMove {
+        npc: drone(1),
+        x: 0,
+        y: 0,
+    }]);
+    // close, but dead before the tick reads it
+    engine.step([
+        Trigger::NpcMove {
+            npc: drone(2),
+            x: 1010,
+            y: 1000,
+        },
+        Trigger::NpcDeath { npc: drone(2) },
+    ]);
+    assert!(
+        !completes(&mut engine, Trigger::Signal { name: "x".into() }),
+        "not near a dead one"
+    );
+    assert!(
+        completes(
+            &mut engine,
+            Trigger::NpcMove {
+                npc: drone(3),
+                x: 1000,
+                y: 1020,
+            }
+        ),
+        "near a living one"
+    );
+    // a kill of each instance counts once
+    let mut engine = drone_engine(r#"on="kill",npc="grunt",count=2"#);
+    let kill = |k| Trigger::Kill {
+        pid: 1,
+        npc: drone(k),
+    };
+    engine.step([kill(1)]);
+    assert!(!completes(&mut engine, kill(1)));
+    assert!(completes(&mut engine, kill(2)));
 }

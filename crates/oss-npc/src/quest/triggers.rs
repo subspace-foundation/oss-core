@@ -200,20 +200,27 @@ impl Engine {
             }
             "elapsed" if tick && self.tick - a.since == seconds => return vec![None],
             "near" if tick => {
-                let centre = if let Some(id) = t["npc"].as_str() {
+                let centres: Vec<Point> = if let Some(id) = t["npc"].as_str() {
                     // npc 0.12.0: a quest spawn by its @ref; an NPC id is the
                     // host's last npc_move for it, never a quest spawn of that id
                     match a.refs.get(id) {
-                        Some(i) => self.npcs.get(i).map(|x| x.pos),
-                        None => self.named_npcs.get(id).and_then(|x| x.pos),
+                        Some(i) => self.npcs.get(i).map(|x| x.pos).into_iter().collect(),
+                        None => match self.named_npcs.get(id) {
+                            // npc 0.20.0: any living instance with a position
+                            Some(Named {
+                                insts: Some(insts), ..
+                            }) => insts.living.values().filter_map(|&(pos, _)| pos).collect(),
+                            x => x.and_then(|x| x.pos).into_iter().collect(),
+                        },
                     }
                 } else {
-                    self.point(a, &t["at"])
+                    self.point(a, &t["at"]).into_iter().collect()
                 };
                 let mut out = vec![];
                 for &m in &a.members {
                     let p = &self.players[&m];
-                    if p.alive && centre.is_some_and(|c| close(c, p.pos, n(&t["radius"]))) {
+                    let radius = n(&t["radius"]);
+                    if p.alive && centres.iter().any(|&c| close(c, p.pos, radius)) {
                         if t["sustain"].is_number() || a.progress[i].edges.insert(m) {
                             out.push(Some(m))
                         }
@@ -234,7 +241,13 @@ impl Engine {
                             a.members.contains(&m)
                                 && self.contains(a.area(s(&t["to"])), self.players[&m].pos)
                         }) {
-                            if t["sustain"].is_number() || a.progress[i].edges.insert(b as i64) {
+                            // a sustain counts each carrier once a tick, however many
+                            // balls they carry, so its `if` is read once
+                            if t["sustain"].is_number() {
+                                if !out.contains(c) {
+                                    out.push(*c)
+                                }
+                            } else if a.progress[i].edges.insert(b as i64) {
                                 out.push(*c)
                             }
                         } else {

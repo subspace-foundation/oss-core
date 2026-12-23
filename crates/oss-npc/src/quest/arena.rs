@@ -487,10 +487,63 @@ impl Engine {
                 x.gone = true;
             }
         }
+        // npc 0.20.0: with instance the run keeps each NPC of an id apart; the
+        // first entry with one ends the reading of the id as one NPC, and an
+        // entry without one naming it then does nothing
+        let instance = e["instance"].as_i64();
+        if matches!(kind, "npc_move" | "npc_hp" | "kill" | "npc_death")
+            && let Some(id) = e["npc"].as_str()
+            && self.known_npcs.contains(id)
+        {
+            let x = self.named_npcs.entry(id.into()).or_default();
+            if let Some(k) = instance {
+                let insts = x.insts.get_or_insert_default();
+                let old = insts.lowest();
+                let dead = insts.is_dead(k);
+                match kind {
+                    "npc_move" => {
+                        // brought back, it starts afresh, as a new NPC with that number
+                        if dead {
+                            insts.revive(k);
+                        }
+                        let one = insts.living.entry(k).or_insert((None, crate::engine::PPM));
+                        one.0 = Some((n(&e["x"]), n(&e["y"])));
+                        return false;
+                    }
+                    "npc_hp" => {
+                        let new = fixed(&e["hp"]);
+                        if dead && new > 0 {
+                            insts.revive(k);
+                        }
+                        // a dead one's health is not read
+                        if !insts.is_dead(k) {
+                            insts
+                                .living
+                                .entry(k)
+                                .or_insert((None, crate::engine::PPM))
+                                .1 = new;
+                        }
+                        e["old"] = old.into();
+                        e["new"] = insts.lowest().into();
+                        return true;
+                    }
+                    _ => {
+                        // each instance's death counts once
+                        if dead {
+                            return false;
+                        }
+                        insts.die(k);
+                    }
+                }
+            } else if x.insts.is_some() {
+                return false;
+            }
+        }
         // npc 0.13.0: an NPC id the run keeps is dead after a death, and a
         // second one does nothing until a report brings it back; entries apply
         // in input order, within a tick too
         if matches!(kind, "npc_death" | "kill")
+            && instance.is_none()
             && let Some(id) = e["npc"].as_str()
             && self.known_npcs.contains(id)
         {
@@ -568,9 +621,10 @@ impl Engine {
                 e["new"] = (*hp).into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
-                // npc 0.19.0: the arena's own ball, kept from its first report
+                // npc 0.19.0: the arena's own ball, kept from its first report;
+                // only ids 0–255, so no report can grow the map without bound
                 if let Some(i) = e["ball"].as_u64().and_then(|i| usize::try_from(i).ok())
-                    && i >= super::ARENA_BALL
+                    && (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i)
                 {
                     self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
                 }
@@ -749,9 +803,12 @@ pub(super) const LEDGER: [&str; 11] = [
 pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));
-    // npc 0.19.0: an arena ball by its id, as a host gives it
+    // npc 0.19.0: an arena ball by its id, as a host gives it, in the
+    // entries that may name one
     for e in &mut script {
-        if let Some(id) = e["arena_ball"].as_u64() {
+        if matches!(s(&e["ev"]), "ball_carry" | "ball_drop" | "ball_goal")
+            && let Some(id) = e["arena_ball"].as_u64()
+        {
             e["ball"] = (super::ARENA_BALL as u64 + id).into();
         }
     }
