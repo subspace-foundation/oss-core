@@ -207,6 +207,7 @@ impl Engine {
             known_npcs: Set::new(),
             balls: Map::new(),
             balls_made: 0,
+            flags_made: Set::new(),
             ended: vec![],
             schedule: Map::new(),
             until: Map::new(),
@@ -621,6 +622,18 @@ impl Engine {
                 e["new"] = (*hp).into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
+                // npc 0.21.0: a ball entry naming a spawned flag's index does
+                // nothing; npc 0.22.0: nor one naming an index no spawn has
+                // reported. The arena's own balls are reported apart.
+                if matches!(kind, "ball_carry" | "ball_drop" | "ball_goal")
+                    && let Some(i) = e["ball"].as_u64()
+                {
+                    let i = usize::try_from(i).unwrap_or(usize::MAX);
+                    let arena = (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i);
+                    if !arena && (i >= self.balls_made || self.flags_made.contains(&i)) {
+                        return false;
+                    }
+                }
                 // npc 0.19.0: the arena's own ball, kept from its first report;
                 // only ids 0–255, so no report can grow the map without bound
                 if let Some(i) = e["ball"].as_u64().and_then(|i| usize::try_from(i).ok())

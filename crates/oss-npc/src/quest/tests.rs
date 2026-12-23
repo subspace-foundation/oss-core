@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 142);
+    assert_eq!(cases.len(), 159);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1749,4 +1749,94 @@ fn a_near_and_a_kill_read_npc_instances_on_the_live_host_api() {
     engine.step([kill(1)]);
     assert!(!completes(&mut engine, kill(1)));
     assert!(completes(&mut engine, kill(2)));
+}
+
+#[test]
+fn a_ball_report_naming_a_flag_or_an_unspawned_index_does_nothing() {
+    // npc 0.21.0 and 0.22.0, on the live-host API: ball 0, flag 1
+    let quest = r#"format=1
+id="grab"
+name="Grab"
+start={on="kill"}
+[[stage]]
+id="one"
+on_enter=[{do="spawn_ball",at=[60,60],ref="b"},{do="spawn_flag",at=[50,50],ref="f"}]
+goals=[{id="g",on="ball_carry"}]"#;
+    let input = json!({"files":{"server/quests/grab.quest.toml": quest},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    engine.step([kill_by(1)]);
+    for ball in [1, 2, ARENA_BALL + 256] {
+        assert!(
+            !completes(&mut engine, Trigger::BallCarry { pid: 1, ball }),
+            "{ball}"
+        );
+        assert_eq!(engine.balls.get(&1).map(|b| b.1), Some(None), "{ball}");
+    }
+    assert!(completes(
+        &mut engine,
+        Trigger::BallCarry {
+            pid: 1,
+            ball: ARENA_BALL
+        }
+    ));
+}
+
+/// The dead instance ranges of `grunt` after `steps`, each a move (true)
+/// or a death (false) of an instance number.
+fn ranges_after(steps: &[(u32, bool)]) -> Vec<(i64, i64)> {
+    let mut engine = drone_engine(r#"on="signal",name="never""#);
+    for &(k, alive) in steps {
+        engine.step([if alive {
+            Trigger::NpcMove {
+                npc: drone(k),
+                x: 0,
+                y: 0,
+            }
+        } else {
+            Trigger::NpcDeath { npc: drone(k) }
+        }]);
+    }
+    let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
+    insts.dead.iter().map(|(&a, &b)| (a, b)).collect()
+}
+
+#[test]
+fn a_death_just_before_a_range_merges_on_the_right() {
+    assert_eq!(
+        ranges_after(&[(5, false), (6, false), (4, false)]),
+        vec![(4, 6)]
+    );
+}
+
+#[test]
+fn a_death_between_two_ranges_joins_them() {
+    assert_eq!(
+        ranges_after(&[(3, false), (5, false), (4, false)]),
+        vec![(3, 5)]
+    );
+}
+
+#[test]
+fn reviving_a_range_edge_trims_it() {
+    let dead = [(3, false), (4, false), (5, false)];
+    assert_eq!(
+        ranges_after(&[&dead[..], &[(3, true)]].concat()),
+        vec![(4, 5)]
+    );
+    assert_eq!(
+        ranges_after(&[&dead[..], &[(5, true)]].concat()),
+        vec![(3, 4)]
+    );
+}
+
+#[test]
+fn a_single_number_range_comes_and_goes() {
+    assert_eq!(ranges_after(&[(9, false)]), vec![(9, 9)]);
+    assert_eq!(ranges_after(&[(9, false), (9, true)]), vec![]);
+    assert_eq!(
+        ranges_after(&[(9, false), (9, true), (9, false)]),
+        vec![(9, 9)]
+    );
 }

@@ -4,6 +4,17 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.21.0 to 0.22.1: ball reports by index)
+
+**Behaviour change: a ball report must name a ball.** The vendored npc and quest vectors move to npc 0.22.1 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- A `ball_carry`, `ball_drop` or `ball_goal` (a `Trigger::BallCarry`, `BallDrop` or `BallGoal`, or a `run_quest` entry) does nothing in the following cases. It fires no trigger and starts or ends no carry. Before, it fired the ball triggers that have no `ball`.
+  - Its ball is the index a `spawn_flag` made (npc 0.21.0).
+  - Its ball is an index no spawn has made (npc 0.22.0).
+  - Its ball is past the arena's 256 balls.
+- The arena's own balls (`quest::ARENA_BALL` + id) still count. A host that reported them by a plain index must use `ARENA_BALL` (npc 0.19.0).
+- A flag's pickup and drop still come only from `flag_pickup` and `flag_drop`.
+
 ### oss-npc, oss-conformance (npc 0.20.0: several NPCs of one id)
 
 **New: a host can tell several NPCs of one pack id apart.** The vendored npc and quest vectors move to npc 0.20.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.

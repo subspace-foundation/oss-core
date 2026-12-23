@@ -334,6 +334,9 @@ pub struct Engine {
     // ARENA_BALL + id, with NO_ATTEMPT.
     balls: Map<usize, (usize, Option<Pid>)>,
     balls_made: usize,
+    // The indices below `balls_made` that a spawn_flag made (npc 0.21.0): a
+    // ball entry naming one does nothing.
+    flags_made: Set<usize>,
     // Attempts that ended this tick, whose balls are freed when the tick ends.
     ended: Vec<usize>,
     schedule: Map<String, i64>,
