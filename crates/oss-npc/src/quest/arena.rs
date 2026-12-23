@@ -503,10 +503,7 @@ impl Engine {
                 if let Some(k) = instance {
                     // leaves the living as after a death, until a move or a
                     // health above 0 brings it back afresh
-                    let insts = x.insts.get_or_insert_default();
-                    if !insts.is_dead(k) {
-                        insts.die(k);
-                    }
+                    x.insts.get_or_insert_default().die(k);
                 } else if x.insts.is_none() {
                     // an id read as one NPC: full health, no position, and
                     // dead for the next death

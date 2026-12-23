@@ -1722,10 +1722,18 @@ fn an_npc_gone_on_an_id_read_as_one_npc_on_the_live_host_api() {
     // death
     let plain = || Npc::Id("grunt".into());
     let mut engine = drone_engine(r#"on="npc_hp",npc="grunt",above=0.5"#);
-    engine.step([Trigger::NpcHp {
-        npc: plain(),
-        hp: 0.2,
-    }]);
+    engine.step([
+        Trigger::NpcMove {
+            npc: plain(),
+            x: 10,
+            y: 10,
+        },
+        Trigger::NpcHp {
+            npc: plain(),
+            hp: 0.2,
+        },
+    ]);
+    assert!(engine.named_npcs["grunt"].pos.is_some());
     assert!(!completes(&mut engine, Trigger::NpcGone { npc: plain() }));
     assert_eq!(engine.named_npcs["grunt"].hp, crate::engine::PPM);
     assert!(engine.named_npcs["grunt"].pos.is_none());
