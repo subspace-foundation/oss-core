@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 159);
+    assert_eq!(cases.len(), 166);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1839,4 +1839,78 @@ fn a_single_number_range_comes_and_goes() {
         ranges_after(&[(9, false), (9, true), (9, false)]),
         vec![(9, 9)]
     );
+}
+
+#[test]
+fn a_flag_report_naming_a_ball_or_an_unspawned_index_does_nothing() {
+    // npc 0.23.0, on the live-host API: ball 0, flag 1
+    let quest = r#"format=1
+id="grab"
+name="Grab"
+start={on="kill"}
+[[stage]]
+id="one"
+on_enter=[{do="spawn_ball",at=[60,60],ref="b"},{do="spawn_flag",at=[50,50],ref="f"}]
+goals=[{id="g",on="flag_pickup"}]"#;
+    let input = json!({"files":{"server/quests/grab.quest.toml": quest},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    engine.step([kill_by(1)]);
+    engine.step([Trigger::BallCarry { pid: 1, ball: 0 }]);
+    for flag in [0, 2, ARENA_BALL] {
+        assert!(
+            !completes(&mut engine, Trigger::FlagPickup { pid: 1, flag }),
+            "{flag}"
+        );
+    }
+    // a flag_drop naming the ball ends no carry of it
+    engine.step([Trigger::FlagDrop { pid: 1, flag: 0 }]);
+    assert_eq!(engine.balls.get(&0).map(|b| b.1), Some(Some(1)));
+    assert_eq!(engine.balls.get(&1).map(|b| b.1), Some(None));
+    assert!(completes(
+        &mut engine,
+        Trigger::FlagPickup { pid: 1, flag: 1 }
+    ));
+}
+
+#[test]
+fn spawned_flag_indices_are_kept_as_ranges() {
+    let mut r = IndexRanges::default();
+    for k in [0, 1, 2, 5, 7, 6] {
+        r.insert(k);
+    }
+    assert_eq!(
+        r.0.iter().map(|(&a, &b)| (a, b)).collect::<Vec<_>>(),
+        vec![(0, 2), (5, 7)]
+    );
+    r.insert(4);
+    r.insert(3);
+    assert_eq!(
+        r.0.iter().map(|(&a, &b)| (a, b)).collect::<Vec<_>>(),
+        vec![(0, 7)]
+    );
+    assert!(r.contains(0) && r.contains(7) && !r.contains(8));
+    // a quest that spawns a flag at a time, many times over, keeps one range
+    let quest = r#"format=1
+id="many"
+name="Many"
+repeat="always"
+start={on="kill"}
+[[stage]]
+id="one"
+on_enter=[{do="spawn_flag",at=[50,50]}]
+goals=[{id="g",on="signal",name="done"}]"#;
+    let input = json!({"files":{"server/quests/many.quest.toml": quest},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    for _ in 0..200 {
+        engine.step([kill_by(1)]);
+        engine.step([Trigger::Signal {
+            name: "done".into(),
+        }]);
+    }
+    assert_eq!(engine.balls_made, 200);
+    assert_eq!(engine.flags_made.0.len(), 1);
 }

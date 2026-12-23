@@ -72,12 +72,17 @@ macro_rules! triggers {
 triggers! {
     Enter = "enter" { pid: Pid, region: String },
     Leave = "leave" { pid: Pid, region: String },
+    /// `ball` is a spawned ball's index or an arena ball's
+    /// ([`ARENA_BALL`](super::ARENA_BALL) + id); any other index does
+    /// nothing (npc 0.21.0, 0.22.0). So for `BallGoal` and `BallDrop`.
     BallCarry = "ball_carry" { pid: Pid, ball: usize },
     /// `x` and `y` are the pixel centre of the goal tile the ball scored
     /// in, 16 × tile + 8 on each axis. A `ball_goal` with `at` fires only
     /// when both are given and inside it (npc 0.18.0).
     BallGoal = "ball_goal" { ball: usize, x: Option<i64>, y: Option<i64> },
     BallDrop = "ball_drop" { pid: Pid, ball: usize },
+    /// `flag` is a spawned flag's index; any other index does nothing
+    /// (npc 0.23.0). So for `FlagDrop`.
     FlagPickup = "flag_pickup" { pid: Pid, flag: usize },
     FlagDrop = "flag_drop" { pid: Pid, flag: usize },
     Prize = "prize" { pid: Pid, kind: String },
