@@ -125,9 +125,23 @@ impl Engine {
                 }
             }
             "world" => e["flag"] == t["flag"] && e["set"] == t["set"],
-            "ball_carry" | "ball_goal" => t["ball"].is_null() || reference("ball"),
-            "flag_pickup" | "flag_drop" => {
-                (t["flag"].is_null() || reference("flag"))
+            "ball_carry" => t["ball"].is_null() || reference("ball"),
+            // npc 0.18.0: a goal's at is where it scored, the centre of the
+            // goal tile the host reports; with no such place it never matches
+            "ball_goal" => {
+                (t["ball"].is_null() || reference("ball"))
+                    && (t["at"].is_null()
+                        || matches!((e["x"].as_i64(), e["y"].as_i64()),
+                            (Some(x), Some(y)) if self.contains(area("at"), (x, y))))
+            }
+            // npc 0.18.0: a ball_drop's at is the dropper's position, as a flag_drop's
+            "flag_pickup" | "flag_drop" | "ball_drop" => {
+                let key = if t["on"] == "ball_drop" {
+                    "ball"
+                } else {
+                    "flag"
+                };
+                (t[key].is_null() || reference(key))
                     && (t["at"].is_null()
                         || self
                             .players

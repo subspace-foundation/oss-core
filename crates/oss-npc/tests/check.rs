@@ -226,3 +226,53 @@ fn party_size_ignores_leading_zeros() {
     assert!(size(16).is_empty());
     assert_eq!(size(17)[0].code, "bad_size");
 }
+
+/// A quest whose one goal is `goal`, after a ball spawned as `@b`, and
+/// which may start on `start`.
+fn ball_quest(start: &str, goal: &str) -> Vec<oss_npc::Problem> {
+    let quest = format!(
+        r#"format = 1
+id = "q"
+name = "Test"
+start = {{ {start} }}
+[[stage]]
+id = "one"
+on_enter = [ {{ do = "spawn_ball", at = [1, 2], ref = "b" }} ]
+goals = [ {{ id = "g", {goal} }} ]
+"#
+    );
+    let pack = parse_pack([("server/quests/q.quest.toml".to_string(), quest)]);
+    check(&pack, &CheckContext::default())
+        .into_iter()
+        .filter(|p| p.severity == oss_npc::Severity::Error)
+        .collect()
+}
+
+#[test]
+fn ball_drop_and_a_ball_goal_with_at_check() {
+    // npc 0.18.0
+    let enter = r#"on = "enter", region = "home""#;
+    for goal in [
+        r#"on = "ball_drop""#,
+        r#"on = "ball_drop", ball = "@b""#,
+        r#"on = "ball_drop", ball = "@b", at = "home""#,
+        r#"on = "ball_goal", ball = "@b", at = "home""#,
+    ] {
+        assert!(ball_quest(enter, goal).is_empty(), "{goal}");
+    }
+    assert!(
+        ball_quest(
+            r#"on = "ball_drop", at = "home""#,
+            r#"on = "elapsed", seconds = 1"#
+        )
+        .is_empty()
+    );
+    for (goal, code) in [
+        (r#"on = "ball_drop", at = "@nope""#, "unknown_ref"),
+        (r#"on = "ball_goal", at = "@nope""#, "unknown_ref"),
+        (r#"on = "ball_drop", at = 5"#, "wrong_type"),
+    ] {
+        let problems = ball_quest(enter, goal);
+        assert_eq!(problems.first().map(|p| p.code), Some(code), "{goal}");
+    }
+}

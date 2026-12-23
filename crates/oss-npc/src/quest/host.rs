@@ -50,7 +50,7 @@ triggers! {
     Enter = "enter" { pid: Pid, region: String },
     Leave = "leave" { pid: Pid, region: String },
     BallCarry = "ball_carry" { pid: Pid, ball: usize },
-    BallGoal = "ball_goal" { ball: usize },
+    BallGoal = "ball_goal" { ball: usize, x: Option<i64>, y: Option<i64> },
     BallDrop = "ball_drop" { pid: Pid, ball: usize },
     FlagPickup = "flag_pickup" { pid: Pid, flag: usize },
     FlagDrop = "flag_drop" { pid: Pid, flag: usize },

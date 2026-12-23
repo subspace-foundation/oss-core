@@ -111,7 +111,7 @@ pub const NPC_FILES: &[(&str, &str)] = &[
 ];
 
 /// The subspace-extensions commit the npc vectors come from.
-pub const NPC_VECTORS_COMMIT: &str = "14eff8bcfb44e6549b8c257a3247d8bb861b01e6";
+pub const NPC_VECTORS_COMMIT: &str = "f7a14b34637c809bf54cdc02e746e9fc25fae91b";
 
 /// What a correct adapter answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
