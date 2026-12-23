@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 83);
+    assert_eq!(cases.len(), 128);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1406,4 +1406,39 @@ fn a_host_ball_goal_meets_its_goal_only_where_it_scored() {
     assert!(!completes(&mut engine, goal(None, None)));
     assert!(!completes(&mut engine, goal(Some(40), None)));
     assert!(completes(&mut engine, goal(Some(40), Some(40))));
+}
+
+#[test]
+fn an_arena_ball_carried_into_to_counts_until_its_carrier_loses_it() {
+    // npc 0.19.0: the host reports one of the arena's own balls at
+    // ARENA_BALL + id; a death, ship or team change ends the carry
+    let arena = ARENA_BALL + 3;
+    for loss in [
+        Trigger::Death { pid: 1 },
+        Trigger::ShipChange { pid: 1, ship: 2 },
+        Trigger::FreqChange { pid: 1, freq: 1 },
+    ] {
+        let mut engine = ball_engine(r#"on="ball_carry",to="home""#);
+        engine.step([Trigger::BallCarry {
+            pid: 1,
+            ball: arena,
+        }]);
+        engine.step([loss.clone()]);
+        engine.step([Trigger::Respawn { pid: 1 }]);
+        engine.set_position(1, 40, 40);
+        assert!(
+            !completes(&mut engine, Trigger::Signal { name: "x".into() }),
+            "after {loss:?}"
+        );
+        assert!(
+            completes(
+                &mut engine,
+                Trigger::BallCarry {
+                    pid: 1,
+                    ball: arena
+                }
+            ),
+            "carried again after {loss:?}"
+        );
+    }
 }

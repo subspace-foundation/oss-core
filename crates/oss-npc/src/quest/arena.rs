@@ -512,6 +512,18 @@ impl Engine {
                 _ => (),
             }
         }
+        // npc 0.19.0: a death, a ship or team change and leaving end the
+        // player's carry of any ball or flag, with no ball_drop or flag_drop
+        if matches!(
+            kind,
+            "death" | "ship_change" | "freq_change" | "leave_arena"
+        ) {
+            for (_, c) in self.balls.values_mut() {
+                if *c == Some(pid) {
+                    *c = None;
+                }
+            }
+        }
         match kind {
             "world" => {
                 self.flag(s(&e["flag"]), e["set"] != false, None);
@@ -556,6 +568,12 @@ impl Engine {
                 e["new"] = (*hp).into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
+                // npc 0.19.0: the arena's own ball, kept from its first report
+                if let Some(i) = e["ball"].as_u64().and_then(|i| usize::try_from(i).ok())
+                    && i >= super::ARENA_BALL
+                {
+                    self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
+                }
                 if let Some((_, b)) = e["ball"]
                     .as_u64()
                     .or_else(|| e["flag"].as_u64())
@@ -731,6 +749,12 @@ pub(super) const LEDGER: [&str; 11] = [
 pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));
+    // npc 0.19.0: an arena ball by its id, as a host gives it
+    for e in &mut script {
+        if let Some(id) = e["arena_ball"].as_u64() {
+            e["ball"] = (super::ARENA_BALL as u64 + id).into();
+        }
+    }
     let mut entries = script.into_iter().peekable();
     for t in 0..=ticks {
         engine.step_rows(std::iter::from_fn(|| {

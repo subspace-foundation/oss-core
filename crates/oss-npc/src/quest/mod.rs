@@ -58,6 +58,16 @@ mod tests;
 mod triggers;
 
 type Point = (i64, i64);
+
+/// The ball index of the arena's own ball `id` is `ARENA_BALL + id` (npc
+/// 0.19.0): a host reports a ball no quest spawned so, in a
+/// [`Trigger::BallCarry`], [`Trigger::BallDrop`] or [`Trigger::BallGoal`],
+/// and `run_quest`'s `arena_ball` entries become it. Its carrier counts as a
+/// spawned ball's does; no ball ref names it.
+pub const ARENA_BALL: usize = 1 << 30;
+
+// The attempt an arena ball belongs to: none, so it is never freed.
+const NO_ATTEMPT: usize = usize::MAX;
 type Pid = i64;
 fn n(v: &J) -> i64 {
     v.as_i64().unwrap_or_default()
@@ -250,7 +260,9 @@ pub struct Engine {
     // `known_npcs`.
     named_npcs: Map<String, Named>,
     known_npcs: Set<String>,
-    // Live balls and flags by index: the attempt that spawned it, and its carrier.
+    // Live balls and flags by index: the attempt that spawned it, and its
+    // carrier; and (npc 0.19.0) the arena's own balls a host reported, at
+    // ARENA_BALL + id, with NO_ATTEMPT.
     balls: Map<usize, (usize, Option<Pid>)>,
     balls_made: usize,
     // Attempts that ended this tick, whose balls are freed when the tick ends.
