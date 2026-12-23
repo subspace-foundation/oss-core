@@ -234,7 +234,13 @@ impl Engine {
                             a.members.contains(&m)
                                 && self.contains(a.area(s(&t["to"])), self.players[&m].pos)
                         }) {
-                            if t["sustain"].is_number() || a.progress[i].edges.insert(b as i64) {
+                            // a sustain counts each carrier once a tick, however many
+                            // balls they carry, so its `if` is read once
+                            if t["sustain"].is_number() {
+                                if !out.contains(c) {
+                                    out.push(*c)
+                                }
+                            } else if a.progress[i].edges.insert(b as i64) {
                                 out.push(*c)
                             }
                         } else {

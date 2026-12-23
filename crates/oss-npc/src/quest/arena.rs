@@ -568,9 +568,10 @@ impl Engine {
                 e["new"] = (*hp).into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
-                // npc 0.19.0: the arena's own ball, kept from its first report
+                // npc 0.19.0: the arena's own ball, kept from its first report;
+                // only ids 0–255, so no report can grow the map without bound
                 if let Some(i) = e["ball"].as_u64().and_then(|i| usize::try_from(i).ok())
-                    && i >= super::ARENA_BALL
+                    && (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i)
                 {
                     self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
                 }
@@ -749,9 +750,12 @@ pub(super) const LEDGER: [&str; 11] = [
 pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));
-    // npc 0.19.0: an arena ball by its id, as a host gives it
+    // npc 0.19.0: an arena ball by its id, as a host gives it, in the
+    // entries that may name one
     for e in &mut script {
-        if let Some(id) = e["arena_ball"].as_u64() {
+        if matches!(s(&e["ev"]), "ball_carry" | "ball_drop" | "ball_goal")
+            && let Some(id) = e["arena_ball"].as_u64()
+        {
             e["ball"] = (super::ARENA_BALL as u64 + id).into();
         }
     }

@@ -1442,3 +1442,146 @@ fn an_arena_ball_carried_into_to_counts_until_its_carrier_loses_it() {
         );
     }
 }
+
+#[test]
+fn a_sustained_carry_reads_its_if_once_a_tick_for_two_balls() {
+    // a carrier of both balls is one carrier: the chance is drawn once a tick
+    let goal = r#"on="ball_carry",to="home",sustain=1,if="chance:99""#;
+    let mut one = ball_engine(goal);
+    let mut two = ball_engine(goal);
+    one.step([]);
+    two.step([Trigger::BallCarry { pid: 1, ball: 0 }]);
+    for engine in [&mut one, &mut two] {
+        engine.set_position(1, 40, 40);
+        for _ in 0..10 {
+            engine.step([]);
+        }
+    }
+    assert_eq!(one.rng.next("chance:drop"), two.rng.next("chance:drop"));
+}
+
+#[test]
+fn an_arena_ball_carry_ends_on_leaving() {
+    // npc 0.19.0: leaving ends the carry; on coming back, a new attempt
+    // does not count the ball until it is picked up again
+    let quest = r#"format=1
+id="drop"
+name="Drop"
+repeat="always"
+start={on="kill"}
+[[stage]]
+id="one"
+goals=[{id="g",on="ball_carry",to="home"}]"#;
+    let input = json!({"files":{
+        "server/quests/drop.quest.toml": quest,
+        "server/places.toml": "[rect]\nhome = { x = 0, y = 0, w = 100, h = 100 }\n"},
+        "players":[],"script":[],"ticks":0});
+    let arena = ARENA_BALL + 7;
+    for (leave, back) in [(true, false), (true, true), (false, false)] {
+        let mut engine = Engine::new(&input).unwrap();
+        assert!(engine.add_player(1, &json!({"pid": 1})));
+        engine.set_position(1, 500, 500);
+        engine.step([kill_by(1)]);
+        engine.step([Trigger::BallCarry {
+            pid: 1,
+            ball: arena,
+        }]);
+        if leave {
+            engine.step([Trigger::LeaveArena { pid: 1 }]);
+            engine.step([Trigger::EnterArena { pid: 1 }]);
+            engine.step([kill_by(1)]);
+        }
+        if back {
+            engine.step([Trigger::BallCarry {
+                pid: 1,
+                ball: arena,
+            }]);
+        }
+        engine.set_position(1, 40, 40);
+        let done = completes(&mut engine, Trigger::Signal { name: "x".into() });
+        assert_eq!(
+            done,
+            !leave || back,
+            "leave {leave}, picked up again {back}"
+        );
+    }
+}
+
+#[test]
+fn a_flag_carry_ends_on_a_death_a_ship_or_team_change() {
+    // npc 0.19.0: carried stops counting a flag its carrier lost
+    let quest = r#"format=1
+id="hold"
+name="Hold"
+start={on="kill"}
+[[stage]]
+id="one"
+on_enter=[{do="spawn_flag",at=[60,60],ref="f"}]
+goals=[{id="g",on="signal",name="x",if="carried > 0.05"}]"#;
+    let input = json!({"files":{"server/quests/hold.quest.toml": quest},
+        "players":[],"script":[],"ticks":0});
+    for loss in [
+        None,
+        Some(Trigger::Death { pid: 1 }),
+        Some(Trigger::ShipChange { pid: 1, ship: 2 }),
+        Some(Trigger::FreqChange { pid: 1, freq: 1 }),
+    ] {
+        let mut engine = Engine::new(&input).unwrap();
+        assert!(engine.add_player(1, &json!({"pid": 1})));
+        engine.step([kill_by(1)]);
+        engine.step([Trigger::FlagPickup { pid: 1, flag: 0 }]);
+        engine.step(loss.clone());
+        for _ in 0..10 {
+            engine.step([]);
+        }
+        let done = completes(&mut engine, Trigger::Signal { name: "x".into() });
+        assert_eq!(done, loss.is_none(), "after {loss:?}");
+    }
+}
+
+#[test]
+fn only_arena_ball_ids_0_to_255_are_kept() {
+    // a report past the 256 arena balls is no ball, so it can't grow the map
+    for (ball, kept) in [
+        (ARENA_BALL, true),
+        (ARENA_BALL + 255, true),
+        (ARENA_BALL + 256, false),
+    ] {
+        let mut engine = ball_engine(r#"on="ball_carry",to="home""#);
+        engine.step([Trigger::BallCarry { pid: 1, ball }]);
+        assert_eq!(engine.balls.contains_key(&ball), kept, "{ball}");
+    }
+}
+
+#[test]
+fn arena_ball_names_a_ball_only_in_a_ball_entry() {
+    // npc 0.19.0: arena_ball is read on ball_carry, ball_drop and ball_goal
+    // only; on a flag_pickup of no flag it names no ball either
+    let quest = r#"format=1
+id="run"
+name="Run"
+start={on="kill"}
+[[stage]]
+id="one"
+goals=[{id="g",on="ball_carry",to="home"}]"#;
+    let completes = |e: J| {
+        let out = run_quest_json(&json!({
+            "files": {
+                "server/quests/run.quest.toml": quest,
+                "server/places.toml": "[rect]\nhome = { x = 0, y = 0, w = 100, h = 100 }\n",
+            },
+            "players": [{"pid": 1, "track": [{"tick": 0, "x": 500, "y": 500}, {"tick": 5, "x": 40, "y": 40}]}],
+            "script": [{"tick": 1, "ev": "kill", "pid": 1, "npc": "x"}, e],
+            "ticks": 10,
+        }));
+        let events = out["events"].as_array().cloned();
+        assert!(events.is_some(), "{out}");
+        events.unwrap().iter().any(|e| e["ev"] == "complete")
+    };
+    assert!(completes(
+        json!({"tick": 2, "ev": "ball_carry", "pid": 1, "arena_ball": 3})
+    ));
+    assert!(!completes(
+        json!({"tick": 2, "ev": "flag_pickup", "pid": 1, "flag": 9, "arena_ball": 3})
+    ));
+}
