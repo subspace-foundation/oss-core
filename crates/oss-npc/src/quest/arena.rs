@@ -170,6 +170,7 @@ impl Engine {
             clock: n(&input["clock"]),
             spec_freq: input["spec_freq"].as_i64().unwrap_or(SPEC_FREQ),
             pack: input["pack_id"].as_str().unwrap_or("example.pack").into(),
+            file_packs: Map::new(),
             rng: Rng::new(input["seed"].as_u64().unwrap_or_default()),
             scripts: Box::new(JsonScripts(
                 fields(&input["scripts"])

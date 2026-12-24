@@ -140,6 +140,12 @@ impl Engine {
                 "signal" => self.next.push(json!({"ev":"signal","name":x["name"]})),
                 "banner" | "message" => row["text"] = self.subst(a, &x["text"]),
                 "despawn" | "npc_path" | "npc_state" | "bark" | "npc_attitude" => {
+                    // a faction is the quest's pack's, keyed as a flag is
+                    if kind == "npc_attitude"
+                        && let Some(f) = x["faction"].as_str()
+                    {
+                        row["faction"] = self.flag_key(a, f).into();
+                    }
                     if s(&x["npc"]).starts_with('@') {
                         let index = a.refs.get(s(&x["npc"])).copied();
                         row["index"] = json!(index);
@@ -175,6 +181,7 @@ impl Engine {
         let day = self.day();
         let kind = s(&x["do"]);
         let amount = n(&x["amount"]);
+        let self_flag = self.flag_key(a, s(&x["flag"]));
         let Some(p) = self.players.get_mut(&pid) else {
             return;
         };
@@ -183,7 +190,7 @@ impl Engine {
                 let Some(flags) = p.data["flags"].as_array_mut() else {
                     return;
                 };
-                let flag = &x["flag"];
+                let flag = &J::from(self_flag);
                 let set = kind != "clear_flag";
                 if flags.contains(flag) == set {
                     return;
@@ -221,7 +228,7 @@ impl Engine {
                 self.emit("item", json!({"pid":pid,"item":item,"count":count}))
             }
             "standing" => {
-                let faction = self.faction(s(&x["faction"]));
+                let faction = self.faction(a, s(&x["faction"]));
                 let Some(p) = self.players.get_mut(&pid) else {
                     return;
                 };

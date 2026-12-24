@@ -22,14 +22,53 @@ fn tokens(mut text: &str) -> Vec<&str> {
 }
 
 impl Engine {
-    pub(super) fn faction(&self, arg: &str) -> String {
+    /// Sets the pack each pack path belongs to, when the pack is several
+    /// packs merged: pack path (such as `server/quests/patrol.quest.toml`)
+    /// to pack id; a path not in it is the input's `pack_id`'s. A quest keys
+    /// a bare faction and flag, in its conditions and rewards, by the pack
+    /// of its file: a standing as `<pack_id>/<faction>`, a flag bare for the
+    /// input's `pack_id` and as `<pack_id>/<flag>` for any other pack, in the
+    /// players' data and in the events. The faction an `npc_attitude` action
+    /// names is keyed as a flag is, in its `action` event, so the host turns
+    /// only that pack's NPCs of the faction. Fails, changing nothing, if a
+    /// value is not a pack id.
+    pub fn set_file_packs(&mut self, file_packs: Map<String, String>) -> Result<(), &'static str> {
+        if !file_packs
+            .values()
+            .all(|p| crate::check::fields::is_pack_id(p))
+        {
+            return Err("pack_id must be a pack id");
+        }
+        self.file_packs = file_packs;
+        Ok(())
+    }
+    /// The pack of attempt `a`'s quest file.
+    fn quest_pack(&self, a: &Attempt) -> &str {
+        self.file_packs
+            .get(&format!("server/quests/{}.quest.toml", a.name()))
+            .unwrap_or(&self.pack)
+    }
+    pub(super) fn faction(&self, a: &Attempt, arg: &str) -> String {
         if arg.contains('/') {
             arg.into()
         } else {
-            format!("{}/{arg}", self.pack)
+            format!("{}/{arg}", self.quest_pack(a))
         }
     }
-    /// Evaluate a checked dialogue condition outside an attempt.
+    /// The key of `a`'s quest's flag `flag`, or of the faction an
+    /// `npc_attitude` names: bare for the input's own pack, `<pack_id>/<name>`
+    /// for another.
+    pub(super) fn flag_key(&self, a: &Attempt, flag: &str) -> String {
+        let pack = self.quest_pack(a);
+        if pack == self.pack {
+            flag.into()
+        } else {
+            format!("{pack}/{flag}")
+        }
+    }
+    /// Evaluate a checked dialogue condition outside an attempt. It has no
+    /// quest file, so a bare faction or flag in it is the input's `pack_id`'s
+    /// whatever [`Engine::set_file_packs`] says.
     pub fn dialogue_condition(&mut self, text: &str, pid: i64) -> bool {
         self.condition(
             text,
@@ -79,11 +118,11 @@ impl Engine {
                     .unwrap_or_default();
                 match name {
                     "alive" => p.is_some_and(|p| p.alive),
-                    "flag" | "title" => {
-                        list(&data[if name == "flag" { "flags" } else { "titles" }])
-                            .iter()
-                            .any(|v| v == arg)
+                    "flag" => {
+                        let flag = self.flag_key(a, arg);
+                        list(&data["flags"]).iter().any(|v| *v == flag)
                     }
+                    "title" => list(&data["titles"]).iter().any(|v| v == arg),
                     "world" => self.world.contains_key(arg),
                     "in" => p.is_some_and(|p| self.contains(a.area(arg), p.pos)),
                     "chance" => {
@@ -103,7 +142,7 @@ impl Engine {
                                 "level" | "ship" => n(&data[name]).saturating_mul(PPM),
                                 "items" => n(&data["items"][arg]).saturating_mul(PPM),
                                 "standing" => {
-                                    n(&data["standing"][self.faction(arg)]).saturating_mul(PPM)
+                                    n(&data["standing"][self.faction(a, arg)]).saturating_mul(PPM)
                                 }
                                 "hits_taken" => stats[0] * PPM,
                                 "deaths" => stats[1] * PPM,
