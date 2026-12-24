@@ -69,9 +69,20 @@ type Point = (i64, i64);
 /// (ids 0–255). One naming a spawned flag's index (npc 0.21.0), an index no
 /// spawn has made (npc 0.22.0) or `ARENA_BALL + 256` and up does nothing:
 /// it fires no trigger and starts or ends no carry. A flag report counts
-/// only for a spawned flag's index; one naming a spawned ball's index or an
-/// index no spawn has made does nothing (npc 0.23.0).
+/// only for a spawned flag's index or an arena flag's ([`ARENA_FLAG`]); one
+/// naming a spawned ball's index or an index no spawn has made does nothing
+/// (npc 0.23.0).
 pub const ARENA_BALL: usize = 1 << 30;
+
+/// The flag index of the arena's own flag `id` is `ARENA_FLAG + id` (npc
+/// 0.25.0): a host reports a flag no quest spawned so, in a
+/// [`Trigger::FlagPickup`] or [`Trigger::FlagDrop`], and `run_quest`'s
+/// `arena_flag` entries become it. It is always valid, whatever the quests
+/// spawned. Its carrier counts as a spawned flag's does, and it fires a
+/// flag trigger with no `flag`; no flag ref names it. Its indices follow
+/// the arena balls', so an arena flag is never an arena ball of the same
+/// id: a ball report naming one does nothing.
+pub const ARENA_FLAG: usize = ARENA_BALL + 256;
 
 // A set of indices kept as merged ranges (first → last), so indices given
 // one after another take one entry.

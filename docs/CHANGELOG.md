@@ -4,6 +4,17 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.25.0: the arena's own flags)
+
+**Fix: a host can report the arena's own flags again.** Since npc 0.23.0 a flag report counted only for a flag a `spawn_flag` made, so a host's game flags never reached the quests. The vendored npc and quest vectors move to npc 0.25.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
+
+- **`quest::ARENA_FLAG`** (`ARENA_BALL + 256`): a host reports the arena's own flag `id` (0–255) as `ARENA_FLAG + id` in a `Trigger::FlagPickup` or `FlagDrop`, as it does balls with `ARENA_BALL`. A `run_quest` `arena_flag` entry becomes it.
+  - It is always valid, whatever the quests spawned.
+  - It fires a flag trigger with no `flag`, and no flag ref names it.
+  - Its carrier counts for `ball_carry` with `to`, `sustain` and `carried`, until a drop, death, ship or team change, or leaving.
+  - Its indices follow the arena balls', so it is never an arena ball of the same id.
+- `run_quest` input: a `flag_pickup` or `flag_drop` entry gives `flag` or `arena_flag`, exactly one, and `arena_flag` is 0–255.
+
 ### oss-npc, oss-conformance (npc 0.24.0: an NPC gone without dying)
 
 **New: a host can say an NPC left without dying.** The vendored npc and quest vectors move to npc 0.24.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.

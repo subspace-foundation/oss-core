@@ -44,7 +44,8 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
         "freq_change" => &["pid", "freq"],
         // npc 0.19.0: and `ball` or `arena_ball`, exactly one
         "ball_carry" | "ball_drop" => &["pid"],
-        "flag_pickup" | "flag_drop" => &["pid", "flag"],
+        // npc 0.25.0: and `flag` or `arena_flag`, exactly one
+        "flag_pickup" | "flag_drop" => &["pid"],
         "npc_arrive" => &["npc", "at"],
         "npc_hp" => &["npc", "hp"],
         "npc_death" => &["npc"],
@@ -143,6 +144,8 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         (true, "x" | "y") => whole,
         // npc 0.19.0: one of the arena's own balls, by its id
         (true, "arena_ball") => |v| v.as_u64().is_some_and(|b| b <= 255),
+        // npc 0.25.0: one of the arena's own flags, by its id
+        (true, "arena_flag") => |v| v.as_u64().is_some_and(|f| f <= 255),
         // npc 0.20.0: one of several NPCs of one id, by the host's number for it
         (true, "instance") => |v| v.as_u64().is_some_and(|i| i <= 2_147_483_647),
         _ => return None,
@@ -260,6 +263,15 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         {
             return Err(format!(
                 "a {kind} entry gives ball or arena_ball, exactly one"
+            ));
+        }
+        // npc 0.25.0: a flag by its spawn's index or the arena's id, one of them
+        if quest
+            && matches!(kind, "flag_pickup" | "flag_drop")
+            && given("flag").is_some() == given("arena_flag").is_some()
+        {
+            return Err(format!(
+                "a {kind} entry gives flag or arena_flag, exactly one"
             ));
         }
         // npc 0.20.0
