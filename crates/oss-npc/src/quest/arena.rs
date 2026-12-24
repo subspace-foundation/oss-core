@@ -643,13 +643,15 @@ impl Engine {
                 *hp = fixed(&e["hp"]);
                 e["new"] = (*hp).into();
             }
-            "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" => {
+            "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" | "flag_lost" => {
+                // npc 0.26.0: a ball entry reads only `ball`, a flag entry
+                // only `flag`, whatever else the entry holds
+                let flag = matches!(kind, "flag_pickup" | "flag_drop" | "flag_lost");
+                let index = if flag { &e["flag"] } else { &e["ball"] };
                 // npc 0.21.0: a ball entry naming a spawned flag's index does
                 // nothing; npc 0.22.0: nor one naming an index no spawn has
                 // reported. The arena's own balls are reported apart.
-                if matches!(kind, "ball_carry" | "ball_drop" | "ball_goal")
-                    && let Some(i) = e["ball"].as_u64()
-                {
+                if !flag && let Some(i) = index.as_u64() {
                     let i = usize::try_from(i).unwrap_or(usize::MAX);
                     let arena = (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i);
                     if !arena && (i >= self.balls_made || self.flags_made.contains(i)) {
@@ -659,9 +661,7 @@ impl Engine {
                 // npc 0.23.0: the mirror for flags; a flag entry naming a
                 // spawned ball's index, or an index no spawn has made, does
                 // nothing; npc 0.25.0: the arena's own flags are always valid
-                if matches!(kind, "flag_pickup" | "flag_drop")
-                    && let Some(i) = e["flag"].as_u64()
-                {
+                if flag && let Some(i) = index.as_u64() {
                     let i = usize::try_from(i).unwrap_or(usize::MAX);
                     let arena = (super::ARENA_FLAG..super::ARENA_FLAG + 256).contains(&i);
                     if !arena && (i >= self.balls_made || !self.flags_made.contains(i)) {
@@ -671,22 +671,22 @@ impl Engine {
                 // npc 0.19.0: the arena's own ball, kept from its first report;
                 // npc 0.25.0: and its own flag; only ids 0–255, so no report
                 // can grow the map without bound
-                if let Some(i) = e["ball"].as_u64().and_then(|i| usize::try_from(i).ok())
-                    && (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i)
+                let own = if flag { super::ARENA_FLAG } else { super::ARENA_BALL };
+                if let Some(i) = index.as_u64().and_then(|i| usize::try_from(i).ok())
+                    && (own..own + 256).contains(&i)
                 {
                     self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
                 }
-                if let Some(i) = e["flag"].as_u64().and_then(|i| usize::try_from(i).ok())
-                    && (super::ARENA_FLAG..super::ARENA_FLAG + 256).contains(&i)
-                {
-                    self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
-                }
-                if let Some((_, b)) = e["ball"]
+                // npc 0.26.0: a flag_lost ends the flag's carry, whoever
+                // carries it, as a flag_drop does, and fires no trigger
+                if let Some((_, b)) = index
                     .as_u64()
-                    .or_else(|| e["flag"].as_u64())
                     .and_then(|i| self.balls.get_mut(&(i as usize)))
                 {
                     *b = matches!(kind, "ball_carry" | "flag_pickup").then_some(pid);
+                }
+                if kind == "flag_lost" {
+                    return false;
                 }
             }
             _ => (),
@@ -857,15 +857,24 @@ pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
     let mut script = list(&input["script"]).to_vec();
     script.sort_by_key(|e| n(&e["tick"]));
     // npc 0.19.0: an arena ball by its id, as a host gives it, in the
-    // entries that may name one
+    // entries that may name one. A raw `ball` or `flag` at or past
+    // ARENA_BALL is only an index no spawn has reported, as the spec reads
+    // it: only `arena_ball` and `arena_flag` name the arena's own. (The host
+    // API, with no such members, passes the arena's own by those indices.)
     for e in &mut script {
-        if matches!(s(&e["ev"]), "ball_carry" | "ball_drop" | "ball_goal")
+        let kind = s(&e["ev"]).to_owned();
+        for m in ["ball", "flag"] {
+            if e[m].as_u64().is_some_and(|i| i >= super::ARENA_BALL as u64) {
+                e[m] = u64::MAX.into();
+            }
+        }
+        if matches!(kind.as_str(), "ball_carry" | "ball_drop" | "ball_goal")
             && let Some(id) = e["arena_ball"].as_u64()
         {
             e["ball"] = (super::ARENA_BALL as u64 + id).into();
         }
-        // npc 0.25.0: and an arena flag by its id
-        if matches!(s(&e["ev"]), "flag_pickup" | "flag_drop")
+        // npc 0.25.0: and an arena flag by its id; npc 0.26.0: and in a flag_lost
+        if matches!(kind.as_str(), "flag_pickup" | "flag_drop" | "flag_lost")
             && let Some(id) = e["arena_flag"].as_u64()
         {
             e["flag"] = (super::ARENA_FLAG as u64 + id).into();

@@ -4,6 +4,20 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.26.0: flag_lost, carried per carrier)
+
+**Breaking for exhaustive matches:** `quest::Trigger` has a new variant, so a `match` on it with no `_` arm must add `Trigger::FlagLost`.
+
+The vendored npc and quest vectors move to npc 0.26.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files: 296 quest cases, 221 accepted and 75 refused.
+
+- **`Trigger::FlagLost { pid, flag }`** and the `run_quest` `flag_lost` entry (`pid`, and `flag` or `arena_flag`, exactly one). A flag's carry ends with no drop: a flag game reset, a game won, or a flag another module takes back.
+  - It ends the flag's carry whoever carries it, as a `flag_drop` does.
+  - It fires no trigger and meets no `flag_drop` goal; `carried`, a `sustain` and `ball_carry` with `to` stop counting the flag.
+  - Naming a spawned ball's index, or an index no spawn reported, it does nothing.
+- **`carried`** counts one tick per carrier, however many balls or flags they carry. Before, a player with two counted two seconds a second.
+- A ball entry reads only `ball`, and a flag entry only `flag`. Before, a flag entry with a stray `ball` member changed that ball's carry.
+- In `run_quest` input, only `arena_ball` and `arena_flag` name the arena's own. A raw `ball` or `flag` index at or past `ARENA_BALL` is an index no spawn reported, and does nothing. The host API still reports the arena's own by `ARENA_BALL + id` and `ARENA_FLAG + id`.
+
 ### oss-proto (extension-packet 0.17.0: signed pack entries)
 
 **New on the wire, and breaking for struct literals.** The extension frame knows capability `0x10` `pack_signatures`, and pack entries that carry the pack's signature. The spec's `extension-packet/pack-signatures.json` is vendored and passes.
