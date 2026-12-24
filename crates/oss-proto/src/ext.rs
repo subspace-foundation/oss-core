@@ -167,6 +167,8 @@ pub mod cap {
     pub const ANIMATED_BANNERS: u8 = 0x0E;
     /// HUD layout policy (`hud_layout`).
     pub const HUD_LAYOUT: u8 = 0x0F;
+    /// Pack entries may carry the pack's signature (`pack_signatures`).
+    pub const PACK_SIGNATURES: u8 = 0x10;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -334,6 +336,9 @@ pub struct Capabilities {
     pub animated_banners: bool,
     /// The client understands `HUD_POLICY`.
     pub hud_layout: bool,
+    /// Pack entries may carry the pack's signature (`pack_signatures`; see
+    /// [`AckPack::signature`]).
+    pub pack_signatures: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -356,7 +361,26 @@ pub struct AckPack {
     pub required: bool,
     /// Index its `DATA` frames carry, `0..=0xFFFE`.
     pub pack_idx: u16,
+    /// The pack's signature, carried as the publisher made it (spec page
+    /// `extension-packet`, "Signed pack entries"): `pack_flags` bit 2 and 96
+    /// bytes after `pack_idx`. Only for a session that granted
+    /// `pack_signatures`; the client verifies it against its own trusted
+    /// keys before relying on it.
+    pub signature: Option<PackSignature>,
 }
+
+/// A signed pack entry's signature: the signature file's public key and
+/// signature (spec page `pack-format`, "Signatures").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackSignature {
+    /// Ed25519 public key.
+    pub key: [u8; 32],
+    /// Ed25519 signature.
+    pub sig: [u8; 64],
+}
+
+/// `pack_flags` bit 2: the entry carries a [`PackSignature`].
+const PACK_SIGNED: u8 = 0x04;
 
 /// `CAPS` (C2S): what the client offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -795,6 +819,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.own_graphics || o.own_graphics)
         && (!g.animated_banners || o.animated_banners)
         && (!g.hud_layout || o.hud_layout)
+        && (!g.pack_signatures || o.pack_signatures)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -867,9 +892,10 @@ pub fn transport_limits(granted: Option<u16>) -> Result<TransportLimits, ExtErro
 
 // ---- body decoding ----
 
-/// Bytes a `CAPS_ACK` or `PACK_LIST` entry takes on the wire.
+/// Bytes a `CAPS_ACK` or `PACK_LIST` entry takes on the wire; a signed one
+/// is 96 bytes larger.
 fn ack_entry_len(p: &AckPack) -> usize {
-    1 + p.pack.id.len() + 6 + 32 + 3
+    1 + p.pack.id.len() + 6 + 32 + 3 + if p.signature.is_some() { 96 } else { 0 }
 }
 
 /// Splits a pack list into `PACK_LIST` frames of at most `max_frame` bytes
@@ -1127,6 +1153,11 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 ));
             }
             let packs = decode_ack_packs(&mut r, count)?;
+            if !caps.pack_signatures && packs.iter().any(|p| p.signature.is_some()) {
+                return Err(ExtError::Malformed(
+                    "signed pack entry without pack_signatures",
+                ));
+            }
             Message::CapsAck(CapsAck {
                 ext_protocol,
                 caps,
@@ -1229,17 +1260,27 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
     })
 }
 
-/// `count` entries of a `CAPS_ACK` or `PACK_LIST`: pack entry, flags, index.
+/// `count` entries of a `CAPS_ACK` or `PACK_LIST`: pack entry, flags, index,
+/// and for a signed entry (bit 2) its key and signature.
 fn decode_ack_packs(r: &mut Rd<'_>, count: u8) -> Result<Vec<AckPack>, ExtError> {
     let mut packs: Vec<AckPack> = Vec::new();
     for _ in 0..count {
         let pack = decode_pack(r)?;
-        let flags = r.u8()? & 0x03;
+        let flags = r.u8()?;
         let pack_idx = r.u16()?;
-        let required = match flags {
+        let required = match flags & 0x03 {
             0x01 => true,
             0x02 => false,
             _ => return Err(ExtError::Malformed("pack_flags")),
+        };
+        let signature = if flags & PACK_SIGNED != 0 {
+            let mut key = [0; 32];
+            key.copy_from_slice(r.bytes(32)?);
+            let mut sig = [0; 64];
+            sig.copy_from_slice(r.bytes(64)?);
+            Some(PackSignature { key, sig })
+        } else {
+            None
         };
         if pack_idx == CONTROL || packs.iter().any(|p| p.pack_idx == pack_idx) {
             return Err(ExtError::Malformed("pack_idx"));
@@ -1248,6 +1289,7 @@ fn decode_ack_packs(r: &mut Rd<'_>, count: u8) -> Result<Vec<AckPack>, ExtError>
             pack,
             required,
             pack_idx,
+            signature,
         });
     }
     Ok(packs)
@@ -1313,6 +1355,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::OWN_GRAPHICS => flag(&mut caps.own_graphics)?,
             cap::ANIMATED_BANNERS => flag(&mut caps.animated_banners)?,
             cap::HUD_LAYOUT => flag(&mut caps.hud_layout)?,
+            cap::PACK_SIGNATURES => flag(&mut caps.pack_signatures)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1386,6 +1429,11 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
             if a.caps.pack_list && !a.packs.is_empty() {
                 return Err(ExtError::Malformed(
                     "packs in a CAPS_ACK granting pack_list",
+                ));
+            }
+            if !a.caps.pack_signatures && a.packs.iter().any(|p| p.signature.is_some()) {
+                return Err(ExtError::Malformed(
+                    "signed pack entry without pack_signatures",
                 ));
             }
             encode_ack_packs(&a.packs, out)?;
@@ -1517,6 +1565,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     if c.hud_layout {
         entries.push((cap::HUD_LAYOUT, Vec::new()));
     }
+    if c.pack_signatures {
+        entries.push((cap::PACK_SIGNATURES, Vec::new()));
+    }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
     for (id, v) in entries {
@@ -1535,8 +1586,17 @@ fn encode_ack_packs(packs: &[AckPack], out: &mut Vec<u8>) -> Result<(), ExtError
             return Err(ExtError::Malformed("pack_idx"));
         }
         encode_pack(&p.pack, out)?;
-        out.push(if p.required { 0x01 } else { 0x02 });
+        let signed = if p.signature.is_some() {
+            PACK_SIGNED
+        } else {
+            0
+        };
+        out.push(if p.required { 0x01 } else { 0x02 } | signed);
         out.extend_from_slice(&p.pack_idx.to_le_bytes());
+        if let Some(s) = &p.signature {
+            out.extend_from_slice(&s.key);
+            out.extend_from_slice(&s.sig);
+        }
     }
     Ok(())
 }
@@ -1640,6 +1700,7 @@ mod tests {
             own_graphics: true,
             animated_banners: true,
             hud_layout: true,
+            pack_signatures: true,
         };
         let sha = [0x11; 32];
         let frames = [
@@ -1660,11 +1721,13 @@ mod tests {
                         pack: pack("example.a"),
                         required: true,
                         pack_idx: 0,
+                        signature: None,
                     },
                     AckPack {
                         pack: pack("example.b"),
                         required: false,
                         pack_idx: 0xFFFE,
+                        signature: None,
                     },
                 ],
             })),
@@ -1679,6 +1742,10 @@ mod tests {
                     pack: pack("example.c"),
                     required: false,
                     pack_idx: 2,
+                    signature: Some(PackSignature {
+                        key: [0x33; 32],
+                        sig: [0x44; 64],
+                    }),
                 }],
             })),
             Frame::control(Message::PackWant { sha256: sha }),
@@ -1846,6 +1913,7 @@ mod tests {
                     },
                     required: i % 5 == 0,
                     pack_idx: i as u16,
+                    signature: None,
                 }
             })
             .collect()
@@ -1888,6 +1956,28 @@ mod tests {
         );
         // Short ids: no frame holds more than 255 entries.
         assert_eq!(split_and_assemble(&ack_packs(600, 6), 1368 * 100), 3);
+    }
+
+    #[test]
+    fn signed_entries_count_at_their_size() {
+        // A signed 20-byte-id entry is 62 + 96 = 158 bytes: two fit in a
+        // 480-byte frame where seven unsigned ones do.
+        let signed: Vec<AckPack> = ack_packs(24, 20)
+            .into_iter()
+            .map(|p| AckPack {
+                signature: Some(PackSignature {
+                    key: [p.pack_idx as u8; 32],
+                    sig: [0xA5; 64],
+                }),
+                ..p
+            })
+            .collect();
+        assert_eq!(split_and_assemble(&signed, DEFAULT_FRAME_LIMIT), 12);
+        let adds = split_pack_list_add(&signed, DEFAULT_FRAME_LIMIT).unwrap();
+        assert_eq!(adds.len(), 12);
+        for f in &adds {
+            assert!(f.encode(Via::DATAGRAM).unwrap().len() <= DEFAULT_FRAME_LIMIT);
+        }
     }
 
     #[test]

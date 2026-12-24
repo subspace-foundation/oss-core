@@ -1,0 +1,498 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.17.0",
+  "description": "Signed pack entries: the pack_signatures capability and pack_flags bit 2.",
+  "cases": [
+    {
+      "id": "decode-caps-pack-signatures",
+      "description": "CAPS offering pack_signatures.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0600010101100000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_signatures": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "encode-caps-pack-signatures",
+      "description": "CAPS offering pack_signatures.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_signatures": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff0600010101100000"
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-signed-entry",
+      "description": "CAPS_ACK granting pack_signatures: a signed required pack and an unsigned optional one.",
+      "section": "signed-pack-entries",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffffd70001011000020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a03090f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_signatures": true
+            },
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309"
+                }
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "encode-caps-ack-signed-entry",
+      "description": "CAPS_ACK granting pack_signatures: a signed required pack and an unsigned optional one.",
+      "section": "signed-pack-entries",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_signatures": true
+            },
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309"
+                }
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010200ffffd70001011000020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a03090f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100"
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-signed-not-granted",
+      "description": "A signed entry in a CAPS_ACK that does not grant pack_signatures.",
+      "section": "signed-pack-entries",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff9c000100010f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-caps-ack-signed-not-granted",
+      "description": "Encoding refuses a signed entry in a CAPS_ACK that does not grant pack_signatures.",
+      "section": "signed-pack-entries",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {},
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-pack-signatures",
+      "description": "pack_signatures granted when offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101100000",
+        "ack_hex": "40010200ffff05000101100000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "pack_signatures": true
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-pack-signatures-not-offered",
+      "description": "pack_signatures granted although not offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff040001010000",
+        "ack_hex": "40010200ffff05000101100000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-list-signed-entry",
+      "description": "PACK_LIST with a signed and an unsigned pack.",
+      "section": "signed-pack-entries",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffffd5000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a03090f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 2,
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309"
+                }
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "encode-pack-list-signed-entry",
+      "description": "PACK_LIST with a signed and an unsigned pack.",
+      "section": "signed-pack-entries",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_list",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "total": 2,
+            "packs": [
+              {
+                "id": "example.pack-01",
+                "version": "1.0.1",
+                "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+                "required": true,
+                "pack_idx": 0,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309"
+                }
+              },
+              {
+                "id": "example.pack-02",
+                "version": "1.0.2",
+                "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+                "required": false,
+                "pack_idx": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011700ffffd5000200020f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a03090f6578616d706c652e7061636b2d30320100000002000202020202020202020202020202020202020202020202020202020202020202020100"
+        }
+      }
+    },
+    {
+      "id": "decode-pack-list-add-signed-entry",
+      "description": "PACK_LIST_ADD with one signed optional pack.",
+      "section": "signed-pack-entries",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011b00ffff9a00010f6578616d706c652e7061636b2d303301000000030003030303030303030303030303030303030303030303030303030303030303030602008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b8a3e9e140fd5a0b4a19525238ed2d0517294019a1d9c54cbfd1f2a44cedd2edc6afd34541af1d1a5ad996951e6a802e377c62f75f785e20384b44e055f9c2504",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_list_add",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "packs": [
+              {
+                "id": "example.pack-03",
+                "version": "1.0.3",
+                "sha256_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+                "required": false,
+                "pack_idx": 2,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "8a3e9e140fd5a0b4a19525238ed2d0517294019a1d9c54cbfd1f2a44cedd2edc6afd34541af1d1a5ad996951e6a802e377c62f75f785e20384b44e055f9c2504"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "encode-pack-list-add-signed-entry",
+      "description": "PACK_LIST_ADD with one signed optional pack.",
+      "section": "signed-pack-entries",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_list_add",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "packs": [
+              {
+                "id": "example.pack-03",
+                "version": "1.0.3",
+                "sha256_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+                "required": false,
+                "pack_idx": 2,
+                "signature": {
+                  "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                  "sig_hex": "8a3e9e140fd5a0b4a19525238ed2d0517294019a1d9c54cbfd1f2a44cedd2edc6afd34541af1d1a5ad996951e6a802e377c62f75f785e20384b44e055f9c2504"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011b00ffff9a00010f6578616d706c652e7061636b2d303301000000030003030303030303030303030303030303030303030303030303030303030303030602008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b8a3e9e140fd5a0b4a19525238ed2d0517294019a1d9c54cbfd1f2a44cedd2edc6afd34541af1d1a5ad996951e6a802e377c62f75f785e20384b44e055f9c2504"
+        }
+      }
+    },
+    {
+      "id": "decode-pack-list-signed-entry-cut",
+      "description": "PACK_LIST whose signed entry is one byte short.",
+      "section": "signed-pack-entries",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011700ffff9b000200010f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a03",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "assemble-seven-signed-packs-480",
+      "description": "Seven signed packs in 3 PACK_LIST frames of at most 480 bytes: three to a frame.",
+      "section": "assembling-the-list",
+      "op": "assemble_pack_list",
+      "input": {
+        "frames": [
+          "40011700ffffce010700030f6578616d706c652e7061636b2d303101000000010001010101010101010101010101010101010101010101010101010101010101010500008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a03090f6578616d706c652e7061636b2d303201000000020002020202020202020202020202020202020202020202020202020202020202020601008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b873885aa4d3b75c76fb04ff9d6b2e9e979efbbc3529f7a678873da49b71c081ddea95dd8f2cbb5237922164c2044480c1c5c7f2ed15f4edee1f668df2af6ef090f6578616d706c652e7061636b2d303301000000030003030303030303030303030303030303030303030303030303030303030303030602008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b8a3e9e140fd5a0b4a19525238ed2d0517294019a1d9c54cbfd1f2a44cedd2edc6afd34541af1d1a5ad996951e6a802e377c62f75f785e20384b44e055f9c2504",
+          "40011700ffffce010700030f6578616d706c652e7061636b2d303401000000040004040404040404040404040404040404040404040404040404040404040404040603008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b518e64f07a8ad462ec3d00c6c857b85ad9003c0fb01806c2cfa00734a75e748ff8f65804e6a0f95acaf5ad56d561033c0529cc2c11603c5473d980ca8e649f000f6578616d706c652e7061636b2d303501000000050005050505050505050505050505050505050505050505050505050505050505050604008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0bd4a9972d4f9eaac3183574e68e424b8997b20562716e208d852e224dd26acce5f00bd4baddd0e097fe69955231baba4c9712e44d0bdc2d791b2986668ac5e70c0f6578616d706c652e7061636b2d303601000000060006060606060606060606060606060606060606060606060606060606060606060605008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0bdef411113b6b01ec68f93c6bcf07bd53839d14c8b32ca36bd7191b43003f028447b5f04759b416203119b81540d444deee92ac710fb0f8ff23e10f6423a3730d",
+          "40011700ffff9c000700010f6578616d706c652e7061636b2d303701000000070007070707070707070707070707070707070707070707070707070707070707070606008df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b58ae9132366a02970e3ed294653c49ad97b0e671a2ed4cabe4b9c1e2abaee9f1e6f9de12a3d1854a774d4d4f1b24fb31888ea1972c716d83b54535b9f8afb604"
+        ]
+      },
+      "expect": {
+        "ok": {
+          "complete": true,
+          "total": 7,
+          "packs": [
+            {
+              "id": "example.pack-01",
+              "version": "1.0.1",
+              "sha256_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "required": true,
+              "pack_idx": 0,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "25e819b8f37f88009c4b70f1af4bdce600581764a4412b41f539b398b9367fced36ddcd0275129647b68bf296e3a5d034897f0bcdad1f685fe9b5991df0a0309"
+              }
+            },
+            {
+              "id": "example.pack-02",
+              "version": "1.0.2",
+              "sha256_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "required": false,
+              "pack_idx": 1,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "873885aa4d3b75c76fb04ff9d6b2e9e979efbbc3529f7a678873da49b71c081ddea95dd8f2cbb5237922164c2044480c1c5c7f2ed15f4edee1f668df2af6ef09"
+              }
+            },
+            {
+              "id": "example.pack-03",
+              "version": "1.0.3",
+              "sha256_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+              "required": false,
+              "pack_idx": 2,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "8a3e9e140fd5a0b4a19525238ed2d0517294019a1d9c54cbfd1f2a44cedd2edc6afd34541af1d1a5ad996951e6a802e377c62f75f785e20384b44e055f9c2504"
+              }
+            },
+            {
+              "id": "example.pack-04",
+              "version": "1.0.4",
+              "sha256_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "required": false,
+              "pack_idx": 3,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "518e64f07a8ad462ec3d00c6c857b85ad9003c0fb01806c2cfa00734a75e748ff8f65804e6a0f95acaf5ad56d561033c0529cc2c11603c5473d980ca8e649f00"
+              }
+            },
+            {
+              "id": "example.pack-05",
+              "version": "1.0.5",
+              "sha256_hex": "0505050505050505050505050505050505050505050505050505050505050505",
+              "required": false,
+              "pack_idx": 4,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "d4a9972d4f9eaac3183574e68e424b8997b20562716e208d852e224dd26acce5f00bd4baddd0e097fe69955231baba4c9712e44d0bdc2d791b2986668ac5e70c"
+              }
+            },
+            {
+              "id": "example.pack-06",
+              "version": "1.0.6",
+              "sha256_hex": "0606060606060606060606060606060606060606060606060606060606060606",
+              "required": false,
+              "pack_idx": 5,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "def411113b6b01ec68f93c6bcf07bd53839d14c8b32ca36bd7191b43003f028447b5f04759b416203119b81540d444deee92ac710fb0f8ff23e10f6423a3730d"
+              }
+            },
+            {
+              "id": "example.pack-07",
+              "version": "1.0.7",
+              "sha256_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+              "required": false,
+              "pack_idx": 6,
+              "signature": {
+                "key_hex": "8df0e938e841f2a0b5b05a96acaef9ebba44dcd5d33e78f394f24a6a5b33ed0b",
+                "sig_hex": "58ae9132366a02970e3ed294653c49ad97b0e671a2ed4cabe4b9c1e2abaee9f1e6f9de12a3d1854a774d4d4f1b24fb31888ea1972c716d83b54535b9f8afb604"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
