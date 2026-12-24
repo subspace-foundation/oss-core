@@ -44,8 +44,9 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
         "freq_change" => &["pid", "freq"],
         // npc 0.19.0: and `ball` or `arena_ball`, exactly one
         "ball_carry" | "ball_drop" => &["pid"],
-        // npc 0.25.0: and `flag` or `arena_flag`, exactly one
-        "flag_pickup" | "flag_drop" => &["pid"],
+        // npc 0.25.0: and `flag` or `arena_flag`, exactly one; npc 0.26.0: a
+        // flag's carry ended with no drop
+        "flag_pickup" | "flag_drop" | "flag_lost" => &["pid"],
         "npc_arrive" => &["npc", "at"],
         "npc_hp" => &["npc", "hp"],
         "npc_death" => &["npc"],
@@ -267,7 +268,7 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         }
         // npc 0.25.0: a flag by its spawn's index or the arena's id, one of them
         if quest
-            && matches!(kind, "flag_pickup" | "flag_drop")
+            && matches!(kind, "flag_pickup" | "flag_drop" | "flag_lost")
             && given("flag").is_some() == given("arena_flag").is_some()
         {
             return Err(format!(
