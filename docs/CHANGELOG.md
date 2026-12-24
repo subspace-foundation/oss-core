@@ -35,6 +35,7 @@ The vendored npc and quest vectors move to npc 0.26.0 (`vectors::NPC_VECTORS_COM
 - New `ext::cap::PACK_SIGNATURES` and the `Capabilities::pack_signatures` flag, offered and granted like `hud_layout`. `check_ack` refuses a grant the client did not offer.
 - **`AckPack::signature: Option<PackSignature>`** (`key: [u8; 32]`, `sig: [u8; 64]`): an entry with `pack_flags` bit 2 and its 96 bytes after `pack_idx`, in `CAPS_ACK`, `PACK_LIST` and `PACK_LIST_ADD`.
   - Code that builds an `AckPack` with a struct literal must add `signature: None`.
+  - Code that builds a `Capabilities` with a struct literal, and without `..Default::default()`, must add `pack_signatures: false`.
   - Before this, the decoder ignored bit 2 and read a signed entry's 96 bytes as the next entry.
   - A `CAPS_ACK` with a signed entry and no `pack_signatures` grant is `Malformed`, when decoding and when encoding. `PACK_LIST` and `PACK_LIST_ADD` take bit 2 as they find it. An entry cut short is `Truncated`.
 - `split_pack_list` and `split_pack_list_add` count a signed entry at its size, 96 bytes more.
