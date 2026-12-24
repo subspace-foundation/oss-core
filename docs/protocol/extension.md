@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.7.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`, `ext::settings`, `ext::banners`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.17.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, `pack-settings` 0.1.0, `banners` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -33,7 +33,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | msg | Name | Direction | Body |
 |---|---|---|---|
 | `0x01` | `CAPS` | C2S | `u8 ext_protocol`, `u8 api_version`, capability list, `u8 pack_count`, pack entries |
-| `0x02` | `CAPS_ACK` | S2C | `u8 ext_protocol`, capability list, `u8 pack_count`, pack entries each followed by `u8 pack_flags` (bit 0 required, bit 1 optional, exactly one) and `u16 pack_idx` |
+| `0x02` | `CAPS_ACK` | S2C | `u8 ext_protocol`, capability list, `u8 pack_count`, listed pack entries (see [Listed pack entries](#listed-pack-entries)); `pack_count` is 0 when `pack_list` is granted |
 | `0x03` | `PACK_WANT` | C2S | `sha256[32]` |
 | `0x04` | `PACK_BLOB` | S2C | `sha256[32]`, `u32 zip_len`, archive (normally a long frame in a sized transfer) |
 | `0x05` | `PACK_UNAVAILABLE` | S2C | `sha256[32]`, `u8 reason` (1 not found, 2 refused, 3 busy) |
@@ -41,6 +41,11 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x10` | `DATA` | both | opaque, owned by the pack at `pack_idx` |
 | `0x11` | `TILE_LAYER` | S2C | `u8 kind` and its fields: the live tile overlay, see [tile-layer.md](tile-layer.md). The frame carries it as bytes (`Message::TileLayer`); `ext::tile` reads it |
 | `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px` (0–1024, 0 the stock radius), `u8 ship_kind` (0–7), `u8 vis_flags`; bit 0 set: `u16 sprite_id` (1–65535) and `u16 sheet_pack_idx` (the receiver's `pack_idx` of the sheet's pack, never `0xFFFF`) follow. Out-of-range values are `malformed` both ways (`ShipVisual`, `ShipSprite`) |
+| `0x17` | `PACK_LIST` | S2C | `u16 total` (packs in the whole list, the same in every frame), `u8 count` (at most `total`), listed pack entries; see [Pack list](#pack-list) |
+| `0x1B` | `PACK_LIST_ADD` | S2C | `u8 count` (1–255), listed pack entries: packs the zone added during the session; see [Pack list](#pack-list) |
+| `0x1C` | `BANNER_SEQ` | S2C | a player's banner sequence, or the arena's banner options. The frame carries it as bytes (`Message::BannerSeq`); `ext::banners` reads it |
+| `0x1D` | `BANNER_SEQ_SET` | C2S | the client's own banner sequence, as bytes (`Message::BannerSeqSet`); `ext::banners` reads it |
+| `0x1E` | `HUD_POLICY` | S2C | `u8 version` (0; any other value is `malformed`, even in a body too short for the rest), `u16 pack_slots` (bits 0–9 the HUD slots packs may take; bits 10–15 sent as 0, ignored), `u8 flags` (bit 0: personal HUD styles may run). Sent only to a client granted `hud_layout`, on each arena entry; `ext::hud_policy` gives the one in force |
 
 `0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
 
@@ -49,6 +54,25 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 `0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).
 
 A pack entry is `u8 id_len` (1–64), the id (lower-case letters, digits, `.`, `-`, `_`), `u16` major, minor and patch, and the archive's `sha256[32]`. Bytes after a body's last field are ignored, so later minor versions can append fields.
+
+`0x1C`–`0x1E` are control messages sent only when `animated_banners` (`BANNER_SEQ`, `BANNER_SEQ_SET`) or `hud_layout` (`HUD_POLICY`) was granted.
+
+### Listed pack entries
+
+`CAPS_ACK`, `PACK_LIST` and `PACK_LIST_ADD` list packs the same way (`AckPack`): a pack entry, then `u8 pack_flags` and `u16 pack_idx` (the pack's session index, never `0xFFFF`, unique in the list).
+
+- `pack_flags` bit 0 is required and bit 1 optional; exactly one is set, or the entry is `malformed`.
+- Bit 2 marks a **signed entry**: the 32-byte Ed25519 public key and the 64-byte signature from the pack's signature file follow `pack_idx`, 96 bytes in all (`AckPack::signature`, `PackSignature`). A zone sends them only to a client granted `pack_signatures`. The client checks them against its own trusted keys before it relies on them; the zone sending a signature proves nothing by itself.
+- A `CAPS_ACK` that does not grant `pack_signatures` but holds a signed entry is `malformed`, both when decoding and when encoding. `split_pack_list` and `split_pack_list_add` don't know the grant, so a sender clears the signatures before splitting for a client that was not granted it.
+- An unsigned entry is `1 + id_len + 6 + 32 + 3` bytes; a signed one is 96 bytes more, so fewer signed entries fit in a frame.
+
+### Pack list
+
+With `pack_list` granted, the `CAPS_ACK` lists no packs and the list follows in `PACK_LIST` frames, as many entries in each as fit within the frame limit and at most 255 (`split_pack_list`). An empty list is one frame with `total` 0, so the client knows the list is complete. A `PACK_LIST` whose `count` is above its `total` is `malformed`.
+
+`PackListBuilder` puts the list back together in arrival order. A frame whose `total` differs from the first, one that would take the list past `total`, or one with a `pack_idx` already in the list is `malformed` and dropped whole, leaving the list as it was. Once the `PACK_LIST` frames reach `total` entries the list is complete.
+
+Packs the zone adds later in the session follow in `PACK_LIST_ADD` frames (`split_pack_list_add`; an empty update sends none). They are added after the list with `PackListBuilder::add_more`. One that arrives before the list is complete, has no entries, or repeats a `pack_idx` is `malformed`.
 
 ## Capabilities
 
@@ -68,6 +92,10 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all (`ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
 | `0x0B` | `pack_list` | none: the pack list follows `CAPS_ACK` in `PACK_LIST` frames |
 | `0x0C` | `pack_settings` | none: the zone sends each pack's settings for the player's arena; see [Pack settings](#pack-settings) |
+| `0x0D` | `own_graphics` | none: the client may draw the pilot's own graphics for the pilot alone |
+| `0x0E` | `animated_banners` | none: players' banners may be sequences of frames, in `BANNER_SEQ` and `BANNER_SEQ_SET` (`ext::banners`) |
+| `0x0F` | `hud_layout` | none: the zone sends `HUD_POLICY` on each arena entry |
+| `0x10` | `pack_signatures` | none: listed pack entries may carry the pack's signature; see [Listed pack entries](#listed-pack-entries) |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 
