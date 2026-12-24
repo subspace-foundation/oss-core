@@ -658,19 +658,26 @@ impl Engine {
                 }
                 // npc 0.23.0: the mirror for flags; a flag entry naming a
                 // spawned ball's index, or an index no spawn has made, does
-                // nothing
+                // nothing; npc 0.25.0: the arena's own flags are always valid
                 if matches!(kind, "flag_pickup" | "flag_drop")
                     && let Some(i) = e["flag"].as_u64()
                 {
                     let i = usize::try_from(i).unwrap_or(usize::MAX);
-                    if i >= self.balls_made || !self.flags_made.contains(i) {
+                    let arena = (super::ARENA_FLAG..super::ARENA_FLAG + 256).contains(&i);
+                    if !arena && (i >= self.balls_made || !self.flags_made.contains(i)) {
                         return false;
                     }
                 }
                 // npc 0.19.0: the arena's own ball, kept from its first report;
-                // only ids 0–255, so no report can grow the map without bound
+                // npc 0.25.0: and its own flag; only ids 0–255, so no report
+                // can grow the map without bound
                 if let Some(i) = e["ball"].as_u64().and_then(|i| usize::try_from(i).ok())
                     && (super::ARENA_BALL..super::ARENA_BALL + 256).contains(&i)
+                {
+                    self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
+                }
+                if let Some(i) = e["flag"].as_u64().and_then(|i| usize::try_from(i).ok())
+                    && (super::ARENA_FLAG..super::ARENA_FLAG + 256).contains(&i)
                 {
                     self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
                 }
@@ -856,6 +863,12 @@ pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
             && let Some(id) = e["arena_ball"].as_u64()
         {
             e["ball"] = (super::ARENA_BALL as u64 + id).into();
+        }
+        // npc 0.25.0: and an arena flag by its id
+        if matches!(s(&e["ev"]), "flag_pickup" | "flag_drop")
+            && let Some(id) = e["arena_flag"].as_u64()
+        {
+            e["flag"] = (super::ARENA_FLAG as u64 + id).into();
         }
     }
     let mut entries = script.into_iter().peekable();

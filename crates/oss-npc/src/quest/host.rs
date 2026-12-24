@@ -81,8 +81,9 @@ triggers! {
     /// when both are given and inside it (npc 0.18.0).
     BallGoal = "ball_goal" { ball: usize, x: Option<i64>, y: Option<i64> },
     BallDrop = "ball_drop" { pid: Pid, ball: usize },
-    /// `flag` is a spawned flag's index; any other index does nothing
-    /// (npc 0.23.0). So for `FlagDrop`.
+    /// `flag` is a spawned flag's index (npc 0.23.0) or an arena flag's
+    /// ([`ARENA_FLAG`](super::ARENA_FLAG) + id, npc 0.25.0); any other
+    /// index does nothing. So for `FlagDrop`.
     FlagPickup = "flag_pickup" { pid: Pid, flag: usize },
     FlagDrop = "flag_drop" { pid: Pid, flag: usize },
     Prize = "prize" { pid: Pid, kind: String },

@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 178);
+    assert_eq!(cases.len(), 191);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -1989,6 +1989,133 @@ goals=[{id="g",on="flag_pickup"}]"#;
         &mut engine,
         Trigger::FlagPickup { pid: 1, flag: 1 }
     ));
+}
+
+/// The "grab" quest's engine, started: ball 0 and flag 1 spawned, `goal`
+/// its one goal, player 1 at 500,500 with "home" the square 0–100.
+fn grab_engine(goal: &str) -> Engine {
+    let quest = format!(
+        r#"format=1
+id="grab"
+name="Grab"
+start={{on="kill"}}
+[[stage]]
+id="one"
+on_enter=[{{do="spawn_ball",at=[60,60],ref="b"}},{{do="spawn_flag",at=[50,50],ref="f"}}]
+goals=[{{id="g",{goal}}}]"#
+    );
+    let input = json!({"files":{
+        "server/quests/grab.quest.toml": quest,
+        "server/places.toml": "[rect]\nhome = { x = 0, y = 0, w = 100, h = 100 }\n"},
+        "players":[],"script":[],"ticks":0});
+    let mut engine = Engine::new(&input).unwrap();
+    assert!(engine.add_player(1, &json!({"pid": 1})));
+    engine.set_position(1, 500, 500);
+    engine.step([kill_by(1)]);
+    engine
+}
+
+#[test]
+fn an_arena_flag_meets_the_flag_goals_without_a_flag_on_the_live_host_api() {
+    // npc 0.25.0: always valid, whatever the quest spawned
+    let flag = ARENA_FLAG + 1;
+    let mut engine = grab_engine(r#"on="flag_pickup""#);
+    assert!(completes(&mut engine, Trigger::FlagPickup { pid: 1, flag }));
+    // a drop meets a flag_drop with at only inside it
+    let mut engine = grab_engine(r#"on="flag_drop",at="home""#);
+    engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+    assert!(!completes(&mut engine, Trigger::FlagDrop { pid: 1, flag }));
+    engine.set_position(1, 40, 40);
+    engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+    assert!(completes(&mut engine, Trigger::FlagDrop { pid: 1, flag }));
+    // and the arena's ids end at 255
+    let mut engine = grab_engine(r#"on="flag_pickup""#);
+    assert!(!completes(
+        &mut engine,
+        Trigger::FlagPickup {
+            pid: 1,
+            flag: ARENA_FLAG + 256
+        }
+    ));
+    assert!(completes(
+        &mut engine,
+        Trigger::FlagPickup {
+            pid: 1,
+            flag: ARENA_FLAG + 255
+        }
+    ));
+}
+
+#[test]
+fn an_arena_flag_is_no_flag_ref_and_no_arena_ball_on_the_live_host_api() {
+    // npc 0.25.0: @f is flag 1; arena flag 1 is not it
+    let mut engine = grab_engine(r#"on="flag_pickup",flag="@f""#);
+    assert!(!completes(
+        &mut engine,
+        Trigger::FlagPickup {
+            pid: 1,
+            flag: ARENA_FLAG + 1
+        }
+    ));
+    assert!(completes(
+        &mut engine,
+        Trigger::FlagPickup { pid: 1, flag: 1 }
+    ));
+    // a ball report can't name an arena flag, and the arena ball of the same
+    // id is a ball of its own: dropping the flag ends no carry of it
+    let mut engine = grab_engine(r#"on="ball_carry""#);
+    assert!(!completes(
+        &mut engine,
+        Trigger::BallCarry {
+            pid: 1,
+            ball: ARENA_FLAG + 3
+        }
+    ));
+    engine.step([
+        Trigger::BallCarry {
+            pid: 1,
+            ball: ARENA_BALL + 3,
+        },
+        Trigger::FlagPickup {
+            pid: 1,
+            flag: ARENA_FLAG + 3,
+        },
+        Trigger::FlagDrop {
+            pid: 1,
+            flag: ARENA_FLAG + 3,
+        },
+    ]);
+    assert_eq!(
+        engine.balls.get(&(ARENA_BALL + 3)).map(|b| b.1),
+        Some(Some(1))
+    );
+    assert_eq!(engine.balls.get(&(ARENA_FLAG + 3)).map(|b| b.1), Some(None));
+}
+
+#[test]
+fn an_arena_flag_carried_into_to_counts_until_its_carrier_loses_it() {
+    // npc 0.25.0: its carrier counts as a spawned flag's does
+    let flag = ARENA_FLAG + 2;
+    for loss in [
+        Trigger::FlagDrop { pid: 1, flag },
+        Trigger::Death { pid: 1 },
+        Trigger::ShipChange { pid: 1, ship: 2 },
+        Trigger::FreqChange { pid: 1, freq: 1 },
+    ] {
+        let mut engine = grab_engine(r#"on="ball_carry",to="home""#);
+        engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+        engine.step([loss.clone()]);
+        engine.step([Trigger::Respawn { pid: 1 }]);
+        engine.set_position(1, 40, 40);
+        assert!(
+            !completes(&mut engine, Trigger::Signal { name: "x".into() }),
+            "after {loss:?}"
+        );
+        assert!(
+            completes(&mut engine, Trigger::FlagPickup { pid: 1, flag }),
+            "carried again after {loss:?}"
+        );
+    }
 }
 
 #[test]
