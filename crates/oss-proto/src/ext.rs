@@ -13,7 +13,7 @@
 //! [`PackListBuilder::add_more`]).
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.13.0, draft), together with
+//! Open SubSpace extension spec (version 0.18.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
@@ -22,6 +22,9 @@
 //! command discovery (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`), and
 //! [`shop`] the shop pack's `DATA` payloads and request rules, and
 //! [`banners`] animated banners (`BANNER_SEQ`, `BANNER_SEQ_SET`).
+//! [`StaffLevels`] carries the zone's staff levels for the player list
+//! (`STAFF_LEVELS`): [`split_staff_levels`] builds the frames and
+//! [`StaffList`] keeps the tags a client shows.
 //!
 //! # Provisional type byte
 //!
@@ -131,6 +134,9 @@ pub mod msg {
     pub const BANNER_SEQ_SET: u8 = 0x1D;
     /// Arena HUD policy (S2C).
     pub const HUD_POLICY: u8 = 0x1E;
+    /// The staff levels of players in the arena (S2C), see
+    /// [`StaffLevels`](super::StaffLevels).
+    pub const STAFF_LEVELS: u8 = 0x1F;
 }
 
 /// Capability ids.
@@ -169,6 +175,8 @@ pub mod cap {
     pub const HUD_LAYOUT: u8 = 0x0F;
     /// Pack entries may carry the pack's signature (`pack_signatures`).
     pub const PACK_SIGNATURES: u8 = 0x10;
+    /// The zone may send `STAFF_LEVELS` (`staff_levels`).
+    pub const STAFF_LEVELS: u8 = 0x11;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -188,11 +196,14 @@ pub mod transport {
 pub mod personal_scope {
     /// Every personal pack that passes its checks may run.
     pub const ALL: u8 = 0x01;
+    /// Only personal packs that are HUD styles may run (since
+    /// extension-packet 0.15.0).
+    pub const HUD_STYLE: u8 = 0x02;
 }
 
 const KNOWN_COMPRESSION: &[u8] = &[compression::ZSTD];
 const KNOWN_TRANSPORT: &[u8] = &[transport::QUIC];
-const KNOWN_PERSONAL_SCOPES: &[u8] = &[personal_scope::ALL];
+const KNOWN_PERSONAL_SCOPES: &[u8] = &[personal_scope::ALL, personal_scope::HUD_STYLE];
 
 /// Allowed range of a `max_datagram` value.
 pub const MAX_DATAGRAM_RANGE: core::ops::RangeInclusive<u16> = 512..=1400;
@@ -339,6 +350,8 @@ pub struct Capabilities {
     /// Pack entries may carry the pack's signature (`pack_signatures`; see
     /// [`AckPack::signature`]).
     pub pack_signatures: bool,
+    /// The zone may send `STAFF_LEVELS` ([`StaffLevels`]).
+    pub staff_levels: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -512,6 +525,195 @@ pub fn hud_policy(
     policy
 }
 
+/// Staff levels as `STAFF_LEVELS` carries them.
+pub mod staff_level {
+    /// Not shown as staff.
+    pub const NONE: u8 = 0;
+    /// A mod, tagged `M`.
+    pub const MOD: u8 = 1;
+    /// An smod, tagged `S`.
+    pub const SMOD: u8 = 2;
+    /// A sysop, tagged `Z`.
+    pub const SYSOP: u8 = 3;
+}
+
+/// One player's entry in a `STAFF_LEVELS` body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaffEntry {
+    /// The player.
+    pub pid: u16,
+    /// A [`staff_level`]: 0 none, 1 mod, 2 smod, 3 sysop.
+    pub level: u8,
+}
+
+/// `STAFF_LEVELS` (S2C, `0x1F`): the staff levels of players in the
+/// receiver's arena, for the tags in its player list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaffLevels {
+    /// Wire version, currently zero.
+    pub version: u8,
+    /// `true`: the entries are the whole list and replace it; `false`: they
+    /// update it.
+    pub full: bool,
+    /// The entries, in the order sent; no pid twice.
+    pub entries: Vec<StaffEntry>,
+}
+
+impl StaffLevels {
+    fn check(&self) -> Result<(), ExtError> {
+        if self.version != 0 {
+            return Err(ExtError::Malformed("version"));
+        }
+        check_staff_entries(&self.entries)
+    }
+}
+
+fn check_staff_entries(entries: &[StaffEntry]) -> Result<(), ExtError> {
+    let mut seen = alloc::collections::BTreeSet::new();
+    for e in entries {
+        if e.level > staff_level::SYSOP {
+            return Err(ExtError::Malformed("level"));
+        }
+        if !seen.insert(e.pid) {
+            return Err(ExtError::Malformed("pid twice"));
+        }
+    }
+    Ok(())
+}
+
+/// Bytes of a `STAFF_LEVELS` frame before its entries: header, version,
+/// full, count.
+const STAFF_LEVELS_EMPTY: usize = HEADER_LEN + 1 + 1 + 2;
+/// Bytes of one `STAFF_LEVELS` entry.
+const STAFF_ENTRY_LEN: usize = 3;
+
+/// Splits a staff list into `STAFF_LEVELS` frames of at most `max_frame`
+/// bytes each, in the order given. With `full`, the first frame is a full
+/// list of the first part (an empty list gives one empty full frame) and the
+/// rest are updates; without it every frame is an update and an empty list
+/// gives no frames. Send them in order in reliable datagrams, never in a
+/// sized transfer.
+///
+/// Fails with [`ExtError::Oversize`] if `max_frame` holds no entry, and with
+/// [`ExtError::Malformed`] for a level above 3 or a pid twice.
+pub fn split_staff_levels(
+    entries: &[StaffEntry],
+    full: bool,
+    max_frame: usize,
+) -> Result<Vec<Frame>, ExtError> {
+    check_staff_entries(entries)?;
+    if STAFF_LEVELS_EMPTY + STAFF_ENTRY_LEN > max_frame {
+        return Err(ExtError::Oversize);
+    }
+    let per = ((max_frame - STAFF_LEVELS_EMPTY) / STAFF_ENTRY_LEN).min(usize::from(u16::MAX));
+    let mut frames: Vec<Frame> = entries
+        .chunks(per)
+        .enumerate()
+        .map(|(i, part)| {
+            Frame::control(Message::StaffLevels(StaffLevels {
+                version: 0,
+                full: full && i == 0,
+                entries: part.to_vec(),
+            }))
+        })
+        .collect();
+    if full && frames.is_empty() {
+        frames.push(Frame::control(Message::StaffLevels(StaffLevels {
+            version: 0,
+            full: true,
+            entries: Vec::new(),
+        })));
+    }
+    Ok(frames)
+}
+
+/// The staff tags a client keeps for its arena (spec page
+/// `extension-packet`, "What a client does"): empty on entry, replaced by a
+/// full list, updated entry by entry, and a player who leaves is dropped.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StaffList {
+    levels: alloc::collections::BTreeMap<u16, u8>,
+}
+
+impl StaffList {
+    /// An empty list.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The player entered an arena: the list starts empty.
+    pub fn enter(&mut self) {
+        self.levels.clear();
+    }
+
+    /// A player left the arena.
+    pub fn leave(&mut self, pid: u16) {
+        self.levels.remove(&pid);
+    }
+
+    /// Applies a decoded `STAFF_LEVELS`. An entry with a level above 3,
+    /// which only a hand-built body can hold, is ignored.
+    pub fn apply(&mut self, msg: &StaffLevels) {
+        if msg.full {
+            self.levels.clear();
+        }
+        for e in &msg.entries {
+            match e.level {
+                staff_level::NONE => {
+                    self.levels.remove(&e.pid);
+                }
+                level if level <= staff_level::SYSOP => {
+                    self.levels.insert(e.pid, level);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Applies a received datagram if it is a valid `STAFF_LEVELS` within
+    /// the session's frame limit `max_frame` ([`Grant::max_frame`], or
+    /// [`DEFAULT_FRAME_LIMIT`] without `max_datagram`); anything else changes
+    /// nothing. Returns whether it applied.
+    pub fn apply_datagram(&mut self, bytes: &[u8], max_frame: usize) -> bool {
+        match Frame::decode(bytes, Via::Datagram { max_frame }) {
+            Ok(Frame {
+                message: Message::StaffLevels(m),
+                ..
+            }) => {
+                self.apply(&m);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A player's level, 0 when not listed.
+    pub fn level(&self, pid: u16) -> u8 {
+        self.levels.get(&pid).copied().unwrap_or(staff_level::NONE)
+    }
+
+    /// A player's tag: `M`, `S` or `Z`, or `None` when not listed.
+    pub fn tag(&self, pid: u16) -> Option<char> {
+        staff_tag(self.level(pid))
+    }
+
+    /// Every listed player and their level, by pid.
+    pub fn iter(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
+        self.levels.iter().map(|(&p, &l)| (p, l))
+    }
+}
+
+/// The player-list tag for a level: `M` mod, `S` smod, `Z` sysop, `None`
+/// otherwise.
+pub fn staff_tag(level: u8) -> Option<char> {
+    match level {
+        staff_level::MOD => Some('M'),
+        staff_level::SMOD => Some('S'),
+        staff_level::SYSOP => Some('Z'),
+        _ => None,
+    }
+}
+
 /// An extension message body. Later versions of the spec may add messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -577,6 +779,8 @@ pub enum Message {
     BannerSeqSet(Vec<u8>),
     /// `HUD_POLICY` (S2C).
     HudPolicy(HudPolicy),
+    /// `STAFF_LEVELS` (S2C).
+    StaffLevels(StaffLevels),
 }
 
 impl Message {
@@ -604,6 +808,7 @@ impl Message {
             Self::BannerSeq(_) => msg::BANNER_SEQ,
             Self::BannerSeqSet(_) => msg::BANNER_SEQ_SET,
             Self::HudPolicy(_) => msg::HUD_POLICY,
+            Self::StaffLevels(_) => msg::STAFF_LEVELS,
         }
     }
 }
@@ -643,6 +848,7 @@ fn known_msg(m: u8) -> bool {
             | msg::BANNER_SEQ
             | msg::BANNER_SEQ_SET
             | msg::HUD_POLICY
+            | msg::STAFF_LEVELS
     )
 }
 
@@ -820,6 +1026,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.animated_banners || o.animated_banners)
         && (!g.hud_layout || o.hud_layout)
         && (!g.pack_signatures || o.pack_signatures)
+        && (!g.staff_levels || o.staff_levels)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -1219,6 +1426,38 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 personal_styles: r.u8()? & 1 != 0,
             })
         }
+        msg::STAFF_LEVELS => {
+            // Each field is checked as it is read, so a bad version is
+            // `malformed` even in a body too short for the rest.
+            let version = r.u8()?;
+            if version != 0 {
+                return Err(ExtError::Malformed("version"));
+            }
+            let full = match r.u8()? {
+                0 => false,
+                1 => true,
+                _ => return Err(ExtError::Malformed("full")),
+            };
+            let count = r.u16()?;
+            let mut seen = alloc::collections::BTreeSet::new();
+            let mut entries = Vec::new();
+            for _ in 0..count {
+                let pid = r.u16()?;
+                let level = r.u8()?;
+                if level > staff_level::SYSOP {
+                    return Err(ExtError::Malformed("level"));
+                }
+                if !seen.insert(pid) {
+                    return Err(ExtError::Malformed("pid twice"));
+                }
+                entries.push(StaffEntry { pid, level });
+            }
+            Message::StaffLevels(StaffLevels {
+                version,
+                full,
+                entries,
+            })
+        }
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
             // value further on is judged.
@@ -1356,6 +1595,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::ANIMATED_BANNERS => flag(&mut caps.animated_banners)?,
             cap::HUD_LAYOUT => flag(&mut caps.hud_layout)?,
             cap::PACK_SIGNATURES => flag(&mut caps.pack_signatures)?,
+            cap::STAFF_LEVELS => flag(&mut caps.staff_levels)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1481,6 +1721,17 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
             out.extend_from_slice(&(policy.pack_slots & HUD_SLOT_MASK).to_le_bytes());
             out.push(u8::from(policy.personal_styles));
         }
+        Message::StaffLevels(m) => {
+            m.check()?;
+            out.push(m.version);
+            out.push(u8::from(m.full));
+            let n = u16::try_from(m.entries.len()).map_err(|_| ExtError::Oversize)?;
+            out.extend_from_slice(&n.to_le_bytes());
+            for e in &m.entries {
+                out.extend_from_slice(&e.pid.to_le_bytes());
+                out.push(e.level);
+            }
+        }
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
@@ -1567,6 +1818,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     }
     if c.pack_signatures {
         entries.push((cap::PACK_SIGNATURES, Vec::new()));
+    }
+    if c.staff_levels {
+        entries.push((cap::STAFF_LEVELS, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -1701,6 +1955,7 @@ mod tests {
             animated_banners: true,
             hud_layout: true,
             pack_signatures: true,
+            staff_levels: true,
         };
         let sha = [0x11; 32];
         let frames = [

@@ -41,6 +41,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x10` | `DATA` | both | opaque, owned by the pack at `pack_idx` |
 | `0x11` | `TILE_LAYER` | S2C | `u8 kind` and its fields: the live tile overlay, see [tile-layer.md](tile-layer.md). The frame carries it as bytes (`Message::TileLayer`); `ext::tile` reads it |
 | `0x12` | `SHIP_VISUAL` | S2C | `u16 pid`, `u16 radius_px` (0–1024, 0 the stock radius), `u8 ship_kind` (0–7), `u8 vis_flags`; bit 0 set: `u16 sprite_id` (1–65535) and `u16 sheet_pack_idx` (the receiver's `pack_idx` of the sheet's pack, never `0xFFFF`) follow. Out-of-range values are `malformed` both ways (`ShipVisual`, `ShipSprite`) |
+| `0x1F` | `STAFF_LEVELS` | S2C | `u8 version` (0), `u8 full` (1 replaces the list, 0 updates it), `u16 count`, `count` × (`u16 pid`, `u8 level`: 0 none, 1 mod, 2 smod, 3 sysop). A level above 3, a `full` other than 0 or 1, or a pid twice is `malformed`. Control, sent only when `staff_levels` was granted, in reliable datagrams within the frame limit, never in a sized transfer (`StaffLevels`; `split_staff_levels` builds the frames, `StaffList` keeps a client's tags) |
 
 `0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
 
@@ -65,9 +66,10 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x07` | `login_token` | none |
 | `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
 | `0x09` | `commands` | none: the client may ask for the commands the player may use |
-| `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all (`ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
+| `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all, `0x02` hud_style (only personal HUD styles; `ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
 | `0x0B` | `pack_list` | none: the pack list follows `CAPS_ACK` in `PACK_LIST` frames |
 | `0x0C` | `pack_settings` | none: the zone sends each pack's settings for the player's arena; see [Pack settings](#pack-settings) |
+| `0x11` | `staff_levels` | none: the zone may send `STAFF_LEVELS`, the staff levels of players in the arena, for the client's player list |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 

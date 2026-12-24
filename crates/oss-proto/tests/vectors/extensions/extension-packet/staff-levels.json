@@ -1,0 +1,399 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.18.0",
+  "description": "STAFF_LEVELS: the tags a client shows after a sequence of frames, arena entries and players leaving.",
+  "cases": [
+    {
+      "id": "staff-levels-full",
+      "description": "A full list: pid 5 sysop (Z), pid 9 smod (S), pid 42 mod (M). The client's setting is left out, so the tags show, as they do by default.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "9": "S",
+          "42": "M"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-not-granted",
+      "description": "Without the grant every STAFF_LEVELS is ignored.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": false,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {}
+      }
+    },
+    {
+      "id": "staff-levels-hidden",
+      "description": "The client's setting hides the tags: nobody is marked.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          }
+        ],
+        "show": false
+      },
+      "expect": {
+        "ok": {}
+      }
+    },
+    {
+      "id": "staff-levels-shown",
+      "description": "The client's setting on, said outright: the same as the default.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          }
+        ],
+        "show": true
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "9": "S",
+          "42": "M"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-none",
+      "description": "No STAFF_LEVELS in the arena: nobody is marked.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          }
+        ]
+      },
+      "expect": {
+        "ok": {}
+      }
+    },
+    {
+      "id": "staff-levels-update",
+      "description": "An update adds pid 12 as a mod, makes pid 42 an smod and removes pid 9 (level 0).",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "frame": "40011f00ffff0d00000003000c00012a0002090000"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "12": "M",
+          "42": "S"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-full-replaces",
+      "description": "A second full list replaces the first: players not in it are no longer marked.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "frame": "40011f00ffff0700000101002a0003"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "42": "Z"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-full-empty",
+      "description": "An empty full list clears the marks.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "frame": "40011f00ffff040000010000"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {}
+      }
+    },
+    {
+      "id": "staff-levels-split",
+      "description": "A list sent as a full list of its first part and an update for the rest.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff070000010100050003"
+          },
+          {
+            "frame": "40011f00ffff0700000001002a0001"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "42": "M"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-enter-clears",
+      "description": "Entering another arena empties the list: the old arena's marks are gone until the new arena's list comes.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "enter": true
+          }
+        ]
+      },
+      "expect": {
+        "ok": {}
+      }
+    },
+    {
+      "id": "staff-levels-enter-then-list",
+      "description": "The new arena's own list after entering it.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff070000010100070001"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "7": "M"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-leave",
+      "description": "A player who leaves the arena is no longer marked, with no STAFF_LEVELS for it.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "leave": 9
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "42": "M"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-leave-unlisted",
+      "description": "A player not in the list leaving changes nothing.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "leave": 77
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "9": "S",
+          "42": "M"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-update-first",
+      "description": "An update before any full list applies to the empty list.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff070000000100050002"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "S"
+        }
+      }
+    },
+    {
+      "id": "staff-levels-bad-frame-ignored",
+      "description": "A frame that does not decode (level 4) changes nothing, not even its valid entries.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "frame": "40011f00ffff0a00000002000c0001050004"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "9": "S",
+          "42": "M"
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "staff-levels-other-msg-ignored",
+      "description": "A frame that is not STAFF_LEVELS changes nothing.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "staff_levels",
+      "input": {
+        "granted": true,
+        "steps": [
+          {
+            "enter": true
+          },
+          {
+            "frame": "40011f00ffff0d00000103000500032a0001090002"
+          },
+          {
+            "frame": "40011e00ffff040000bf0301"
+          }
+        ]
+      },
+      "expect": {
+        "ok": {
+          "5": "Z",
+          "9": "S",
+          "42": "M"
+        }
+      }
+    }
+  ]
+}
