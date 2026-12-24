@@ -651,24 +651,31 @@ impl StaffList {
         self.levels.remove(&pid);
     }
 
-    /// Applies a decoded `STAFF_LEVELS`.
+    /// Applies a decoded `STAFF_LEVELS`. An entry with a level above 3,
+    /// which only a hand-built body can hold, is ignored.
     pub fn apply(&mut self, msg: &StaffLevels) {
         if msg.full {
             self.levels.clear();
         }
         for e in &msg.entries {
-            if e.level == staff_level::NONE {
-                self.levels.remove(&e.pid);
-            } else {
-                self.levels.insert(e.pid, e.level);
+            match e.level {
+                staff_level::NONE => {
+                    self.levels.remove(&e.pid);
+                }
+                level if level <= staff_level::SYSOP => {
+                    self.levels.insert(e.pid, level);
+                }
+                _ => {}
             }
         }
     }
 
-    /// Applies a received datagram if it is a valid `STAFF_LEVELS`; anything
-    /// else changes nothing. Returns whether it applied.
-    pub fn apply_datagram(&mut self, bytes: &[u8]) -> bool {
-        match Frame::decode(bytes, Via::DATAGRAM) {
+    /// Applies a received datagram if it is a valid `STAFF_LEVELS` within
+    /// the session's frame limit `max_frame` ([`Grant::max_frame`], or
+    /// [`DEFAULT_FRAME_LIMIT`] without `max_datagram`); anything else changes
+    /// nothing. Returns whether it applied.
+    pub fn apply_datagram(&mut self, bytes: &[u8], max_frame: usize) -> bool {
+        match Frame::decode(bytes, Via::Datagram { max_frame }) {
             Ok(Frame {
                 message: Message::StaffLevels(m),
                 ..

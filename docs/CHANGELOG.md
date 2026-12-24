@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (extension-packet 0.18.0: staff levels)
+
+**New on the wire, and breaking for struct literals (add `staff_levels: false`).** `Capabilities` is not `#[non_exhaustive]`, so code that builds one with a struct literal and no `..Default::default()` must add the new field. The spec's `extension-packet` vectors are vendored at 0.18.0 (`decode.json`, `encode.json` and the new `staff-levels.json`) and pass.
+
+- **Msg `0x1F` `STAFF_LEVELS`** (S2C, control): `ext::msg::STAFF_LEVELS` and `Message::StaffLevels(StaffLevels { version, full, entries })`, each entry a `StaffEntry { pid, level }` (`ext::staff_level`: 0 none, 1 mod, 2 smod, 3 sysop). Each field is checked as it is read: a version other than 0, a `full` other than 0 or 1, a level above 3 or a pid twice is `Malformed`, fewer than `count` entries `Truncated`. Encoding refuses the same.
+- **Capability `0x11` `staff_levels`**: `ext::cap::STAFF_LEVELS` and the `Capabilities::staff_levels` flag, offered and granted like `hud_layout`; `check_ack` refuses a grant the client did not offer.
+- **`split_staff_levels(entries, full, max_frame)`**: the frames for a list within a frame limit, a full first part and then updates. An empty full list is one empty full frame; an empty update is no frame. Send them in reliable datagrams, never a sized transfer.
+- **`StaffList`**: the tags a client keeps for its arena (`enter`, `leave`, `apply`, `apply_datagram(bytes, max_frame)` with the session's frame limit, `level`, `tag`, `iter`), and `staff_tag(level)`.
+- **Personal pack scope `0x02` `hud_style`** (`ext::personal_scope::HUD_STYLE`, extension-packet 0.15.0) is now known: a `CAPS` keeps it in its `personal_packs` list and a `CAPS_ACK` may grant it. Before, a `CAPS` dropped it as an unknown scope and a `CAPS_ACK` granting it was `Malformed`.
+
 ### oss-proto (extension-packet 0.17.0: signed pack entries)
 
 **New on the wire, and breaking for struct literals.** The extension frame knows capability `0x10` `pack_signatures`, and pack entries that carry the pack's signature. The spec's `extension-packet/pack-signatures.json` is vendored and passes.

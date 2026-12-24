@@ -1050,7 +1050,10 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
             for step in input["steps"].as_array().unwrap() {
                 if let Some(f) = step.get("frame") {
                     if granted {
-                        list.apply_datagram(&hex(f.as_str().unwrap()));
+                        list.apply_datagram(
+                            &hex(f.as_str().unwrap()),
+                            oss_proto::ext::DEFAULT_FRAME_LIMIT,
+                        );
                     }
                 } else if step.get("enter").is_some() {
                     list.enter();
@@ -1579,7 +1582,7 @@ fn staff_levels_split() {
         let bytes = f.encode(Via::Datagram { max_frame: 21 }).unwrap();
         assert!(bytes.len() <= 21);
         assert_eq!(staff_body(f).full, i == 0);
-        assert!(client.apply_datagram(&bytes));
+        assert!(client.apply_datagram(&bytes, 21));
     }
     assert_eq!(client.iter().count(), 7);
     let updates = split_staff_levels(&list, false, 21).unwrap();
@@ -1616,7 +1619,35 @@ fn staff_list_tags() {
     assert_eq!(list.level(9), 0);
     list.enter();
     assert_eq!(list.iter().count(), 0);
-    assert!(!list.apply_datagram(&hex("40011e00ffff040000bf0301")));
+    assert!(!list.apply_datagram(
+        &hex("40011e00ffff040000bf0301"),
+        oss_proto::ext::DEFAULT_FRAME_LIMIT
+    ));
+    // a hand-built level above 3 is ignored
+    list.apply(&StaffLevels {
+        version: 0,
+        full: false,
+        entries: vec![staff(7, 9)],
+    });
+    assert_eq!(list.level(7), 0);
+}
+
+/// Frames split for a granted `max_datagram` are bigger than the default
+/// limit: a client applies them within its session's limit.
+#[test]
+fn staff_levels_above_default_limit() {
+    let max_frame = 1400 - oss_proto::ext::DATAGRAM_OVERHEAD;
+    let list: Vec<StaffEntry> = (1..=300).map(|p| staff(p, 2)).collect();
+    let frames = split_staff_levels(&list, true, max_frame).unwrap();
+    assert_eq!(frames.len(), 1);
+    let bytes = frames[0].encode(Via::Datagram { max_frame }).unwrap();
+    assert!(bytes.len() > oss_proto::ext::DEFAULT_FRAME_LIMIT);
+    let mut client = StaffList::new();
+    client.enter();
+    assert!(!client.apply_datagram(&bytes, oss_proto::ext::DEFAULT_FRAME_LIMIT));
+    assert!(client.apply_datagram(&bytes, max_frame));
+    assert_eq!(client.iter().count(), 300);
+    assert!(client.iter().all(|(_, level)| level == 2));
 }
 
 #[test]
