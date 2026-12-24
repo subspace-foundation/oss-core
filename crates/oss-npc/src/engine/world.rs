@@ -1548,7 +1548,8 @@ impl World {
 
     /// Puts living NPC `npc` in state `state` of its file (at the next step),
     /// as an `on` transition does: a `state` event with `why` `host`, and the
-    /// state's movement from its start. A quest's `npc_state` action.
+    /// state's movement from its start. The state it is in already is no
+    /// change and no event. A quest's `npc_state` action.
     /// Refused, changing nothing, if no living NPC has that index or its
     /// file has no such state.
     pub fn set_state(&mut self, npc: usize, state: &str) -> Result<(), NpcCallError> {
@@ -1570,8 +1571,9 @@ impl World {
     /// Sends living NPC `npc` along path place `path` (at the next step): it
     /// flies to each point in turn, once, at its state's speed, in place of
     /// its state's movement, and then moves as its state says again. A
-    /// skill's or phase's move, a later `set_path`, and a reset or respawn
-    /// end it. A quest's `npc_path` action. Refused, changing nothing, if no
+    /// skill's move, entering a phase, a later `set_path`, and a reset or
+    /// respawn end it; while it lasts it takes the place of a phase's ongoing
+    /// `move` too. A quest's `npc_path` action. Refused, changing nothing, if no
     /// living NPC has that index or no path place has that name.
     pub fn set_path(&mut self, npc: usize, path: &str) -> Result<(), NpcCallError> {
         if !self.npcs.get(npc).is_some_and(|n| n.alive) {
@@ -1589,7 +1591,8 @@ impl World {
     /// of a faction living then, `to` one player, a team or everyone, for
     /// `ticks` ticks or until a reset or respawn. For each player the latest
     /// attitude given that applies to them counts. An NPC turned friendly
-    /// toward a player forgets its threat on them. A quest's `npc_attitude`
+    /// toward a player forgets its threat on them, though a social pull or
+    /// an encounter's engage can add them again. A quest's `npc_attitude`
     /// action. Refused, changing nothing, if `of` names no living NPC by
     /// index, or `ticks` is below 1.
     pub fn set_attitude(
@@ -2273,6 +2276,7 @@ impl World {
         n.bark_last.clear();
         n.near.clear();
         n.mv = None;
+        n.move_path_i = 0;
         n.attitudes.clear();
         n.last_telegraph = None;
         n.patrol = Patrol {
@@ -3077,7 +3081,8 @@ fn apply(w: &mut World, inp: HostInput) {
                         .iter()
                         .any(|s| sv(s.get("id")) == state)
             });
-            if known {
+            // the state it is in already: no change and no event, as a transition
+            if known && w.npcs[npc].state != state {
                 enter_state(w, npc, &state, "host");
             }
         }
@@ -3101,7 +3106,7 @@ fn apply(w: &mut World, inp: HostInput) {
             }
         }
         HostInput::Attitude(of, attitude, to, ticks) => {
-            let until = ticks.map(|d| w.t + d);
+            let until = ticks.map(|d| w.t.saturating_add(d));
             let npcs: Vec<usize> = match &of {
                 AttitudeOf::Npc(i) => vec![*i],
                 AttitudeOf::Faction(f) => w
@@ -3115,7 +3120,11 @@ fn apply(w: &mut World, inp: HostInput) {
                 if !w.npcs.get(i).is_some_and(|n| n.alive) {
                     continue;
                 }
-                w.npcs[i].attitudes.push(AttitudeOverride {
+                let attitudes = &mut w.npcs[i].attitudes;
+                // an older one for the same players that this one outlasts never counts again
+                attitudes
+                    .retain(|a| a.to != to || until.is_some_and(|u| a.until.is_none_or(|v| v > u)));
+                attitudes.push(AttitudeOverride {
                     to,
                     attitude,
                     until,
@@ -4059,6 +4068,7 @@ fn enter_phase(w: &mut World, i: usize, k: usize) {
         start_sequence(w, i, &steps);
     }
     w.npcs[i].mv = None;
+    w.npcs[i].move_path_i = 0;
     let pk = format!("phase {k}");
     if !w.npcs[i].events_next.contains(&pk) {
         w.npcs[i].events_next.push(pk);
@@ -4552,6 +4562,7 @@ fn do_step(w: &mut World, i: usize, s: &Value, skill: Option<&str>) {
                 s: s.clone(),
                 fixed: None,
             });
+            w.npcs[i].move_path_i = 0;
         }
         d @ ("open" | "close") => {
             let part = sv(s.get("part")).to_string();

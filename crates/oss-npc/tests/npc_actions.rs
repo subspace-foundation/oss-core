@@ -45,6 +45,21 @@ states = [
     )
 }
 
+/// A neutral NPC that talks to a player within 400 pixels.
+fn clerk() -> String {
+    npc("clerk", "neutral", "reef")
+        + r#"
+[dialogue]
+talk_range = 400
+start = "root"
+
+[[dialogue.node]]
+id = "root"
+text = "Next, please."
+options = [{ text = "Again.", go = "root" }]
+"#
+}
+
 fn world_with(file_packs: BTreeMap<String, String>) -> World {
     let pack = parse_pack([
         ("server/places.toml".to_string(), PLACES.to_string()),
@@ -60,6 +75,7 @@ fn world_with(file_packs: BTreeMap<String, String>) -> World {
             "server/npcs/porter.npc.toml".to_string(),
             npc("porter", "hostile", "dock"),
         ),
+        ("server/npcs/clerk.npc.toml".to_string(), clerk()),
     ]);
     let opts = WorldOptions {
         pack_id: "example.harbour".into(),
@@ -386,4 +402,107 @@ fn a_reset_ends_the_host_s_path_and_attitudes() {
         t.at(0)
     );
     assert!(t.hit(0, 1) > 0, "its file's attitude again");
+}
+
+#[test]
+fn set_state_to_the_state_it_is_in_is_no_change_and_no_event() {
+    let mut t = T::new(world());
+    t.w.spawn("warden", (1000, 1000), BTreeMap::new());
+    t.step(1);
+    t.w.set_state(0, "walk").expect("walk");
+    t.step(150);
+    let from_start = |a: (i64, i64)| (a.0 - 1000).abs() + (a.1 - 1000).abs();
+    let before = from_start(t.at(0));
+    assert!(before > 40, "under way: {:?}", t.at(0));
+    t.w.set_state(0, "walk").expect("walk again");
+    let log = t.step(20);
+    assert!(log.iter().all(|e| e["ev"] != "state"), "{log:?}");
+    assert!(
+        from_start(t.at(0)) > before,
+        "kept going, not back to the route's start: {:?}",
+        t.at(0)
+    );
+}
+
+#[test]
+fn the_longest_duration_saturates_and_the_attitude_holds() {
+    let mut t = T::new(world());
+    t.w.spawn("keeper", (1000, 1000), BTreeMap::new());
+    player(&mut t.w, 1, 0, 5000, 5000);
+    t.step(5);
+    t.w.set_attitude(
+        AttitudeOf::Npc(0),
+        Attitude::Friendly,
+        AttitudeTo::Player(1),
+        Some(i64::MAX),
+    )
+    .expect("friendly");
+    t.step(1);
+    assert_eq!(t.hit(0, 1), 0);
+    t.step(100);
+    assert_eq!(t.hit(0, 1), 0);
+}
+
+#[test]
+fn an_older_longer_attitude_counts_again_when_a_shorter_one_runs_out() {
+    let mut t = T::new(world());
+    t.w.spawn("keeper", (1000, 1000), BTreeMap::new());
+    player(&mut t.w, 1, 0, 5000, 5000);
+    t.step(1);
+    t.w.set_attitude(
+        AttitudeOf::Npc(0),
+        Attitude::Friendly,
+        AttitudeTo::Player(1),
+        None,
+    )
+    .expect("friendly");
+    t.w.set_attitude(
+        AttitudeOf::Npc(0),
+        Attitude::Neutral,
+        AttitudeTo::Player(1),
+        Some(50),
+    )
+    .expect("neutral");
+    t.step(1);
+    assert!(t.hit(0, 1) > 0, "neutral for now");
+    t.step(60);
+    assert_eq!(t.hit(0, 1), 0, "friendly again");
+}
+
+#[test]
+fn a_hostile_attitude_refuses_to_talk_and_a_friendly_one_talks_again() {
+    let mut t = T::new(world());
+    t.w.spawn("clerk", (1000, 1000), BTreeMap::new());
+    // within talk range (400) but out of aggro range (300): no threat
+    player(&mut t.w, 1, 0, 1350, 1000);
+    t.step(1);
+    let talks = |t: &mut T| {
+        t.w.open_dialog(0, 1);
+        let opened = t
+            .step(1)
+            .iter()
+            .any(|e| e["ev"] == "dialog" && e["npc"] == 0);
+        t.w.close_dialog(0, 1, None);
+        t.step(1);
+        opened
+    };
+    assert!(talks(&mut t), "neutral: talks");
+    t.w.set_attitude(
+        AttitudeOf::Npc(0),
+        Attitude::Hostile,
+        AttitudeTo::Player(1),
+        None,
+    )
+    .expect("hostile");
+    t.step(1);
+    assert!(!talks(&mut t), "hostile toward 1: no dialogue");
+    t.w.set_attitude(
+        AttitudeOf::Npc(0),
+        Attitude::Friendly,
+        AttitudeTo::Player(1),
+        None,
+    )
+    .expect("friendly");
+    t.step(1);
+    assert!(talks(&mut t), "friendly toward 1: talks again");
 }

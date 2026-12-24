@@ -346,6 +346,7 @@ pub enum AttitudeTo {
 /// [`World::set_path`]: super::World::set_path
 /// [`World::set_attitude`]: super::World::set_attitude
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NpcCallError {
     /// No living NPC has that index.
     UnknownNpc,
