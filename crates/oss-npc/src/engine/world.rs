@@ -881,6 +881,14 @@ struct Move {
     fixed: Option<Pt>,
 }
 
+/// An attitude the host gave ([`World::set_attitude`]), until tick `until`.
+#[derive(Debug, Clone)]
+struct AttitudeOverride {
+    to: AttitudeTo,
+    attitude: Attitude,
+    until: Option<i64>,
+}
+
 #[derive(Debug, Clone)]
 struct PartState {
     hp: Option<i64>,
@@ -963,6 +971,9 @@ struct Npc {
     respawn_refused: bool,
     dash_done: bool,
     state_move: Option<Move>,
+    /// The host's attitudes ([`World::set_attitude`]), oldest first; a reset
+    /// or respawn clears them.
+    attitudes: Vec<AttitudeOverride>,
     // kept across resets
     dialog: BTreeMap<i64, Option<usize>>,
     dialog_opts: BTreeMap<i64, Vec<Opt>>,
@@ -1535,6 +1546,104 @@ impl World {
         self.queue(HostInput::Close(npc, pid, node));
     }
 
+    /// Puts living NPC `npc` in state `state` of its file (at the next step),
+    /// as an `on` transition does: a `state` event with `why` `host`, and the
+    /// state's movement from its start. A quest's `npc_state` action.
+    /// Refused, changing nothing, if no living NPC has that index or its
+    /// file has no such state.
+    pub fn set_state(&mut self, npc: usize, state: &str) -> Result<(), NpcCallError> {
+        let n = self
+            .npcs
+            .get(npc)
+            .filter(|n| n.alive)
+            .ok_or(NpcCallError::UnknownNpc)?;
+        if !list(n.d.get("behaviour").get("states"))
+            .iter()
+            .any(|s| sv(s.get("id")) == state)
+        {
+            return Err(NpcCallError::UnknownState);
+        }
+        self.queue(HostInput::State(npc, state.to_string()));
+        Ok(())
+    }
+
+    /// Sends living NPC `npc` along path place `path` (at the next step): it
+    /// flies to each point in turn, once, at its state's speed, in place of
+    /// its state's movement, and then moves as its state says again. A
+    /// skill's or phase's move, a later `set_path`, and a reset or respawn
+    /// end it. A quest's `npc_path` action. Refused, changing nothing, if no
+    /// living NPC has that index or no path place has that name.
+    pub fn set_path(&mut self, npc: usize, path: &str) -> Result<(), NpcCallError> {
+        if !self.npcs.get(npc).is_some_and(|n| n.alive) {
+            return Err(NpcCallError::UnknownNpc);
+        }
+        if self.places.kind(path) != Some("path") {
+            return Err(NpcCallError::UnknownPath);
+        }
+        self.queue(HostInput::Path(npc, path.to_string()));
+        Ok(())
+    }
+
+    /// Gives NPCs an attitude toward players (at the next step), in place of
+    /// their file's `attitude` for those players: `of` an NPC or every NPC
+    /// of a faction living then, `to` one player, a team or everyone, for
+    /// `ticks` ticks or until a reset or respawn. For each player the latest
+    /// attitude given that applies to them counts. An NPC turned friendly
+    /// toward a player forgets its threat on them. A quest's `npc_attitude`
+    /// action. Refused, changing nothing, if `of` names no living NPC by
+    /// index, or `ticks` is below 1.
+    pub fn set_attitude(
+        &mut self,
+        of: AttitudeOf,
+        attitude: Attitude,
+        to: AttitudeTo,
+        ticks: Option<i64>,
+    ) -> Result<(), NpcCallError> {
+        if let AttitudeOf::Npc(i) = of
+            && !self.npcs.get(i).is_some_and(|n| n.alive)
+        {
+            return Err(NpcCallError::UnknownNpc);
+        }
+        if ticks.is_some_and(|t| t < 1) {
+            return Err(NpcCallError::BadDuration);
+        }
+        self.queue(HostInput::Attitude(of, attitude, to, ticks));
+        Ok(())
+    }
+
+    /// NPC `i`'s attitude toward player `pid`: the latest the host gave that
+    /// applies to them and has not run out, else its file's.
+    fn attitude_for(&self, i: usize, pid: i64) -> Attitude {
+        let n = &self.npcs[i];
+        let freq = self.player(pid).map(|p| p.freq);
+        n.attitudes
+            .iter()
+            .rev()
+            .find(|a| {
+                a.until.is_none_or(|u| self.t < u)
+                    && match a.to {
+                        AttitudeTo::Everyone => true,
+                        AttitudeTo::Player(p) => p == pid,
+                        AttitudeTo::Team(f) => freq == Some(f),
+                    }
+            })
+            .map_or_else(
+                || Attitude::from_name(sv(n.d.get("attitude"))).unwrap_or(Attitude::Hostile),
+                |a| a.attitude,
+            )
+    }
+
+    /// Whether NPC `i` is of `faction`: its file's faction, bare when `i` is
+    /// the world's own pack's, or `<pack_id>/<faction>` for any pack.
+    fn of_faction(&self, i: usize, faction: &str) -> bool {
+        let own = sv(self.npcs[i].d.get("faction"));
+        if own.is_empty() {
+            return false;
+        }
+        let pack = self.npc_pack(i);
+        faction == format!("{pack}/{own}") || faction == self.flag_key(&pack, own)
+    }
+
     /// The players.
     pub fn players(&self) -> &[Player] {
         &self.players
@@ -2066,6 +2175,7 @@ impl World {
             want_spin: 0,
             moved: false,
             move_path_i: 0,
+            attitudes: Vec::new(),
         };
         // home needs the NPC's parameters, so resolve it with the NPC in place
         self.npcs.push(n.clone());
@@ -2163,6 +2273,7 @@ impl World {
         n.bark_last.clear();
         n.near.clear();
         n.mv = None;
+        n.attitudes.clear();
         n.last_telegraph = None;
         n.patrol = Patrol {
             i: 0,
@@ -2633,6 +2744,10 @@ fn tick(w: &mut World) {
     for inp in std::mem::take(&mut w.inputs) {
         apply(w, inp);
     }
+    let t = w.t;
+    for n in &mut w.npcs.held {
+        n.attitudes.retain(|a| a.until.is_none_or(|u| t < u));
+    }
     for f in std::mem::take(&mut w.fires) {
         if let Some(freq) = w
             .player(f.pid)
@@ -2955,6 +3070,68 @@ fn apply(w: &mut World, inp: HostInput) {
             }
         }
         HostInput::Signal(npc, name) => w.signals_next.push((npc, name)),
+        HostInput::State(npc, state) => {
+            let known = w.npcs.get(npc).is_some_and(|n| {
+                n.alive
+                    && list(n.d.get("behaviour").get("states"))
+                        .iter()
+                        .any(|s| sv(s.get("id")) == state)
+            });
+            if known {
+                enter_state(w, npc, &state, "host");
+            }
+        }
+        HostInput::Path(npc, path) => {
+            if w.npcs.get(npc).is_some_and(|n| n.alive) {
+                let speed = w
+                    .state_def(npc)
+                    .map_or(Value::Null, |s| s.get("speed").clone());
+                let mut s = BTreeMap::new();
+                s.insert("kind".to_string(), Value::Str("path".into()));
+                s.insert("path".to_string(), Value::Str(path));
+                if !speed.is_null() {
+                    s.insert("speed".to_string(), speed);
+                }
+                let n = &mut w.npcs[npc];
+                n.mv = Some(Move {
+                    s: Value::Dict(s),
+                    fixed: None,
+                });
+                n.move_path_i = 0;
+            }
+        }
+        HostInput::Attitude(of, attitude, to, ticks) => {
+            let until = ticks.map(|d| w.t + d);
+            let npcs: Vec<usize> = match &of {
+                AttitudeOf::Npc(i) => vec![*i],
+                AttitudeOf::Faction(f) => w
+                    .npcs
+                    .indexes()
+                    .into_iter()
+                    .filter(|&i| w.of_faction(i, f))
+                    .collect(),
+            };
+            for i in npcs {
+                if !w.npcs.get(i).is_some_and(|n| n.alive) {
+                    continue;
+                }
+                w.npcs[i].attitudes.push(AttitudeOverride {
+                    to,
+                    attitude,
+                    until,
+                });
+                if attitude == Attitude::Friendly {
+                    let gone: Vec<i64> = w.npcs[i]
+                        .threat
+                        .iter()
+                        .map(|(p, _)| *p)
+                        .filter(|&p| w.attitude_for(i, p) == Attitude::Friendly)
+                        .collect();
+                    // the tick drops or switches the target, with its events
+                    w.npcs[i].threat.retain(|(p, _)| !gone.contains(p));
+                }
+            }
+        }
         HostInput::Engage(i) => {
             if w.npcs
                 .get(i)
@@ -3154,7 +3331,7 @@ fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, da
         }
         mult = ppm(tp.get("mult"));
     }
-    if sv(d.get("attitude")) == "friendly" {
+    if w.attitude_for(i, pid) == Attitude::Friendly {
         blocked = true;
     }
     let armor = d.get("stats").get("armor");
@@ -3493,11 +3670,13 @@ fn update(w: &mut World, i: usize, signals: &[(Option<usize>, String)]) {
     let in_return = w.state_kind(i) == "return";
     // aggro
     let ar = iv(beh.get("aggro_radius"));
-    if sv(d.get("attitude")) == "hostile" && ar > 0 && w.npcs[i].threat.is_empty() && !in_return {
+    if ar > 0 && w.npcs[i].threat.is_empty() && !in_return {
         let mut best: Option<(i64, i64)> = None;
         let freq = iv(d.get("stats").get("freq"));
         for pid in w.living() {
-            if w.player(pid).is_some_and(|p| p.freq == freq) {
+            if w.player(pid).is_some_and(|p| p.freq == freq)
+                || w.attitude_for(i, pid) != Attitude::Hostile
+            {
                 continue;
             }
             let (x, y) = w.ppos(pid);
@@ -5273,7 +5452,7 @@ fn dialog_open(w: &mut World, i: usize, pid: i64) {
     if !n.alive
         || !dlg.truthy()
         || !dlg.get("node").truthy()
-        || sv(d.get("attitude")) == "hostile"
+        || w.attitude_for(i, pid) == Attitude::Hostile
         || !alive
     {
         return;

@@ -4,6 +4,19 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (host calls for a quest's npc_state, npc_path and npc_attitude)
+
+New calls on `World`, so a host can carry out these quest actions on a live NPC. Each refuses a bad call with an `NpcCallError` (`UnknownNpc`, `UnknownState`, `UnknownPath`, `BadDuration`) and changes nothing; an accepted one applies at the next step, as the other host calls do. A world that gets none of these calls runs as before, and the npc vectors pass unchanged.
+
+- **`World::set_state(npc, state)`**: the living NPC enters a state of its file, as an `on` transition does. A `state` event has `why` `host`, and the state's movement starts again from the beginning.
+- **`World::set_path(npc, path)`**: the living NPC flies along a path place once, at its state's speed, in place of its state's movement, then moves as its state says again. A skill's or phase's move, a later `set_path`, and a reset or respawn end it.
+- **`World::set_attitude(of, attitude, to, ticks)`**:
+  - `of` is `AttitudeOf::Npc(index)` or `AttitudeOf::Faction(name)`. A faction means its living NPCs; a bare faction is the world's own pack's, and `<pack_id>/<faction>` names one pack's, as a quest's `npc_attitude` faction is keyed.
+  - `attitude` is `Attitude::{Hostile, Neutral, Friendly}`.
+  - `to` is `AttitudeTo::{Player(pid), Team(freq), Everyone}`.
+  - `ticks` (1 or more) is a duration, or `None` for no limit; a reset or respawn ends it either way.
+  - It takes the place of the file's `attitude` for those players. A hostile NPC aggroes them and won't talk; a friendly one takes no damage from them and forgets its threat on them. For each player, the latest attitude that applies to them counts.
+
 ### oss-npc (several packs merged into one world: keys by the writing file's pack)
 
 **Breaking for struct literals (add `file_packs: BTreeMap::new()`).** `WorldOptions` is not `#[non_exhaustive]`, so code that builds one with a struct literal and no `..Default::default()` must add the new field. Nothing else changes for a world or quest engine without the map, and the npc vectors pass unchanged.

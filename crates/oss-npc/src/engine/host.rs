@@ -277,6 +277,99 @@ pub enum KillMode {
     NoRewards,
 }
 
+/// An NPC's attitude toward players ([`World::set_attitude`]), as its
+/// file's `attitude` is: a hostile NPC aggroes them and will not talk, a
+/// friendly one takes no damage from them, a neutral one does neither.
+///
+/// [`World::set_attitude`]: super::World::set_attitude
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attitude {
+    /// Aggroes the players within its `aggro_radius`, and will not talk.
+    Hostile,
+    /// Fights back when hit, aggroes no one.
+    Neutral,
+    /// Takes no damage from the players, aggroes no one.
+    Friendly,
+}
+
+impl Attitude {
+    /// Its name in a pack: `hostile`, `neutral` or `friendly`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Attitude::Hostile => "hostile",
+            Attitude::Neutral => "neutral",
+            Attitude::Friendly => "friendly",
+        }
+    }
+
+    /// The attitude a pack names, `None` for any other text.
+    pub fn from_name(name: &str) -> Option<Attitude> {
+        match name {
+            "hostile" => Some(Attitude::Hostile),
+            "neutral" => Some(Attitude::Neutral),
+            "friendly" => Some(Attitude::Friendly),
+            _ => None,
+        }
+    }
+}
+
+/// The NPCs [`World::set_attitude`] changes.
+///
+/// [`World::set_attitude`]: super::World::set_attitude
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttitudeOf {
+    /// The NPC with this index.
+    Npc(usize),
+    /// Every NPC of this faction, living now: a bare faction is the world's
+    /// own pack's ([`WorldOptions::pack_id`]); `<pack_id>/<faction>` names a
+    /// pack's in full, as an `npc_attitude` action's faction is keyed.
+    Faction(String),
+}
+
+/// Whom an attitude [`World::set_attitude`] gives applies to.
+///
+/// [`World::set_attitude`]: super::World::set_attitude
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttitudeTo {
+    /// One player.
+    Player(i64),
+    /// The players on this frequency.
+    Team(i64),
+    /// Every player.
+    Everyone,
+}
+
+/// Why [`World::set_state`], [`World::set_path`] or [`World::set_attitude`]
+/// refused a call; a refused call changes nothing.
+///
+/// [`World::set_state`]: super::World::set_state
+/// [`World::set_path`]: super::World::set_path
+/// [`World::set_attitude`]: super::World::set_attitude
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NpcCallError {
+    /// No living NPC has that index.
+    UnknownNpc,
+    /// The NPC's file has no state with that id.
+    UnknownState,
+    /// No path place has that name.
+    UnknownPath,
+    /// A duration below 1 tick.
+    BadDuration,
+}
+
+impl std::fmt::Display for NpcCallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            NpcCallError::UnknownNpc => "no living NPC has that index",
+            NpcCallError::UnknownState => "the NPC has no state with that id",
+            NpcCallError::UnknownPath => "no path place has that name",
+            NpcCallError::BadDuration => "a duration must be 1 tick or more",
+        })
+    }
+}
+
+impl std::error::Error for NpcCallError {}
+
 /// A host call, applied at the start of the next tick.
 #[derive(Debug, Clone)]
 pub(super) enum HostInput {
@@ -298,4 +391,7 @@ pub(super) enum HostInput {
     Open(usize, i64),
     Pick(usize, i64, i64, i64),
     Close(usize, i64, Option<i64>),
+    State(usize, String),
+    Path(usize, String),
+    Attitude(AttitudeOf, Attitude, AttitudeTo, Option<i64>),
 }
