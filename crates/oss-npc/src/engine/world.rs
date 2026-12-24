@@ -1098,6 +1098,8 @@ pub struct World {
     places: Places,
     rng: Rng,
     pack_id: String,
+    /// Pack path to pack id, for a merged pack ([`WorldOptions::file_packs`]).
+    file_packs: BTreeMap<String, String>,
     max_npcs: i64,
     emits_npc: i64,
     emits_arena: i64,
@@ -1141,7 +1143,7 @@ impl World {
     /// `opts`, so spawners and settings are checked against the same arena
     /// the world runs in.
     pub fn new(pack: &NpcPack, cx: &CheckContext, opts: WorldOptions) -> Result<World, WorldError> {
-        if !is_pack_id(&opts.pack_id) {
+        if !is_pack_id(&opts.pack_id) || !opts.file_packs.values().all(|p| is_pack_id(p)) {
             return Err(WorldError::BadPackId);
         }
         let mut cx = cx.clone();
@@ -1176,6 +1178,7 @@ impl World {
             },
             rng: Rng::new(opts.seed),
             pack_id: opts.pack_id,
+            file_packs: opts.file_packs,
             max_npcs: z.max_per_arena.min(64).min(z.max_per_zone.min(256)),
             emits_npc: z.emits_per_npc,
             emits_arena: z.emits_per_arena,
@@ -1264,6 +1267,7 @@ impl World {
         let opts = WorldOptions {
             seed,
             pack_id,
+            file_packs: BTreeMap::new(),
             zone: ZoneLimits {
                 max_per_arena: zget("MaxPerArena", 24),
                 max_per_zone: zget("MaxPerZone", 64),
@@ -5161,9 +5165,33 @@ fn move_step(w: &mut World, i: usize, mv: &mut Move) -> bool {
 
 // ---- dialogue
 
-fn player_ctx<'a>(w: &'a mut World, pid: i64) -> impl FnMut(&str, &str) -> Cv + 'a {
+impl World {
+    /// The pack of NPC `i`'s file ([`WorldOptions::file_packs`]).
+    fn npc_pack(&self, i: usize) -> String {
+        let id = self.npcs.get(i).map_or("", |n| n.id.as_str());
+        self.file_packs
+            .get(&format!("server/npcs/{id}.npc.toml"))
+            .unwrap_or(&self.pack_id)
+            .clone()
+    }
+
+    /// The key of flag `flag` of pack `pack`: bare for the world's own
+    /// pack, `<pack>/<flag>` for another.
+    fn flag_key(&self, pack: &str, flag: &str) -> String {
+        if pack == self.pack_id {
+            flag.to_string()
+        } else {
+            format!("{pack}/{flag}")
+        }
+    }
+}
+
+/// A dialogue condition's player terms, for player `pid` talking to NPC `i`:
+/// a bare faction and flag are the NPC's pack's.
+fn player_ctx<'a>(w: &'a mut World, pid: i64, i: usize) -> impl FnMut(&str, &str) -> Cv + 'a {
+    let pack_id = w.npc_pack(i);
     move |name: &str, arg: &str| {
-        let pack_id = w.pack_id.clone();
+        let flag = w.flag_key(&pack_id, arg);
         let Some(p) = w.players.iter().find(|p| p.pid == pid) else {
             return Cv::B(false);
         };
@@ -5179,7 +5207,7 @@ fn player_ctx<'a>(w: &'a mut World, pid: i64) -> impl FnMut(&str, &str) -> Cv + 
                 };
                 Cv::N(*p.standing.get(&key).unwrap_or(&0))
             }
-            "flag" => Cv::B(p.flags.contains(arg)),
+            "flag" => Cv::B(p.flags.contains(&flag)),
             "title" => Cv::B(p.titles.contains(arg)),
             "world" => Cv::B(w.world_flags.contains(arg)),
             "quest" => Cv::S(p.quests.get(arg).cloned().unwrap_or_else(|| "none".into())),
@@ -5207,7 +5235,7 @@ fn send_node(w: &mut World, i: usize, pid: i64, node_id: &str) {
     let nd = &nodes[k];
     let mut opts = Vec::new();
     for o in list(nd.get("options")) {
-        let ok = o.get("if").is_null() || evaluate(sv(o.get("if")), &mut player_ctx(w, pid));
+        let ok = o.get("if").is_null() || evaluate(sv(o.get("if")), &mut player_ctx(w, pid, i));
         opts.push(Opt {
             text: subst(w, i, pid, sv(o.get("text"))),
             enabled: ok,
@@ -5293,7 +5321,8 @@ fn dialog_pick(w: &mut World, i: usize, pid: i64, node: i64, option: i64) {
         let arg = sv(o.get("arg")).to_string();
         let count = iv(o.get("count"));
         let amount = iv(o.get("amount"));
-        let pack_id = w.pack_id.clone();
+        let pack_id = w.npc_pack(i);
+        let flag = w.flag_key(&pack_id, &arg);
         let xs = ppm(&w.std("XpScale"));
         match doing.as_str() {
             "give_xp" => {
@@ -5312,10 +5341,10 @@ fn dialog_pick(w: &mut World, i: usize, pid: i64, node: i64, option: i64) {
                 if let Some(p) = w.player_mut(pid) {
                     match doing.as_str() {
                         "set_flag" => {
-                            p.flags.insert(arg.clone());
+                            p.flags.insert(flag);
                         }
                         "clear_flag" => {
-                            p.flags.remove(&arg);
+                            p.flags.remove(&flag);
                         }
                         "give_item" => *p.items.entry(arg.clone()).or_insert(0) += count,
                         "take_item" => {

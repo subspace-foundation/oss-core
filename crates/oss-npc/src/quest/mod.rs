@@ -358,6 +358,8 @@ pub struct Engine {
     /// The arena's spectator frequency (npc 0.17.0): no one on it is a party mate.
     spec_freq: i64,
     pack: String,
+    /// Pack path to pack id, for a merged pack ([`Engine::set_file_packs`]).
+    file_packs: Map<String, String>,
     rng: Rng,
     scripts: Box<dyn Scripts>,
     quests: Map<String, Rc<J>>,

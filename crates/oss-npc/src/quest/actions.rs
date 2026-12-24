@@ -175,6 +175,7 @@ impl Engine {
         let day = self.day();
         let kind = s(&x["do"]);
         let amount = n(&x["amount"]);
+        let self_flag = self.flag_key(a, s(&x["flag"]));
         let Some(p) = self.players.get_mut(&pid) else {
             return;
         };
@@ -183,7 +184,7 @@ impl Engine {
                 let Some(flags) = p.data["flags"].as_array_mut() else {
                     return;
                 };
-                let flag = &x["flag"];
+                let flag = &J::from(self_flag);
                 let set = kind != "clear_flag";
                 if flags.contains(flag) == set {
                     return;
@@ -221,7 +222,7 @@ impl Engine {
                 self.emit("item", json!({"pid":pid,"item":item,"count":count}))
             }
             "standing" => {
-                let faction = self.faction(s(&x["faction"]));
+                let faction = self.faction(a, s(&x["faction"]));
                 let Some(p) = self.players.get_mut(&pid) else {
                     return;
                 };
