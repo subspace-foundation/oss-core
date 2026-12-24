@@ -4,6 +4,18 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc (several packs merged into one world: keys by the writing file's pack)
+
+**Breaking for struct literals (add `file_packs: BTreeMap::new()`).** `WorldOptions` is not `#[non_exhaustive]`, so code that builds one with a struct literal and no `..Default::default()` must add the new field. Nothing else changes for a world or quest engine without the map, and the npc vectors pass unchanged.
+
+- **`WorldOptions::file_packs`**: pack path (such as `server/npcs/drone.npc.toml`) to pack id, for a world whose pack is several packs merged. A path not in it is `pack_id`'s. A value that is not a pack id is `WorldError::BadPackId`. An NPC's dialogue keys a bare faction and flag by the pack of the NPC's file, in its `standing:` and `flag:` conditions and its `standing`, `set_flag` and `clear_flag` actions. A dialogue `action` event keeps its bare `arg` and names the NPC, so a host keys what it mirrors by that NPC's pack.
+- **`quest::Engine::set_file_packs(map)`**: the same map for the quest engine, so the `run_quest` input is unchanged. It refuses a value that is not a pack id and changes nothing. A quest keys a bare faction and flag by the pack of its file (`server/quests/<id>.quest.toml`), in its conditions, its `standing`, `set_flag`, `clear_flag` and `unlock` rewards, and the faction of its `npc_attitude` actions. `dialogue_condition` has no quest file, so its bare names are the input's `pack_id`'s.
+- **Key forms:**
+  - a standing is `<pack_id>/<faction>`, as before;
+  - a flag, or an `npc_attitude` faction, of the world's own `pack_id` stays bare, as before;
+  - another pack's is `<pack_id>/<name>`, in the player data a host gives and in the events it reads back.
+- Quest state is not keyed by the engine: a quest's id is its file's stem, so ids are unique in a merged pack, and a host keys a quest's state by the pack of its file.
+
 ### oss-proto (extension-packet 0.18.0: staff levels)
 
 **New on the wire, and breaking for struct literals (add `staff_levels: false`).** `Capabilities` is not `#[non_exhaustive]`, so code that builds one with a struct literal and no `..Default::default()` must add the new field. The spec's `extension-packet` vectors are vendored at 0.18.0 (`decode.json`, `encode.json` and the new `staff-levels.json`) and pass.

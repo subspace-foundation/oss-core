@@ -44,6 +44,7 @@ options = [
   {{ text = "Help the dock.", do = "standing", arg = "dock", amount = 10 }},
   {{ text = "Pleased to meet you.", do = "set_flag", arg = "met_captain" }},
   {{ text = "The dock's own run.", go = "root", if = "flag:met_captain and standing:dock >= 10", else_text = "Not yet." }},
+  {{ text = "Forget we met.", do = "clear_flag", arg = "met_captain" }},
 ]
 "#
     )
@@ -184,6 +185,31 @@ fn the_host_gives_each_pack_s_standing_and_flags_under_its_key() {
     t.step();
     assert!(t.gated(0));
     assert!(!t.gated(1));
+}
+
+#[test]
+fn another_pack_s_npc_clears_only_its_own_flag() {
+    let mut t = T {
+        w: world(true),
+        t: 1,
+    };
+    t.w.set_player_data(
+        1,
+        data(
+            &["met_captain", "example.reef/met_captain"],
+            &[("example.harbour/dock", 10), ("example.reef/dock", 10)],
+        ),
+    );
+    t.step();
+    assert!(t.gated(0));
+    assert!(t.gated(1));
+    // the reef's captain clears the reef's met_captain, not the harbour's
+    t.pick(1, 3);
+    assert!(!t.gated(1));
+    assert!(t.gated(0));
+    // and the harbour's captain the harbour's
+    t.pick(0, 3);
+    assert!(!t.gated(0));
 }
 
 #[test]

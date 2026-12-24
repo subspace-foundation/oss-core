@@ -140,6 +140,12 @@ impl Engine {
                 "signal" => self.next.push(json!({"ev":"signal","name":x["name"]})),
                 "banner" | "message" => row["text"] = self.subst(a, &x["text"]),
                 "despawn" | "npc_path" | "npc_state" | "bark" | "npc_attitude" => {
+                    // a faction is the quest's pack's, keyed as a flag is
+                    if kind == "npc_attitude"
+                        && let Some(f) = x["faction"].as_str()
+                    {
+                        row["faction"] = self.flag_key(a, f).into();
+                    }
                     if s(&x["npc"]).starts_with('@') {
                         let index = a.refs.get(s(&x["npc"])).copied();
                         row["index"] = json!(index);

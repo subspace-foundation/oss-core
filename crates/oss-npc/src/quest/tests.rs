@@ -2563,3 +2563,84 @@ fn set_file_packs_refuses_a_value_that_is_not_a_pack_id() {
     engine.step([Trigger::Attach { pid: 1 }, Trigger::HitTaken { pid: 1 }]);
     assert_eq!(flags_and_standing(&engine, 1).0, ["met_captain"]);
 }
+
+/// [`two_pack_engine`]'s two quests with `stage` as their one stage's body,
+/// the reef's quest from the reef pack.
+fn two_pack_stage(stage: &str) -> Engine {
+    let quest = |id: &str| {
+        format!(
+            "format=1\nid=\"{id}\"\nname=\"Dock run\"\nstart={{on=\"attach\"}}\n[[stage]]\nid=\"one\"\n{stage}"
+        )
+    };
+    let mut engine = Engine::new(&json!({
+        "pack_id": "example.harbour",
+        "files": {
+            "server/quests/harbour-run.quest.toml": quest("harbour-run"),
+            "server/quests/reef-run.quest.toml": quest("reef-run"),
+        },
+        "players": [{"pid": 1}],
+    }))
+    .unwrap();
+    engine
+        .set_file_packs(Map::from([(
+            "server/quests/reef-run.quest.toml".to_string(),
+            "example.reef".to_string(),
+        )]))
+        .unwrap();
+    engine
+}
+
+#[test]
+fn two_packs_quests_clear_and_unlock_their_own_flags() {
+    let mut engine = two_pack_stage(
+        r#"goals=[{id="g",on="hit_taken"}]
+[rewards]
+on_complete=[{do="clear_flag",flag="met_captain"},{do="unlock",flag="dock_gate"}]"#,
+    );
+    assert!(engine.set_player_data(
+        1,
+        &json!({"flags": ["met_captain", "example.reef/met_captain", "example.other/met_captain"]}),
+    ));
+    engine.step([Trigger::Attach { pid: 1 }, Trigger::HitTaken { pid: 1 }]);
+    assert_eq!(
+        flags_and_standing(&engine, 1).0,
+        [
+            "dock_gate",
+            "example.other/met_captain",
+            "example.reef/dock_gate"
+        ]
+    );
+    let flag_events: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .filter(|e| e["ev"] == "flag")
+        .map(|e| json!([e["flag"], e["set"]]))
+        .collect();
+    assert_eq!(
+        flag_events,
+        [
+            json!(["met_captain", false]),
+            json!(["dock_gate", true]),
+            json!(["example.reef/met_captain", false]),
+            json!(["example.reef/dock_gate", true]),
+        ]
+    );
+}
+
+#[test]
+fn an_npc_attitude_by_faction_names_the_quest_s_own_pack_s_faction() {
+    let mut engine = two_pack_stage(
+        r#"rules=[{on="hit_taken",do=[{do="npc_attitude",faction="dock",attitude="hostile"}]}]"#,
+    );
+    engine.step([Trigger::Attach { pid: 1 }, Trigger::HitTaken { pid: 1 }]);
+    // the attempts in start order: the harbour's quest, then the reef's
+    let factions: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .filter(|e| e["ev"] == "action" && e["do"] == "npc_attitude")
+        .map(|e| e["faction"].clone())
+        .collect();
+    assert_eq!(factions, [json!("dock"), json!("example.reef/dock")]);
+}

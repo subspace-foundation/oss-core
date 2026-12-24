@@ -28,8 +28,10 @@ impl Engine {
     /// a bare faction and flag, in its conditions and rewards, by the pack
     /// of its file: a standing as `<pack_id>/<faction>`, a flag bare for the
     /// input's `pack_id` and as `<pack_id>/<flag>` for any other pack, in the
-    /// players' data and in the events. Fails, changing nothing, if a value
-    /// is not a pack id.
+    /// players' data and in the events. The faction an `npc_attitude` action
+    /// names is keyed as a flag is, in its `action` event, so the host turns
+    /// only that pack's NPCs of the faction. Fails, changing nothing, if a
+    /// value is not a pack id.
     pub fn set_file_packs(&mut self, file_packs: Map<String, String>) -> Result<(), &'static str> {
         if !file_packs
             .values()
@@ -53,8 +55,9 @@ impl Engine {
             format!("{}/{arg}", self.quest_pack(a))
         }
     }
-    /// The key of `a`'s quest's flag `flag`: bare for the input's own pack,
-    /// `<pack_id>/<flag>` for another.
+    /// The key of `a`'s quest's flag `flag`, or of the faction an
+    /// `npc_attitude` names: bare for the input's own pack, `<pack_id>/<name>`
+    /// for another.
     pub(super) fn flag_key(&self, a: &Attempt, flag: &str) -> String {
         let pack = self.quest_pack(a);
         if pack == self.pack {
@@ -63,7 +66,9 @@ impl Engine {
             format!("{pack}/{flag}")
         }
     }
-    /// Evaluate a checked dialogue condition outside an attempt.
+    /// Evaluate a checked dialogue condition outside an attempt. It has no
+    /// quest file, so a bare faction or flag in it is the input's `pack_id`'s
+    /// whatever [`Engine::set_file_packs`] says.
     pub fn dialogue_condition(&mut self, text: &str, pid: i64) -> bool {
         self.condition(
             text,
