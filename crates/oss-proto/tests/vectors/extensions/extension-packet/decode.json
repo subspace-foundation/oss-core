@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.13.0",
+  "spec_version": "0.18.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -1736,6 +1736,87 @@
       ]
     },
     {
+      "id": "decode-caps-personal-packs-hud-style",
+      "description": "CAPS offering personal_packs with scopes hud_style then all, in that preference order (since 0.15.0).",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010a02020100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "hud_style",
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-personal-packs-hud-style",
+      "description": "CAPS_ACK granting personal_packs with scope hud_style.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff060001010a010200",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "personal_packs": [
+                "hud_style"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-personal-packs-hud-style-beside-unknown",
+      "description": "An unknown scope id (0x03) beside hud_style is dropped; hud_style remains.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff08000101010a02030200",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "hud_style"
+              ]
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
       "id": "decode-ack-personal-packs-unknown-scope",
       "description": "CAPS_ACK granting a scope the client does not know.",
       "section": "caps_ack-s2c-0x02",
@@ -2116,12 +2197,12 @@
       ]
     },
     {
-      "id": "decode-unknown-msg-0x1f",
-      "description": "msg 0x1f is not assigned.",
+      "id": "decode-unknown-msg-0x20",
+      "description": "msg 0x20 is not assigned.",
       "section": "unknown-proto-and-msg",
       "op": "decode",
       "input": {
-        "bytes_hex": "40011f00ffff0000",
+        "bytes_hex": "40012000ffff0000",
         "via": "datagram"
       },
       "expect": {
@@ -2643,6 +2724,310 @@
       "op": "decode",
       "input": {
         "bytes_hex": "40010100ffff07000101010f010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels",
+      "description": "STAFF_LEVELS, the worked example: a full list, pid 5 a sysop and pid 42 a mod.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff0a00000102000500032a0001",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": true,
+            "entries": [
+              {
+                "pid": 5,
+                "level": 3
+              },
+              {
+                "pid": 42,
+                "level": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-staff-levels-full-empty",
+      "description": "A full list with no entry: nobody in the arena is shown as staff.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff040000010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": true,
+            "entries": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-staff-levels-update",
+      "description": "An update: pid 7 is now an smod, and pid 5 is shown as none.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff0a0000000200070002050000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": false,
+            "entries": [
+              {
+                "pid": 7,
+                "level": 2
+              },
+              {
+                "pid": 5,
+                "level": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-staff-levels-trailing",
+      "description": "Bytes after the last entry are ignored.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff09000001010005000300ff",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": true,
+            "entries": [
+              {
+                "pid": 5,
+                "level": 3
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-staff-levels-version",
+      "description": "version 1 is malformed.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff070001010100050003",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-version-short",
+      "description": "version 1 is malformed even in a body too short for the rest.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff02000101",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-full-2",
+      "description": "full 2 is malformed.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff070000020100050003",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-level-4",
+      "description": "Level 4 is malformed.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff070000010100050004",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-pid-twice",
+      "description": "A pid that comes twice in one body is malformed, whatever its levels.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff0a0000000200050003050001",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-truncated-count",
+      "description": "A body that ends before count is truncated.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff0300000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-truncated-entries",
+      "description": "count 2 with one entry is truncated.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f00ffff070000010200050003",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-staff-levels-on-pack-idx",
+      "description": "STAFF_LEVELS is a control message: on pack_idx 0 it is bad_pack_idx.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40011f000000070000010100050003",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-staff-levels",
+      "description": "CAPS offering staff_levels.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0600010101110000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "staff_levels": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-ack-staff-levels",
+      "description": "CAPS_ACK granting staff_levels.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff05000101110000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "staff_levels": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-staff-levels-with-value",
+      "description": "staff_levels takes no value: value_len 1 is malformed.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010111010000",
         "via": "datagram"
       },
       "expect": {

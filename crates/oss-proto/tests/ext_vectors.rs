@@ -25,8 +25,9 @@ use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, HudPolicy, Message, PackEntry, PackList,
-    PackListAdd, PackListBuilder, PackSignature, ShipSprite, ShipVisual, Via, check_ack,
-    compression, hud_policy, personal_scope, transport, transport_limits,
+    PackListAdd, PackListBuilder, PackSignature, ShipSprite, ShipVisual, StaffEntry, StaffLevels,
+    StaffList, Via, check_ack, compression, hud_policy, personal_scope, split_staff_levels,
+    staff_tag, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -57,7 +58,10 @@ where
 
 const COMPRESSION_NAMES: &[(u8, &str)] = &[(compression::ZSTD, "zstd")];
 const TRANSPORT_NAMES: &[(u8, &str)] = &[(transport::QUIC, "quic")];
-const SCOPE_NAMES: &[(u8, &str)] = &[(personal_scope::ALL, "all")];
+const SCOPE_NAMES: &[(u8, &str)] = &[
+    (personal_scope::ALL, "all"),
+    (personal_scope::HUD_STYLE, "hud_style"),
+];
 
 fn names(ids: &[u8], table: &[(u8, &str)]) -> Value {
     ids.iter()
@@ -87,6 +91,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.animated_banners, "animated_banners"),
         (c.hud_layout, "hud_layout"),
         (c.pack_signatures, "pack_signatures"),
+        (c.staff_levels, "staff_levels"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -135,6 +140,7 @@ fn caps_from(v: &Value) -> Capabilities {
                 "animated_banners",
                 "hud_layout",
                 "pack_signatures",
+                "staff_levels",
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -163,6 +169,7 @@ fn caps_from(v: &Value) -> Capabilities {
         animated_banners: flag("animated_banners"),
         hud_layout: flag("hud_layout"),
         pack_signatures: flag("pack_signatures"),
+        staff_levels: flag("staff_levels"),
     }
 }
 
@@ -350,6 +357,18 @@ fn frame_json(f: &Frame) -> Value {
                 "personal_styles": p.personal_styles,
             }),
         ),
+        Message::StaffLevels(m) => (
+            "staff_levels",
+            json!({
+                "version": m.version,
+                "full": m.full,
+                "entries": m
+                    .entries
+                    .iter()
+                    .map(|e| json!({ "pid": e.pid, "level": e.level }))
+                    .collect::<Vec<_>>(),
+            }),
+        ),
         Message::ShipVisual(s) => (
             "ship_visual",
             json!({
@@ -417,6 +436,19 @@ fn frame_from(v: &Value) -> Frame {
             version: num(&b["version"]),
             pack_slots: num(&b["pack_slots"]),
             personal_styles: b["personal_styles"].as_bool().unwrap(),
+        }),
+        "staff_levels" => Message::StaffLevels(StaffLevels {
+            version: num(&b["version"]),
+            full: b["full"].as_bool().unwrap(),
+            entries: b["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| StaffEntry {
+                    pid: num(&e["pid"]),
+                    level: num(&e["level"]),
+                })
+                .collect(),
         }),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
@@ -1011,6 +1043,34 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
                 })
             })
         }
+        ("extension-packet", "staff_levels") => {
+            let granted = input["granted"].as_bool().unwrap();
+            let show = input.get("show").is_none_or(|v| v.as_bool().unwrap());
+            let mut list = StaffList::new();
+            for step in input["steps"].as_array().unwrap() {
+                if let Some(f) = step.get("frame") {
+                    if granted {
+                        list.apply_datagram(&hex(f.as_str().unwrap()));
+                    }
+                } else if step.get("enter").is_some() {
+                    list.enter();
+                } else if let Some(pid) = step.get("leave") {
+                    list.leave(num(pid));
+                } else {
+                    panic!("unknown staff_levels step {step}");
+                }
+            }
+            let mut out = Map::new();
+            if granted && show {
+                for (pid, level) in list.iter() {
+                    out.insert(
+                        pid.to_string(),
+                        json!(staff_tag(level).unwrap().to_string()),
+                    );
+                }
+            }
+            Value::Object(out)
+        }
         ("extension-packet", "assemble_pack_list") => {
             let via = Via::Datagram {
                 max_frame: input.get("max_frame").map_or(480, num),
@@ -1354,7 +1414,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &[
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
-            "0.13.", "0.17.",
+            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2.", "0.3."],
@@ -1461,11 +1521,102 @@ fn hud_policy_datagrams() {
         hex("40011e00ffff040000ff0301")
     );
     assert_eq!(
-        Frame::decode(&hex("40011f00ffff0000"), Via::DATAGRAM)
+        Frame::decode(&hex("40012000ffff0000"), Via::DATAGRAM)
             .unwrap_err()
             .code(),
         "unknown_msg"
     );
+}
+
+#[test]
+fn extension_packet_staff_levels() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/staff-levels.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 16);
+}
+
+fn staff(pid: u16, level: u8) -> StaffEntry {
+    StaffEntry { pid, level }
+}
+
+fn staff_body(f: &Frame) -> &StaffLevels {
+    match &f.message {
+        Message::StaffLevels(m) => m,
+        other => panic!("not STAFF_LEVELS: {other:?}"),
+    }
+}
+
+#[test]
+fn staff_levels_split() {
+    // An empty full list is one empty full frame; an empty update is none.
+    let empty = split_staff_levels(&[], true, 480).unwrap();
+    assert_eq!(empty.len(), 1);
+    assert!(staff_body(&empty[0]).full && staff_body(&empty[0]).entries.is_empty());
+    assert_eq!(
+        empty[0].encode(Via::DATAGRAM).unwrap(),
+        hex("40011f00ffff040000010000")
+    );
+    assert!(split_staff_levels(&[], false, 480).unwrap().is_empty());
+
+    // The worked example fits one frame.
+    let one = split_staff_levels(&[staff(5, 3), staff(42, 1)], true, 480).unwrap();
+    assert_eq!(
+        one.iter()
+            .map(|f| f.encode(Via::DATAGRAM).unwrap())
+            .collect::<Vec<_>>(),
+        vec![hex("40011f00ffff0a00000102000500032a0001")]
+    );
+
+    // 12 bytes before the entries, 3 per entry: a 21-byte frame holds 3.
+    let list: Vec<StaffEntry> = (1..=7).map(|p| staff(p, 1)).collect();
+    let frames = split_staff_levels(&list, true, 21).unwrap();
+    assert_eq!(frames.len(), 3);
+    let mut client = StaffList::new();
+    client.enter();
+    for (i, f) in frames.iter().enumerate() {
+        let bytes = f.encode(Via::Datagram { max_frame: 21 }).unwrap();
+        assert!(bytes.len() <= 21);
+        assert_eq!(staff_body(f).full, i == 0);
+        assert!(client.apply_datagram(&bytes));
+    }
+    assert_eq!(client.iter().count(), 7);
+    let updates = split_staff_levels(&list, false, 21).unwrap();
+    assert!(updates.iter().all(|f| !staff_body(f).full));
+
+    // A frame too small for one entry, a bad level or a pid twice.
+    assert_eq!(
+        split_staff_levels(&[staff(1, 1)], true, 12),
+        Err(ExtError::Oversize)
+    );
+    assert!(matches!(
+        split_staff_levels(&[staff(1, 4)], true, 480),
+        Err(ExtError::Malformed(_))
+    ));
+    assert!(matches!(
+        split_staff_levels(&[staff(1, 1), staff(1, 2)], false, 480),
+        Err(ExtError::Malformed(_))
+    ));
+}
+
+#[test]
+fn staff_list_tags() {
+    let mut list = StaffList::new();
+    list.apply(&StaffLevels {
+        version: 0,
+        full: true,
+        entries: vec![staff(5, 3), staff(9, 2), staff(42, 1)],
+    });
+    assert_eq!(
+        (list.tag(5), list.tag(9), list.tag(42), list.tag(1)),
+        (Some('Z'), Some('S'), Some('M'), None)
+    );
+    list.leave(9);
+    assert_eq!(list.level(9), 0);
+    list.enter();
+    assert_eq!(list.iter().count(), 0);
+    assert!(!list.apply_datagram(&hex("40011e00ffff040000bf0301")));
 }
 
 #[test]
@@ -1474,7 +1625,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 134);
+    assert_eq!(n, 152);
 }
 
 #[test]
@@ -1483,7 +1634,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 44);
+    assert_eq!(n, 50);
 }
 
 #[test]
