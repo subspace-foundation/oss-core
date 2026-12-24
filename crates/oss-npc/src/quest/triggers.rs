@@ -358,7 +358,11 @@ impl Engine {
                 self.emit("join", json!({"inst":a.id,"pid":m}))
             }
         }
-        for &m in self.balls.values().filter_map(|(_, c)| c.as_ref()) {
+        // npc 0.26.0: one tick of `carried` per carrier, however many balls
+        // or flags they carry
+        let carriers: std::collections::BTreeSet<_> =
+            self.balls.values().filter_map(|(_, c)| *c).collect();
+        for m in carriers {
             if a.members.contains(&m) {
                 a.stats.entry(m).or_default()[2] += 1
             }

@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 191);
+    assert_eq!(cases.len(), 221);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -2114,6 +2114,184 @@ fn an_arena_flag_carried_into_to_counts_until_its_carrier_loses_it() {
         assert!(
             completes(&mut engine, Trigger::FlagPickup { pid: 1, flag }),
             "carried again after {loss:?}"
+        );
+    }
+}
+
+/// Steps `engine` up to `ticks` times with no trigger; whether a quest
+/// completed on one of them.
+fn completes_within(engine: &mut Engine, ticks: usize) -> bool {
+    events(engine);
+    (0..ticks).any(|_| {
+        engine.step(Vec::<Trigger>::new());
+        events(engine).iter().any(|e| e["ev"] == "complete")
+    })
+}
+
+#[test]
+fn a_flag_lost_ends_any_carry_of_the_flag_and_fires_nothing_on_the_live_host_api() {
+    // npc 0.26.0: for an arena flag and a spawned one (flag 1)
+    for flag in [ARENA_FLAG + 2, 1] {
+        // it ends the carry, even when it names another player
+        let mut engine = grab_engine(r#"on="ball_carry",to="home""#);
+        engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+        engine.step([Trigger::FlagLost { pid: 2, flag }]);
+        engine.set_position(1, 40, 40);
+        assert!(!completes_within(&mut engine, 3), "flag {flag}");
+        assert!(
+            completes(&mut engine, Trigger::FlagPickup { pid: 1, flag }),
+            "carried again: flag {flag}"
+        );
+        // and it is no drop, even inside the goal's area
+        let mut engine = grab_engine(r#"on="flag_drop",at="home""#);
+        engine.set_position(1, 40, 40);
+        engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+        assert!(
+            !completes(&mut engine, Trigger::FlagLost { pid: 1, flag }),
+            "flag {flag}"
+        );
+        assert!(
+            completes(&mut engine, Trigger::FlagDrop { pid: 1, flag }),
+            "flag {flag}"
+        );
+    }
+    // naming a ball's index, or the arena flag of an arena ball's id, it
+    // ends no ball's carry (the carrier stays outside `to`, so the attempt
+    // and its spawns go on)
+    let mut engine = grab_engine(r#"on="ball_carry",to="home""#);
+    engine.step([
+        Trigger::BallCarry { pid: 1, ball: 0 },
+        Trigger::BallCarry {
+            pid: 1,
+            ball: ARENA_BALL + 3,
+        },
+        Trigger::FlagLost { pid: 1, flag: 0 },
+        Trigger::FlagLost {
+            pid: 1,
+            flag: ARENA_FLAG + 3,
+        },
+    ]);
+    assert_eq!(engine.balls.get(&0).map(|b| b.1), Some(Some(1)));
+    assert_eq!(
+        engine.balls.get(&(ARENA_BALL + 3)).map(|b| b.1),
+        Some(Some(1))
+    );
+}
+
+#[test]
+fn an_arena_flag_counts_for_sustain_and_carried_until_its_carrier_leaves() {
+    // npc 0.25.0: a sustain counts an arena flag's carrier inside `to`
+    let flag = ARENA_FLAG + 4;
+    let mut engine = grab_engine(r#"on="ball_carry",to="home",sustain=1"#);
+    engine.set_position(1, 40, 40);
+    engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+    assert!(completes_within(&mut engine, 300));
+    // so does `carried`
+    let mut engine = grab_engine(r#"on="enter",region="home",if="carried > 0""#);
+    engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+    engine.set_position(1, 40, 40);
+    assert!(completes_within(&mut engine, 2));
+    let mut engine = grab_engine(r#"on="enter",region="home",if="carried > 0""#);
+    engine.set_position(1, 40, 40);
+    assert!(!completes_within(&mut engine, 2));
+    // leaving the arena ends the carry
+    let mut engine = grab_engine(r#"on="ball_carry",to="home""#);
+    engine.step([Trigger::FlagPickup { pid: 1, flag }]);
+    assert_eq!(engine.balls.get(&flag).map(|b| b.1), Some(Some(1)));
+    engine.step([Trigger::LeaveArena { pid: 1 }]);
+    assert_eq!(engine.balls.get(&flag).map(|b| b.1), Some(None));
+}
+
+#[test]
+fn carried_counts_a_carrier_of_two_flags_once_on_the_live_host_api() {
+    // npc 0.26.0: about 0.08 s of carrying two flags is about 0.08 s
+    for (cond, met) in [("carried > 0.12", false), ("carried > 0.05", true)] {
+        let mut engine = grab_engine(&format!(r#"on="enter",region="home",if="{cond}""#));
+        engine.step([
+            Trigger::FlagPickup {
+                pid: 1,
+                flag: ARENA_FLAG + 1,
+            },
+            Trigger::FlagPickup { pid: 1, flag: 1 },
+        ]);
+        for _ in 0..7 {
+            engine.step(Vec::<Trigger>::new());
+        }
+        engine.set_position(1, 40, 40);
+        assert_eq!(completes_within(&mut engine, 1), met, "{cond}");
+    }
+}
+
+/// The accepted vector `id`'s input and expected result.
+fn vector(id: &str) -> (J, J) {
+    let (_, case) = quest_vectors()
+        .into_iter()
+        .find(|(i, _)| i == id)
+        .unwrap_or_else(|| panic!("no vector {id}"));
+    (case["input"].clone(), case["expect"]["ok"].clone())
+}
+
+#[test]
+fn an_arena_flag_entry_moves_only_its_flag_in_run_quest() {
+    // as the npc 0.26.0 model reads it: a stray `ball` on an arena flag's
+    // entry is no ball, so arena ball 2's carry survives the drop and the
+    // loss of arena flag 2
+    for (id, entry) in [
+        ("arena-flag-drop-keeps-arena-ball", 1),
+        ("flag-lost-keeps-arena-ball", 1),
+    ] {
+        let (mut input, want) = vector(id);
+        input["script"][entry]["ball"] = (ARENA_BALL as u64 + 2).into();
+        assert_eq!(run_quest_json(&input), want, "{id}");
+    }
+    // and a pickup of arena flag 7 with a stray `ball` of an index no spawn
+    // reported is still a pickup: its carrier counts for `carried`
+    let (mut input, want) = vector("carried-arena-flag");
+    input["script"][0]["ball"] = 0.into();
+    assert_eq!(run_quest_json(&input), want);
+    // but an entry naming a spawned flag by `flag` moves the carry of the
+    // `ball` it also gives, as the model reads it (until npc 0.27.0): with
+    // ball 5, which no spawn reported, the flag's pickup moves no carry, so
+    // flag-carry-to's goal is not met
+    let (mut input, want) = vector("flag-carry-to");
+    assert!(events_of(&want).any(|e| e["ev"] == "goal"));
+    input["script"][0]["ball"] = 5.into();
+    let got = run_quest_json(&input);
+    assert!(!events_of(&got).any(|e| e["ev"] == "goal"), "{got}");
+}
+
+fn events_of(result: &J) -> impl Iterator<Item = &J> {
+    result["events"].as_array().into_iter().flatten()
+}
+
+#[test]
+fn a_raw_arena_index_in_run_quest_names_nothing() {
+    // only `arena_ball` and `arena_flag` name the arena's own: a raw index
+    // there is one no spawn reported, as the spec reads it
+    for (id, kind, own) in [
+        ("carried-arena-ball", "arena_ball", ("ball", ARENA_BALL)),
+        ("carried-arena-flag", "arena_flag", ("flag", ARENA_FLAG)),
+    ] {
+        let (mut input, want) = vector(id);
+        assert!(
+            want["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["ev"] == "goal")
+        );
+        let e = &mut input["script"][0];
+        let n = e[kind].as_u64().unwrap();
+        e.as_object_mut().unwrap().remove(kind);
+        e[own.0] = (own.1 as u64 + n).into();
+        let got = run_quest_json(&input);
+        assert!(
+            !got["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["ev"] == "goal"),
+            "{id}: {got}"
         );
     }
 }
