@@ -2232,9 +2232,10 @@ fn vector(id: &str) -> (J, J) {
 }
 
 #[test]
-fn a_flag_entry_reads_only_its_flag_in_run_quest() {
-    // npc 0.26.0: a stray `ball` on a flag entry is no ball: arena ball 2's
-    // carry survives the drop and the loss of arena flag 2
+fn an_arena_flag_entry_moves_only_its_flag_in_run_quest() {
+    // as the npc 0.26.0 model reads it: a stray `ball` on an arena flag's
+    // entry is no ball, so arena ball 2's carry survives the drop and the
+    // loss of arena flag 2
     for (id, entry) in [
         ("arena-flag-drop-keeps-arena-ball", 1),
         ("flag-lost-keeps-arena-ball", 1),
@@ -2248,6 +2249,19 @@ fn a_flag_entry_reads_only_its_flag_in_run_quest() {
     let (mut input, want) = vector("carried-arena-flag");
     input["script"][0]["ball"] = 0.into();
     assert_eq!(run_quest_json(&input), want);
+    // but an entry naming a spawned flag by `flag` moves the carry of the
+    // `ball` it also gives, as the model reads it (until npc 0.27.0): with
+    // ball 5, which no spawn reported, the flag's pickup moves no carry, so
+    // flag-carry-to's goal is not met
+    let (mut input, want) = vector("flag-carry-to");
+    assert!(events_of(&want).any(|e| e["ev"] == "goal"));
+    input["script"][0]["ball"] = 5.into();
+    let got = run_quest_json(&input);
+    assert!(!events_of(&got).any(|e| e["ev"] == "goal"), "{got}");
+}
+
+fn events_of(result: &J) -> impl Iterator<Item = &J> {
+    result["events"].as_array().into_iter().flatten()
 }
 
 #[test]

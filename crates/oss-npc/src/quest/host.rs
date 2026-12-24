@@ -85,6 +85,9 @@ triggers! {
     /// ([`ARENA_FLAG`](super::ARENA_FLAG) + id, npc 0.25.0); any other
     /// index does nothing. So for `FlagDrop`.
     FlagPickup = "flag_pickup" { pid: Pid, flag: usize },
+    /// Any drop the carrier's client reports, by hand or when its drop timer
+    /// runs out, is an ordinary `FlagDrop` (said outright in npc 0.26.0); a
+    /// death, a ship or team change, or leaving is none.
     FlagDrop = "flag_drop" { pid: Pid, flag: usize },
     /// A flag's carry ended with no drop (npc 0.26.0): a flag game reset, a
     /// game won, or a flag another module takes back. It ends the flag's

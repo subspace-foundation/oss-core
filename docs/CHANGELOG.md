@@ -15,7 +15,7 @@ The vendored npc and quest vectors move to npc 0.26.0 (`vectors::NPC_VECTORS_COM
   - It fires no trigger and meets no `flag_drop` goal; `carried`, a `sustain` and `ball_carry` with `to` stop counting the flag.
   - Naming a spawned ball's index, or an index no spawn reported, it does nothing.
 - **`carried`** counts one tick per carrier, however many balls or flags they carry. Before, a player with two counted two seconds a second.
-- A ball entry reads only `ball`, and a flag entry only `flag`. Before, a flag entry with a stray `ball` member changed that ball's carry.
+- An arena flag's entry moves only that flag's carry. Before, the carry update read `ball` first, so a `flag_pickup`, `flag_drop` or `flag_lost` giving `arena_flag` and a stray `ball` moved that ball's carry instead. An entry naming a spawned flag by `flag` still moves the carry of a `ball` it also gives, as the npc 0.26.0 model reads it.
 - In `run_quest` input, only `arena_ball` and `arena_flag` name the arena's own. A raw `ball` or `flag` index at or past `ARENA_BALL` is an index no spawn reported, and does nothing. The host API still reports the arena's own by `ARENA_BALL + id` and `ARENA_FLAG + id`.
 
 ### oss-proto (extension-packet 0.17.0: signed pack entries)

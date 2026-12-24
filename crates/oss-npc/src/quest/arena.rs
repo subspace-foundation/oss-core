@@ -645,8 +645,8 @@ impl Engine {
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal"
             | "flag_lost" => {
-                // npc 0.26.0: a ball entry reads only `ball`, a flag entry
-                // only `flag`, whatever else the entry holds
+                // a ball entry is checked by its `ball`, a flag entry by its
+                // `flag`
                 let flag = matches!(kind, "flag_pickup" | "flag_drop" | "flag_lost");
                 let index = if flag { &e["flag"] } else { &e["ball"] };
                 // npc 0.21.0: a ball entry naming a spawned flag's index does
@@ -682,9 +682,22 @@ impl Engine {
                 {
                     self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
                 }
+                // The carry moved is that of the entry's `ball` if it gives
+                // one, else its `flag`, as the npc 0.26.0 model reads it; an
+                // arena flag's entry moves only that flag's carry. (npc 0.27.0
+                // makes every flag entry read only its `flag`.)
+                let arena_flag = flag
+                    && index.as_u64().is_some_and(|i| {
+                        (super::ARENA_FLAG as u64..super::ARENA_FLAG as u64 + 256).contains(&i)
+                    });
+                let carry = if !arena_flag && e["ball"].is_u64() {
+                    &e["ball"]
+                } else {
+                    index
+                };
                 // npc 0.26.0: a flag_lost ends the flag's carry, whoever
                 // carries it, as a flag_drop does, and fires no trigger
-                if let Some((_, b)) = index
+                if let Some((_, b)) = carry
                     .as_u64()
                     .and_then(|i| self.balls.get_mut(&(i as usize)))
                 {
