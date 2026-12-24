@@ -13,6 +13,7 @@ use serde_json::Value;
 
 const PLACES: &str = r#"[path]
 route = [[1000, 1000], [1400, 1000], [1400, 1400]]
+away = [[1200, 1000], [1600, 1200], [1600, 1600]]
 
 [circle]
 yard = { x = 3000, y = 3000, r = 100 }
@@ -60,6 +61,23 @@ options = [{ text = "Again.", go = "root" }]
 "#
 }
 
+/// A hostile NPC whose phase flies a square path, and whose one skill,
+/// 3 s after it starts, moves it to (1200, 1200) in the square's middle.
+fn pacer() -> String {
+    npc("pacer", "hostile", "dock")
+        + r#"
+[[skill]]
+id = "cut"
+cooldown_ms = 600000
+steps = [{ at_ms = 3000, do = "move", kind = "to", to = [1200, 1200], speed = 600 }]
+
+[[phase]]
+id = "pace"
+move = { kind = "path", path = [[1000, 1000], [1400, 1000], [1400, 1400], [1000, 1400]], speed = 600 }
+skills = ["cut"]
+"#
+}
+
 fn world_with(file_packs: BTreeMap<String, String>) -> World {
     let pack = parse_pack([
         ("server/places.toml".to_string(), PLACES.to_string()),
@@ -76,6 +94,7 @@ fn world_with(file_packs: BTreeMap<String, String>) -> World {
             npc("porter", "hostile", "dock"),
         ),
         ("server/npcs/clerk.npc.toml".to_string(), clerk()),
+        ("server/npcs/pacer.npc.toml".to_string(), pacer()),
     ]);
     let opts = WorldOptions {
         pack_id: "example.harbour".into(),
@@ -505,4 +524,69 @@ fn a_hostile_attitude_refuses_to_talk_and_a_friendly_one_talks_again() {
     .expect("friendly");
     t.step(1);
     assert!(talks(&mut t), "friendly toward 1: talks again");
+}
+
+#[test]
+fn a_phase_path_resumes_at_its_waypoint_after_a_skill_s_move() {
+    let mut t = T::new(world());
+    t.w.spawn("pacer", (1000, 1000), BTreeMap::new());
+    player(&mut t.w, 1, 0, 1000, 1200);
+    // engaged: the phase's path, then the skill's move 3 s after the skill
+    let mut skill_at = None;
+    let mut track = Vec::new();
+    for _ in 0..3000 {
+        let log = t.step(1);
+        if skill_at.is_none() && log.iter().any(|e| e["ev"] == "skill") {
+            skill_at = Some(t.t);
+        }
+        track.push((t.t, t.at(0)));
+    }
+    let skill_at = skill_at.expect("the skill started");
+    // where it was when the move cut in: past the path's first point
+    let cut = track
+        .iter()
+        .find(|(tt, _)| *tt >= skill_at + 300)
+        .map(|(_, a)| *a)
+        .expect("cut");
+    assert!(cut.0 > 1050, "under way along the path: {cut:?}");
+    // the move ends at (1200, 1200); from there it flies on to x = 1400
+    // (the waypoint it was flying to), not back to the path's start
+    let at_mid = track
+        .iter()
+        .position(|(tt, a)| *tt > skill_at + 300 && near(*a, (1200, 1200)))
+        .expect("reached the move's end");
+    let after = track[(at_mid + 200).min(track.len() - 1)].1;
+    assert!(after.0 > 1220, "resumed toward its waypoint: {after:?}");
+}
+
+#[test]
+fn a_host_path_cut_off_and_set_again_starts_from_its_own_first_point() {
+    let mut t = T::new(world());
+    t.w.spawn("warden", (1000, 1000), BTreeMap::new());
+    t.step(1);
+    t.w.set_path(0, "route").expect("route");
+    // past the route's second point, then cut off by a reset
+    let mut passed = false;
+    for _ in 0..400 {
+        t.step(5);
+        passed |= near(t.at(0), (1400, 1000));
+        if passed && t.at(0).1 > 1100 {
+            break;
+        }
+    }
+    assert!(
+        passed && t.at(0).1 > 1100,
+        "on the route's last leg: {:?}",
+        t.at(0)
+    );
+    t.w.reset(0);
+    t.step(1);
+    t.w.set_path(0, "away").expect("away");
+    let mut first = false;
+    for _ in 0..400 {
+        t.step(5);
+        first |= near(t.at(0), (1200, 1000));
+    }
+    assert!(first, "went by away's first point");
+    assert!(near(t.at(0), (1600, 1600)), "at away's end: {:?}", t.at(0));
 }

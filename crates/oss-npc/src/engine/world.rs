@@ -879,6 +879,9 @@ const REACTION_TICKS: i64 = 100;
 struct Move {
     s: Value,
     fixed: Option<Pt>,
+    /// A host path ([`World::set_path`]): the point it flies to next. Its
+    /// own, so a pack's path moves keep the NPC's `move_path_i` as it was.
+    host_k: Option<usize>,
 }
 
 /// An attitude the host gave ([`World::set_attitude`]), until tick `until`.
@@ -2276,7 +2279,6 @@ impl World {
         n.bark_last.clear();
         n.near.clear();
         n.mv = None;
-        n.move_path_i = 0;
         n.attitudes.clear();
         n.last_telegraph = None;
         n.patrol = Patrol {
@@ -3101,8 +3103,8 @@ fn apply(w: &mut World, inp: HostInput) {
                 n.mv = Some(Move {
                     s: Value::Dict(s),
                     fixed: None,
+                    host_k: Some(0),
                 });
-                n.move_path_i = 0;
             }
         }
         HostInput::Attitude(of, attitude, to, ticks) => {
@@ -4068,7 +4070,6 @@ fn enter_phase(w: &mut World, i: usize, k: usize) {
         start_sequence(w, i, &steps);
     }
     w.npcs[i].mv = None;
-    w.npcs[i].move_path_i = 0;
     let pk = format!("phase {k}");
     if !w.npcs[i].events_next.contains(&pk) {
         w.npcs[i].events_next.push(pk);
@@ -4561,8 +4562,8 @@ fn do_step(w: &mut World, i: usize, s: &Value, skill: Option<&str>) {
             w.npcs[i].mv = Some(Move {
                 s: s.clone(),
                 fixed: None,
+                host_k: None,
             });
-            w.npcs[i].move_path_i = 0;
         }
         d @ ("open" | "close") => {
             let part = sv(s.get("part")).to_string();
@@ -5207,6 +5208,7 @@ fn plan(w: &mut World, i: usize) {
                 let mut mv = w.npcs[i].state_move.take().unwrap_or(Move {
                     s: st.clone(),
                     fixed: None,
+                    host_k: None,
                 });
                 let done = move_step(w, i, &mut mv);
                 w.npcs[i].state_move = Some(mv);
@@ -5349,6 +5351,19 @@ fn move_step(w: &mut World, i: usize, mv: &mut Move) -> bool {
         let f = mv.fixed.unwrap_or_default();
         let sp = w.speed(i, s.get("speed"));
         return w.step_toward(i, f.0, f.1, sp, true);
+    }
+    if let Some(k) = mv.host_k {
+        // a host path, by its own point index
+        let path = w.resolve_path(i, s.get("path")).unwrap_or_default();
+        let Some(&(x, y)) = path.get(k) else {
+            return true;
+        };
+        let sp = w.speed(i, s.get("speed"));
+        if w.step_toward(i, x, y, sp, true) {
+            mv.host_k = Some(k + 1);
+            return k + 1 >= path.len();
+        }
+        return false;
     }
     move_kind(w, i, &s)
 }
