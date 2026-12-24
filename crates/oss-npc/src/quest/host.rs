@@ -81,6 +81,12 @@ triggers! {
     /// when both are given and inside it (npc 0.18.0).
     BallGoal = "ball_goal" { ball: usize, x: Option<i64>, y: Option<i64> },
     BallDrop = "ball_drop" { pid: Pid, ball: usize },
+    /// A ball's carry ended with no drop (npc 0.27.0): a ball game ended, a
+    /// ball count lowered, or a ball the zone moves. It ends the ball's carry
+    /// whoever carries it and fires no trigger: it meets no `ball_drop` or
+    /// `ball_goal` goal, and `carried`, a `sustain` and `ball_carry` with `to`
+    /// stop counting the ball. `ball` as for [`Trigger::BallCarry`].
+    BallLost = "ball_lost" { pid: Pid, ball: usize },
     /// `flag` is a spawned flag's index (npc 0.23.0) or an arena flag's
     /// ([`ARENA_FLAG`](super::ARENA_FLAG) + id, npc 0.25.0); any other
     /// index does nothing. So for `FlagDrop`.
@@ -114,6 +120,8 @@ triggers! {
     HitTaken = "hit_taken" { pid: Pid },
     Death = "death" { pid: Pid },
     Kill = "kill" { pid: Pid, npc: Npc },
+    /// `ship` is 1 (Warbird) to 8 (Shark), one more than the game's 0–7, or
+    /// 9, the spectator ship (npc 0.27.0): going into spectator mode.
     ShipChange = "ship_change" { pid: Pid, ship: i64 },
     FreqChange = "freq_change" { pid: Pid, freq: i64 },
     World = "world" { flag: String, set: bool },

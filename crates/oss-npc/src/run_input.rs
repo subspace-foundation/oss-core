@@ -43,7 +43,8 @@ pub(crate) fn quest_needs(kind: &str) -> &'static [&'static str] {
         // npc 0.17.0: a team change or spectating
         "freq_change" => &["pid", "freq"],
         // npc 0.19.0: and `ball` or `arena_ball`, exactly one
-        "ball_carry" | "ball_drop" => &["pid"],
+        // npc 0.27.0: and a ball's carry ended with no drop
+        "ball_carry" | "ball_drop" | "ball_lost" => &["pid"],
         // npc 0.25.0: and `flag` or `arena_flag`, exactly one; npc 0.26.0: a
         // flag's carry ended with no drop
         "flag_pickup" | "flag_drop" | "flag_lost" => &["pid"],
@@ -96,9 +97,16 @@ fn object_of(v: &J, test: fn(&J) -> bool) -> bool {
     v.as_object().is_some_and(|o| o.values().all(test))
 }
 
-/// A ship, a whole number from 1 to 8.
+/// A ship, a whole number from 1 (Warbird) to 8 (Shark), one more than the
+/// game's 0–7.
 fn ship(v: &J) -> bool {
     v.as_u64().is_some_and(|s| (1..=8).contains(&s))
+}
+
+/// A script entry's ship: a [`ship`], or since npc 0.27.0 9, the spectator
+/// ship, for going into spectator mode. A starting ship stays 1–8.
+fn script_ship(v: &J) -> bool {
+    v.as_u64().is_some_and(|s| (1..=9).contains(&s))
 }
 
 /// A frequency a host reports: a whole number from 0 to 9999 (npc 0.17.0).
@@ -137,7 +145,7 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         (true, "option" | "ball") => count,
         (true, "flag") if kind == "world" => text,
         (true, "flag") => count,
-        (true, "ship") => ship,
+        (true, "ship") => script_ship,
         // npc 0.17.0
         (true, "freq") => freq,
         // a fraction of the NPC's health
@@ -259,7 +267,7 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         }
         // npc 0.19.0: a ball by its spawn's index or the arena's id, one of them
         if quest
-            && matches!(kind, "ball_carry" | "ball_drop" | "ball_goal")
+            && matches!(kind, "ball_carry" | "ball_drop" | "ball_goal" | "ball_lost")
             && given("ball").is_some() == given("arena_ball").is_some()
         {
             return Err(format!(

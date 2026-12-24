@@ -28,6 +28,6 @@ fn vectors() {
             assert_eq!(&got, expected, "{}", case["id"]);
         }
     }
-    // every case ran: 221 accepted and 75 refused, at subspace-extensions 234f43b (npc 0.26.0)
-    assert_eq!(cases, 296);
+    // every case ran: 242 accepted and 79 refused, at subspace-extensions c6c7ebc (npc 0.27.0)
+    assert_eq!(cases, 321);
 }

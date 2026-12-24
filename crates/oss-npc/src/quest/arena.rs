@@ -644,7 +644,7 @@ impl Engine {
                 e["new"] = (*hp).into();
             }
             "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal"
-            | "flag_lost" => {
+            | "flag_lost" | "ball_lost" => {
                 // a ball entry is checked by its `ball`, a flag entry by its
                 // `flag`
                 let flag = matches!(kind, "flag_pickup" | "flag_drop" | "flag_lost");
@@ -682,28 +682,18 @@ impl Engine {
                 {
                     self.balls.entry(i).or_insert((super::NO_ATTEMPT, None));
                 }
-                // The carry moved is that of the entry's `ball` if it gives
-                // one, else its `flag`, as the npc 0.26.0 model reads it; an
-                // arena flag's entry moves only that flag's carry. (npc 0.27.0
-                // makes every flag entry read only its `flag`.)
-                let arena_flag = flag
-                    && index.as_u64().is_some_and(|i| {
-                        (super::ARENA_FLAG as u64..super::ARENA_FLAG as u64 + 256).contains(&i)
-                    });
-                let carry = if !arena_flag && e["ball"].is_u64() {
-                    &e["ball"]
-                } else {
-                    index
-                };
+                // npc 0.27.0: the carry moved is that of the member the entry's
+                // kind reads, whatever else it gives.
                 // npc 0.26.0: a flag_lost ends the flag's carry, whoever
-                // carries it, as a flag_drop does, and fires no trigger
-                if let Some((_, b)) = carry
+                // carries it, as a flag_drop does, and fires no trigger;
+                // npc 0.27.0: so does a ball_lost for a ball
+                if let Some((_, b)) = index
                     .as_u64()
                     .and_then(|i| self.balls.get_mut(&(i as usize)))
                 {
                     *b = matches!(kind, "ball_carry" | "flag_pickup").then_some(pid);
                 }
-                if kind == "flag_lost" {
+                if matches!(kind, "flag_lost" | "ball_lost") {
                     return false;
                 }
             }
@@ -886,8 +876,11 @@ pub(super) fn run(mut engine: Engine, input: &J, ticks: i64) -> J {
                 e[m] = u64::MAX.into();
             }
         }
-        if matches!(kind.as_str(), "ball_carry" | "ball_drop" | "ball_goal")
-            && let Some(id) = e["arena_ball"].as_u64()
+        // npc 0.27.0: and in a ball_lost
+        if matches!(
+            kind.as_str(),
+            "ball_carry" | "ball_drop" | "ball_goal" | "ball_lost"
+        ) && let Some(id) = e["arena_ball"].as_u64()
         {
             e["ball"] = (super::ARENA_BALL as u64 + id).into();
         }
