@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`, `ext::settings`, `ext::banners`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.17.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, `pack-settings` 0.1.0, `banners` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`, `ext::settings`, `ext::banners`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.18.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, `pack-settings` 0.1.0, `banners` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -46,23 +46,29 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x1C` | `BANNER_SEQ` | S2C | a player's banner sequence, or the arena's banner options. The frame carries it as bytes (`Message::BannerSeq`); `ext::banners` reads it |
 | `0x1D` | `BANNER_SEQ_SET` | C2S | the client's own banner sequence, as bytes (`Message::BannerSeqSet`); `ext::banners` reads it |
 | `0x1E` | `HUD_POLICY` | S2C | `u8 version` (0; any other value is `malformed`, even in a body too short for the rest), `u16 pack_slots` (bits 0–9 the HUD slots packs may take; bits 10–15 sent as 0, ignored), `u8 flags` (bit 0: personal HUD styles may run). Sent only to a client granted `hud_layout`, on each arena entry; `ext::hud_policy` gives the one in force |
+| `0x1F` | `STAFF_LEVELS` | S2C | `u8 version` (0), `u8 full` (1 replaces the list, 0 updates it), `u16 count`, `count` × (`u16 pid`, `u8 level`: 0 none, 1 mod, 2 smod, 3 sysop). A level above 3, a `full` other than 0 or 1, or a pid twice is `malformed`. Control, sent only when `staff_levels` was granted, in reliable datagrams within the frame limit, never in a sized transfer (`StaffLevels`; `split_staff_levels` builds the frames, `StaffList` keeps a client's tags) |
 
 `0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
 
 `0x18` `SETTINGS` (S2C), `0x19` `SETTINGS_SET` (C2S) and `0x1A` `SETTINGS_RESULT` (S2C) are pack settings, control messages sent only when `pack_settings` was granted. The frame carries their bodies as bytes (`Message::Settings`, `SettingsSet`, `SettingsResult`); see [Pack settings](#pack-settings).
 
+`0x1C`–`0x1E` are control messages sent only when `animated_banners` (`BANNER_SEQ`, `BANNER_SEQ_SET`) or `hud_layout` (`HUD_POLICY`) was granted.
+
 `0x13` is reserved for `POS_EXT`, extended positions for peers granted `positions_ext`: designed in [positions-ext.md](positions-ext.md) and implemented in `ext::pos` (`Message::PosExt`).
 
 A pack entry is `u8 id_len` (1–64), the id (lower-case letters, digits, `.`, `-`, `_`), `u16` major, minor and patch, and the archive's `sha256[32]`. Bytes after a body's last field are ignored, so later minor versions can append fields.
-
-`0x1C`–`0x1E` are control messages sent only when `animated_banners` (`BANNER_SEQ`, `BANNER_SEQ_SET`) or `hud_layout` (`HUD_POLICY`) was granted.
 
 ### Listed pack entries
 
 `CAPS_ACK`, `PACK_LIST` and `PACK_LIST_ADD` list packs the same way (`AckPack`): a pack entry, then `u8 pack_flags` and `u16 pack_idx` (the pack's session index, never `0xFFFF`, unique in the list).
 
 - `pack_flags` bit 0 is required and bit 1 optional; exactly one is set, or the entry is `malformed`.
-- Bit 2 marks a **signed entry**: the 32-byte Ed25519 public key and the 64-byte signature from the pack's signature file follow `pack_idx`, 96 bytes in all (`AckPack::signature`, `PackSignature`). A zone sends them only to a client granted `pack_signatures`. The client checks them against its own trusted keys before it relies on them; the zone sending a signature proves nothing by itself.
+- Bit 2 marks a **signed entry**: the 32-byte Ed25519 public key and the 64-byte signature from the pack's signature file follow `pack_idx`, 96 bytes in all (`AckPack::signature`, `PackSignature`). A zone sends them only to a client granted `pack_signatures`.
+- `signature: Some` means a signature is present, not that it is valid: oss-proto does not verify it, and the zone sending one proves nothing by itself. Before a client treats the pack as signed, it checks, in this order (`pack-format` 0.16.0, "Where a signature travels"):
+  1. the SHA-256 of the archive bytes it holds, received in `PACK_BLOB` or read from its cache, equals the entry's hash;
+  2. the archive passes the archive checks;
+  3. the manifest's `pack_id` and `version` equal the entry's;
+  4. the signature verifies against the client's own trusted keys, never keys the zone sent.
 - A `CAPS_ACK` that does not grant `pack_signatures` but holds a signed entry is `malformed`, both when decoding and when encoding. `split_pack_list` and `split_pack_list_add` don't know the grant, so a sender clears the signatures before splitting for a client that was not granted it.
 - An unsigned entry is `1 + id_len + 6 + 32 + 3` bytes; a signed one is 96 bytes more, so fewer signed entries fit in a frame.
 
@@ -89,13 +95,14 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x07` | `login_token` | none |
 | `0x08` | `position_rate` | `u8` delay, 1–100 ticks |
 | `0x09` | `commands` | none: the client may ask for the commands the player may use |
-| `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all (`ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
+| `0x0A` | `personal_packs` | list of `u8` scope ids, in preference order: `0x01` all, `0x02` hud_style (only personal HUD styles; `ext::personal_scope`). Granted, the client may run the player's own packs in this zone; not granted, they stay off |
 | `0x0B` | `pack_list` | none: the pack list follows `CAPS_ACK` in `PACK_LIST` frames |
 | `0x0C` | `pack_settings` | none: the zone sends each pack's settings for the player's arena; see [Pack settings](#pack-settings) |
 | `0x0D` | `own_graphics` | none: the client may draw the pilot's own graphics for the pilot alone |
 | `0x0E` | `animated_banners` | none: players' banners may be sequences of frames, in `BANNER_SEQ` and `BANNER_SEQ_SET` (`ext::banners`) |
 | `0x0F` | `hud_layout` | none: the zone sends `HUD_POLICY` on each arena entry |
 | `0x10` | `pack_signatures` | none: listed pack entries may carry the pack's signature; see [Listed pack entries](#listed-pack-entries) |
+| `0x11` | `staff_levels` | none: the zone may send `STAFF_LEVELS`, the staff levels of players in the arena, for the client's player list |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 

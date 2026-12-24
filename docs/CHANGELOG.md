@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (extension-packet 0.18.0: staff levels)
+
+**New on the wire, and breaking for struct literals (add `staff_levels: false`).** `Capabilities` is not `#[non_exhaustive]`, so code that builds one with a struct literal and no `..Default::default()` must add the new field. The spec's `extension-packet` vectors are vendored at 0.18.0 (`decode.json`, `encode.json` and the new `staff-levels.json`) and pass.
+
+- **Msg `0x1F` `STAFF_LEVELS`** (S2C, control): `ext::msg::STAFF_LEVELS` and `Message::StaffLevels(StaffLevels { version, full, entries })`, each entry a `StaffEntry { pid, level }` (`ext::staff_level`: 0 none, 1 mod, 2 smod, 3 sysop). Each field is checked as it is read: a version other than 0, a `full` other than 0 or 1, a level above 3 or a pid twice is `Malformed`, fewer than `count` entries `Truncated`. Encoding refuses the same.
+- **Capability `0x11` `staff_levels`**: `ext::cap::STAFF_LEVELS` and the `Capabilities::staff_levels` flag, offered and granted like `hud_layout`; `check_ack` refuses a grant the client did not offer.
+- **`split_staff_levels(entries, full, max_frame)`**: the frames for a list within a frame limit, a full first part and then updates. An empty full list is one empty full frame; an empty update is no frame. Send them in reliable datagrams, never a sized transfer.
+- **`StaffList`**: the tags a client keeps for its arena (`enter`, `leave`, `apply`, `apply_datagram(bytes, max_frame)` with the session's frame limit, `level`, `tag`, `iter`), and `staff_tag(level)`.
+- **Personal pack scope `0x02` `hud_style`** (`ext::personal_scope::HUD_STYLE`, extension-packet 0.15.0) is now known: a `CAPS` keeps it in its `personal_packs` list and a `CAPS_ACK` may grant it. Before, a `CAPS` dropped it as an unknown scope and a `CAPS_ACK` granting it was `Malformed`.
+
 ### oss-npc, oss-conformance (npc 0.26.0: flag_lost, carried per carrier)
 
 **Breaking for exhaustive matches:** `quest::Trigger` has a new variant, so a `match` on it with no `_` arm must add `Trigger::FlagLost`.
@@ -25,6 +35,7 @@ The vendored npc and quest vectors move to npc 0.26.0 (`vectors::NPC_VECTORS_COM
 - New `ext::cap::PACK_SIGNATURES` and the `Capabilities::pack_signatures` flag, offered and granted like `hud_layout`. `check_ack` refuses a grant the client did not offer.
 - **`AckPack::signature: Option<PackSignature>`** (`key: [u8; 32]`, `sig: [u8; 64]`): an entry with `pack_flags` bit 2 and its 96 bytes after `pack_idx`, in `CAPS_ACK`, `PACK_LIST` and `PACK_LIST_ADD`.
   - Code that builds an `AckPack` with a struct literal must add `signature: None`.
+  - Code that builds a `Capabilities` with a struct literal, and without `..Default::default()`, must add `pack_signatures: false`.
   - Before this, the decoder ignored bit 2 and read a signed entry's 96 bytes as the next entry.
   - A `CAPS_ACK` with a signed entry and no `pack_signatures` grant is `Malformed`, when decoding and when encoding. `PACK_LIST` and `PACK_LIST_ADD` take bit 2 as they find it. An entry cut short is `Truncated`.
 - `split_pack_list` and `split_pack_list_add` count a signed entry at its size, 96 bytes more.

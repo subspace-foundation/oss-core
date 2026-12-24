@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.13.0",
+  "spec_version": "0.18.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -814,6 +814,64 @@
       }
     },
     {
+      "id": "encode-caps-personal-packs-hud-style",
+      "description": "CAPS offering personal_packs with scopes hud_style then all (since 0.15.0).",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "personal_packs": [
+                "hud_style",
+                "all"
+              ]
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff08000101010a02020100"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-ack-personal-packs-hud-style",
+      "description": "CAPS_ACK granting personal_packs with scope hud_style.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "personal_packs": [
+                "hud_style"
+              ]
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010200ffff060001010a010200"
+        }
+      }
+    },
+    {
       "id": "encode-caps-pack-list",
       "description": "CAPS offering pack_list.",
       "section": "capabilities",
@@ -1198,6 +1256,130 @@
       "expect": {
         "ok": {
           "bytes_hex": "40010100ffff06000101010f0000"
+        }
+      }
+    },
+    {
+      "id": "encode-staff-levels",
+      "description": "STAFF_LEVELS, the worked example.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": true,
+            "entries": [
+              {
+                "pid": 5,
+                "level": 3
+              },
+              {
+                "pid": 42,
+                "level": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40011f00ffff0a00000102000500032a0001"
+        }
+      }
+    },
+    {
+      "id": "encode-staff-levels-level-4",
+      "description": "Encoding refuses level 4 as malformed.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": true,
+            "entries": [
+              {
+                "pid": 5,
+                "level": 4
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-staff-levels-pid-twice",
+      "description": "Encoding refuses a pid twice as malformed.",
+      "section": "staff_levels-s2c-0x1f",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "staff_levels",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "full": false,
+            "entries": [
+              {
+                "pid": 5,
+                "level": 3
+              },
+              {
+                "pid": 5,
+                "level": 1
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-caps-staff-levels",
+      "description": "CAPS offering staff_levels.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "staff_levels": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff0600010101110000"
         }
       }
     }
