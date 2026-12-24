@@ -14,6 +14,18 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 - **`StaffList`**: the tags a client keeps for its arena (`enter`, `leave`, `apply`, `apply_datagram(bytes, max_frame)` with the session's frame limit, `level`, `tag`, `iter`), and `staff_tag(level)`.
 - **Personal pack scope `0x02` `hud_style`** (`ext::personal_scope::HUD_STYLE`, extension-packet 0.15.0) is now known: a `CAPS` keeps it in its `personal_packs` list and a `CAPS_ACK` may grant it. Before, a `CAPS` dropped it as an unknown scope and a `CAPS_ACK` granting it was `Malformed`.
 
+### oss-npc, oss-conformance (npc 0.27.0: ball_lost, the spectator ship, entry kind picks the member)
+
+**Breaking for exhaustive matches:** `quest::Trigger` has a new variant, so a `match` on it with no `_` arm must add `Trigger::BallLost`.
+
+The vendored npc and quest vectors move to npc 0.27.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files: 321 quest cases, 242 accepted and 79 refused.
+
+- **`Trigger::BallLost { pid, ball }`** and the `run_quest` `ball_lost` entry (`pid`, and `ball` or `arena_ball`, exactly one). A ball's carry ends with no drop: a ball game ended, a ball count lowered, or a ball the zone moves.
+  - It ends the ball's carry whoever carries it, and fires no trigger: it meets no `ball_drop` or `ball_goal` goal, and `carried`, a `sustain` and `ball_carry` with `to` stop counting the ball.
+  - On a flag's index, or an index no spawn reported, it does nothing.
+- **The spectator ship:** a `ship_change` entry or trigger may give `ship` 9, for going into spectator mode. It ends the player's carries, and their `ship` reads 9. A starting ship stays 1 to 8, and 10 is refused.
+- **Entry kind picks the member:** a ball entry reads only its `ball` or `arena_ball`, and a flag entry only its `flag` or `arena_flag`. Before, an entry naming a spawned flag by `flag` that also gave a `ball` moved that ball's carry, as the npc 0.26.0 model read it. A stray member's form is still checked.
+
 ### oss-npc, oss-conformance (npc 0.26.0: flag_lost, carried per carrier)
 
 **Breaking for exhaustive matches:** `quest::Trigger` has a new variant, so a `match` on it with no `_` arm must add `Trigger::FlagLost`.
