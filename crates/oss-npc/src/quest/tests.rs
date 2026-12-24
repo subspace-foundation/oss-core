@@ -2259,14 +2259,24 @@ fn a_raw_arena_index_in_run_quest_names_nothing() {
         ("carried-arena-flag", "arena_flag", ("flag", ARENA_FLAG)),
     ] {
         let (mut input, want) = vector(id);
-        assert!(want["events"].as_array().unwrap().iter().any(|e| e["ev"] == "goal"));
+        assert!(
+            want["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["ev"] == "goal")
+        );
         let e = &mut input["script"][0];
         let n = e[kind].as_u64().unwrap();
         e.as_object_mut().unwrap().remove(kind);
         e[own.0] = (own.1 as u64 + n).into();
         let got = run_quest_json(&input);
         assert!(
-            !got["events"].as_array().unwrap().iter().any(|e| e["ev"] == "goal"),
+            !got["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["ev"] == "goal"),
             "{id}: {got}"
         );
     }

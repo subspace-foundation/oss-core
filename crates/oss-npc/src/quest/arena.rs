@@ -643,7 +643,8 @@ impl Engine {
                 *hp = fixed(&e["hp"]);
                 e["new"] = (*hp).into();
             }
-            "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal" | "flag_lost" => {
+            "ball_carry" | "flag_pickup" | "ball_drop" | "flag_drop" | "ball_goal"
+            | "flag_lost" => {
                 // npc 0.26.0: a ball entry reads only `ball`, a flag entry
                 // only `flag`, whatever else the entry holds
                 let flag = matches!(kind, "flag_pickup" | "flag_drop" | "flag_lost");
@@ -671,7 +672,11 @@ impl Engine {
                 // npc 0.19.0: the arena's own ball, kept from its first report;
                 // npc 0.25.0: and its own flag; only ids 0–255, so no report
                 // can grow the map without bound
-                let own = if flag { super::ARENA_FLAG } else { super::ARENA_BALL };
+                let own = if flag {
+                    super::ARENA_FLAG
+                } else {
+                    super::ARENA_BALL
+                };
                 if let Some(i) = index.as_u64().and_then(|i| usize::try_from(i).ok())
                     && (own..own + 256).contains(&i)
                 {
