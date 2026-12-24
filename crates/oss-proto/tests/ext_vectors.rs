@@ -25,8 +25,8 @@ use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, HudPolicy, Message, PackEntry, PackList,
-    PackListAdd, PackListBuilder, ShipSprite, ShipVisual, Via, check_ack, compression, hud_policy,
-    personal_scope, transport, transport_limits,
+    PackListAdd, PackListBuilder, PackSignature, ShipSprite, ShipVisual, Via, check_ack,
+    compression, hud_policy, personal_scope, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -86,6 +86,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.own_graphics, "own_graphics"),
         (c.animated_banners, "animated_banners"),
         (c.hud_layout, "hud_layout"),
+        (c.pack_signatures, "pack_signatures"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -133,6 +134,7 @@ fn caps_from(v: &Value) -> Capabilities {
                 "own_graphics",
                 "animated_banners",
                 "hud_layout",
+                "pack_signatures",
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -160,6 +162,7 @@ fn caps_from(v: &Value) -> Capabilities {
         own_graphics: flag("own_graphics"),
         animated_banners: flag("animated_banners"),
         hud_layout: flag("hud_layout"),
+        pack_signatures: flag("pack_signatures"),
     }
 }
 
@@ -265,6 +268,12 @@ fn ack_packs_json(packs: &[AckPack]) -> Value {
             let mut m = pack_json(&p.pack);
             m.insert("required".into(), json!(p.required));
             m.insert("pack_idx".into(), json!(p.pack_idx));
+            if let Some(s) = &p.signature {
+                m.insert(
+                    "signature".into(),
+                    json!({ "key_hex": to_hex(&s.key), "sig_hex": to_hex(&s.sig) }),
+                );
+            }
             Value::Object(m)
         })
         .collect()
@@ -278,6 +287,10 @@ fn ack_packs_from(v: &Value) -> Vec<AckPack> {
             pack: pack_from(p),
             required: p["required"].as_bool().unwrap(),
             pack_idx: num(&p["pack_idx"]),
+            signature: p.get("signature").map(|s| PackSignature {
+                key: hex(s["key_hex"].as_str().unwrap()).try_into().unwrap(),
+                sig: hex(s["sig_hex"].as_str().unwrap()).try_into().unwrap(),
+            }),
         })
         .collect()
 }
@@ -1341,7 +1354,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &[
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
-            "0.13.",
+            "0.13.", "0.17.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2.", "0.3."],
@@ -1495,6 +1508,15 @@ fn extension_packet_transport() {
 fn extension_packet_pack_list() {
     let n = run_file(
         include_str!("vectors/extensions/extension-packet/pack-list.json"),
+        "extension-packet",
+    );
+    assert_eq!(n, 14);
+}
+
+#[test]
+fn extension_packet_pack_signatures() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/pack-signatures.json"),
         "extension-packet",
     );
     assert_eq!(n, 14);

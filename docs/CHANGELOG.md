@@ -4,6 +4,18 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (extension-packet 0.17.0: signed pack entries)
+
+**New on the wire, and breaking for struct literals.** The extension frame knows capability `0x10` `pack_signatures`, and pack entries that carry the pack's signature. The spec's `extension-packet/pack-signatures.json` is vendored and passes.
+
+- New `ext::cap::PACK_SIGNATURES` and the `Capabilities::pack_signatures` flag, offered and granted like `hud_layout`. `check_ack` refuses a grant the client did not offer.
+- **`AckPack::signature: Option<PackSignature>`** (`key: [u8; 32]`, `sig: [u8; 64]`): an entry with `pack_flags` bit 2 and its 96 bytes after `pack_idx`, in `CAPS_ACK`, `PACK_LIST` and `PACK_LIST_ADD`.
+  - Code that builds an `AckPack` with a struct literal must add `signature: None`.
+  - Before this, the decoder ignored bit 2 and read a signed entry's 96 bytes as the next entry.
+  - A `CAPS_ACK` with a signed entry and no `pack_signatures` grant is `Malformed`, when decoding and when encoding. `PACK_LIST` and `PACK_LIST_ADD` take bit 2 as they find it. An entry cut short is `Truncated`.
+- `split_pack_list` and `split_pack_list_add` count a signed entry at its size, 96 bytes more.
+- The signature is carried as the publisher made it: verify it against your own trusted keys before relying on it (spec page `pack-format`, "Verifying").
+
 ### oss-npc, oss-conformance (npc 0.25.0: the arena's own flags)
 
 **Fix: a host can report the arena's own flags again.** Since npc 0.23.0 a flag report counted only for a flag a `spawn_flag` made, so a host's game flags never reached the quests. The vendored npc and quest vectors move to npc 0.25.0 (`vectors::NPC_VECTORS_COMMIT`), byte-identical to the spec's files.
