@@ -113,6 +113,11 @@ pub const NPC_FILES: &[(&str, &str)] = &[
 /// The subspace-extensions commit the npc vectors come from.
 pub const NPC_VECTORS_COMMIT: &str = "c6c7ebc8b3ff322399100554556081c1c1625dd2";
 
+/// The subspace-extensions commit the quest vectors (`vectors/quest/`) come
+/// from. It can be newer than [`NPC_VECTORS_COMMIT`]: the quest engine may
+/// follow the spec ahead of `run_npc`.
+pub const QUEST_VECTORS_COMMIT: &str = "2cdd6eece1024ab245f1a47ed4fc309f76b97ec0";
+
 /// What a correct adapter answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expect {

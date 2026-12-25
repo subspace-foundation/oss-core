@@ -248,7 +248,7 @@ impl Engine {
                 *v = best.into();
                 self.emit(
                     "record",
-                    json!({"pid":pid,"board":board,"ms":ms,"best":best}),
+                    json!({"pid":pid,"quest":quest,"board":board,"ms":ms,"best":best}),
                 )
             }
             "loot" => self.loot(a, pid, s(&x["table"])),
