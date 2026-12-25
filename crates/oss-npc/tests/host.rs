@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oss_npc::engine::{
-    ArenaSettings, Event, KillMode, NpcMotion, PlayerData, PlayerState, Region, Room, ScriptError,
-    Scripts, ShipFlight, Shot, ShotSink, SpawnFrom, Waiting, Waypoint, WorldError, WorldOptions,
-    ZoneLimits, map_regions,
+    ArenaSettings, Event, HostCall, KillMode, ModuleSpawner, NpcMotion, PlayerData, PlayerState,
+    Region, Room, ScriptError, Scripts, ShipFlight, Shot, ShotSink, SpawnFrom, Waiting, Waypoint,
+    WorldError, WorldOptions, ZoneLimits, map_regions,
 };
 use oss_npc::{CheckContext, World, parse_pack, run_npc_json};
 use serde_json::{Value, json};
@@ -71,7 +71,18 @@ fn data_of(p: &Value) -> PlayerData {
 fn replay(inp: &Value) -> Value {
     let tracks = World::from_json(inp).unwrap();
     let mut stripped = inp.clone();
-    stripped["players"] = json!([]);
+    // a spawn's calls stay with the spawn (npc 0.32.0), which is not
+    // replayed; one naming a player needs the player in the input, so those
+    // inputs keep their players, and set_player still moves them each tick
+    let call_pids = inp["spawns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|s| s["calls"].as_array().into_iter().flatten())
+        .any(|c| !c["pid"].is_null());
+    if !call_pids {
+        stripped["players"] = json!([]);
+    }
     stripped["script"] = json!([]);
     let mut w = World::from_json(&stripped).unwrap();
     let mut script: Vec<(usize, Value)> = inp["script"]
@@ -152,6 +163,55 @@ fn replay(inp: &Value) -> Value {
                     s["option"].as_i64().unwrap(),
                 ),
                 "close" => w.close_dialog(npc, pid, s["node"].as_i64()),
+                // npc 0.29.0, 0.30.0: the host calls a module makes through a handle
+                "set_state" => w
+                    .call(npc, HostCall::SetState(s["state"].as_str().unwrap().into()))
+                    .unwrap(),
+                "say" => w
+                    .call(npc, HostCall::Say(s["text"].as_str().unwrap().into()))
+                    .unwrap(),
+                "set_encounter_open" => w
+                    .call(
+                        npc,
+                        HostCall::SetEncounterOpen(s["open"].as_bool().unwrap()),
+                    )
+                    .unwrap(),
+                "use_skill" => w
+                    .call(
+                        npc,
+                        HostCall::UseSkill {
+                            skill: s["skill"].as_str().unwrap().into(),
+                            pid: s["pid"].as_i64(),
+                        },
+                    )
+                    .unwrap(),
+                "move_to" => w
+                    .call(
+                        npc,
+                        HostCall::MoveTo {
+                            x: s["x"].as_i64().unwrap(),
+                            y: s["y"].as_i64().unwrap(),
+                        },
+                    )
+                    .unwrap(),
+                // npc 0.31.0: a module's spawners
+                "spawner_add" => w
+                    .spawner_add(&ModuleSpawner {
+                        number: s["number"].as_u64().unwrap(),
+                        id: s["id"].as_str().unwrap().into(),
+                        region: s["region"].as_str().unwrap().into(),
+                        max_alive: s["max_alive"].as_i64().unwrap(),
+                        respawn_s: s["respawn_s"].as_i64().unwrap(),
+                        group_size: s["group_size"].as_i64().unwrap_or(1),
+                        params: s["params"]
+                            .as_object()
+                            .into_iter()
+                            .flatten()
+                            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+                            .collect(),
+                    })
+                    .unwrap(),
+                "spawner_stop" => w.spawner_stop(s["number"].as_u64().unwrap()).unwrap(),
                 other => panic!("unknown script entry {other}"),
             }
         }
@@ -166,7 +226,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 79);
+    assert_eq!(all.len(), 118);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }

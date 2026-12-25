@@ -64,9 +64,9 @@ mod shots;
 mod world;
 
 pub use host::{
-    Attitude, AttitudeOf, AttitudeTo, KillMode, MAP_PX, MAX_EVENTS, MAX_HIT_DAMAGE, MAX_INPUTS,
-    MAX_SHOT_OFFSET, NpcCallError, NpcMotion, PlayerData, PlayerState, ShipFlight, WorldError,
-    WorldOptions, ZoneLimits,
+    Attitude, AttitudeOf, AttitudeTo, HostCall, KillMode, MAP_PX, MAX_EVENTS, MAX_HIT_DAMAGE,
+    MAX_INPUTS, MAX_SHOT_OFFSET, ModuleSpawner, NpcCallError, NpcMotion, PlayerData, PlayerState,
+    ShipFlight, WorldError, WorldOptions, ZoneLimits,
 };
 pub use num::{PPM, ROT, Rng, fdiv, isqrt, ppm, rot_of_mdeg, rot_toward, tdiv};
 pub use oss_sim::{ArenaSettings, ProjectileKind, TileMap};
