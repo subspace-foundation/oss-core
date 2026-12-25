@@ -4,6 +4,14 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (LEVEL_FILE and the level_file_swap capability, extension-packet 0.19.0)
+
+**Breaking for `Capabilities` struct literals (add `level_file_swap: false`).** Nothing else changes for a connection that doesn't offer it.
+
+- **`msg::LEVEL_FILE`** (`0x20`, S2C, control) and **`Message::LevelFile(LevelFile { version, stay, seq, name, action })`**: a live swap or removal of one of the receiver's arena's graphics files. `action` is `LevelFileAction::Swap { sha256, file }` or `LevelFileAction::Remove`. Decoding checks each field as it reads it: a version other than 0, a `stay` or `seq` of 0, an action other than 1 or 2, a `name_len` other than 26, a name that isn't `zlgfx-`, 16 lower-case hex digits and `.lvz`, or a size of 0 or over 8 MiB (`LEVEL_FILE_MAX`) is `malformed`; fewer than `size` bytes of file is `truncated`; trailing bytes are ignored. Encoding refuses the same, and a swap too large for a datagram is `oversize` there (send it in a sized transfer). `level_file_name_ok` checks a name.
+- **`cap::LEVEL_FILE_SWAP`** (`0x12`) and **`Capabilities::level_file_swap`** (no value), in CAPS, CAPS_ACK and `check_ack`.
+- What a client does with a frame (its stays, the kept `seq` per file, the SHA-256 and level file checks, wearing the file) is left to the client.
+
 ### oss-npc (host calls for a quest's npc_state, npc_path and npc_attitude)
 
 New calls on `World`, so a host can carry out these quest actions on a live NPC. Each refuses a bad call with an `NpcCallError` (`UnknownNpc`, `UnknownState`, `UnknownPath`, `BadDuration`) and changes nothing; an accepted one applies at the next step, as the other host calls do. A world that gets none of these calls runs as before, and the npc vectors pass unchanged.

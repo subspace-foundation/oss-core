@@ -1,6 +1,6 @@
 # Extension frame and capability handshake
 
-Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`, `ext::settings`, `ext::banners`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.18.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, `pack-settings` 0.1.0, `banners` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Implemented in `oss-proto` (`ext`, `ext::voice`, `ext::pos`, `ext::rate`, `ext::compress`, `ext::commands`, `ext::settings`, `ext::banners`). The normative text is the `extension-packet` and `voice-menu` pages of the [Open SubSpace extension spec](https://github.com/subspace-foundation/subspace-extensions) (`extension-packet` 0.19.0, `voice-menu` 0.2.0, `position-rate` 0.1.0, `compression` 0.1.0, `commands` 0.1.0, `pack-settings` 0.1.0, `banners` 0.1.0, draft); this page summarises what the codec does. Its conformance vectors run in `crates/oss-proto/tests/ext_vectors.rs`.
 
 ## Status: provisional type byte
 
@@ -47,6 +47,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x1D` | `BANNER_SEQ_SET` | C2S | the client's own banner sequence, as bytes (`Message::BannerSeqSet`); `ext::banners` reads it |
 | `0x1E` | `HUD_POLICY` | S2C | `u8 version` (0; any other value is `malformed`, even in a body too short for the rest), `u16 pack_slots` (bits 0–9 the HUD slots packs may take; bits 10–15 sent as 0, ignored), `u8 flags` (bit 0: personal HUD styles may run). Sent only to a client granted `hud_layout`, on each arena entry; `ext::hud_policy` gives the one in force |
 | `0x1F` | `STAFF_LEVELS` | S2C | `u8 version` (0), `u8 full` (1 replaces the list, 0 updates it), `u16 count`, `count` × (`u16 pid`, `u8 level`: 0 none, 1 mod, 2 smod, 3 sysop). A level above 3, a `full` other than 0 or 1, or a pid twice is `malformed`. Control, sent only when `staff_levels` was granted, in reliable datagrams within the frame limit, never in a sized transfer (`StaffLevels`; `split_staff_levels` builds the frames, `StaffList` keeps a client's tags) |
+| `0x20` | `LEVEL_FILE` | S2C | `u8 version` (0), `u32 stay` (the receiver's arena stay, from 1), `u32 seq` (the file's swap number in the arena, from 1), `u8 action` (1 swap, 2 removal), `u8 name_len` (26), the name (`zlgfx-`, 16 lower-case hex digits, `.lvz`); a swap then `32 sha256`, `u32 size` (1–8388608) and the file. Any other value is `malformed`; fewer than `size` bytes of file is `truncated`. Control, sent only when `level_file_swap` was granted, reliably: a removal or a swap within the frame limit in a datagram, a larger swap in a sized transfer (`LevelFile`, `LevelFileAction`). What a client does with it, its stays, kept `seq` and level file check, is the client's |
 
 `0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
 
@@ -103,6 +104,7 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x0F` | `hud_layout` | none: the zone sends `HUD_POLICY` on each arena entry |
 | `0x10` | `pack_signatures` | none: listed pack entries may carry the pack's signature; see [Listed pack entries](#listed-pack-entries) |
 | `0x11` | `staff_levels` | none: the zone may send `STAFF_LEVELS`, the staff levels of players in the arena, for the client's player list |
+| `0x12` | `level_file_swap` | none: the zone may send `LEVEL_FILE`, a live swap or removal of one of the arena's graphics files |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 

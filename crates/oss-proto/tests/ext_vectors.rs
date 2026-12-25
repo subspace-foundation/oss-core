@@ -24,10 +24,10 @@ use oss_proto::ext::shop::{
 use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
-    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, HudPolicy, Message, PackEntry, PackList,
-    PackListAdd, PackListBuilder, PackSignature, ShipSprite, ShipVisual, StaffEntry, StaffLevels,
-    StaffList, Via, check_ack, compression, hud_policy, personal_scope, split_staff_levels,
-    staff_tag, transport, transport_limits,
+    AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, HudPolicy, LevelFile, LevelFileAction,
+    Message, PackEntry, PackList, PackListAdd, PackListBuilder, PackSignature, ShipSprite,
+    ShipVisual, StaffEntry, StaffLevels, StaffList, Via, check_ack, compression, hud_policy,
+    personal_scope, split_staff_levels, staff_tag, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
 
@@ -92,6 +92,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.hud_layout, "hud_layout"),
         (c.pack_signatures, "pack_signatures"),
         (c.staff_levels, "staff_levels"),
+        (c.level_file_swap, "level_file_swap"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -141,6 +142,7 @@ fn caps_from(v: &Value) -> Capabilities {
                 "hud_layout",
                 "pack_signatures",
                 "staff_levels",
+                "level_file_swap",
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -170,6 +172,7 @@ fn caps_from(v: &Value) -> Capabilities {
         hud_layout: flag("hud_layout"),
         pack_signatures: flag("pack_signatures"),
         staff_levels: flag("staff_levels"),
+        level_file_swap: flag("level_file_swap"),
     }
 }
 
@@ -369,6 +372,23 @@ fn frame_json(f: &Frame) -> Value {
                     .collect::<Vec<_>>(),
             }),
         ),
+        Message::LevelFile(m) => {
+            let mut body = json!({
+                "version": m.version,
+                "stay": m.stay,
+                "seq": m.seq,
+                "name": m.name,
+            });
+            match &m.action {
+                LevelFileAction::Swap { sha256, file } => {
+                    body["action"] = json!("swap");
+                    body["sha256_hex"] = json!(to_hex(sha256));
+                    body["file_hex"] = json!(to_hex(file));
+                }
+                LevelFileAction::Remove => body["action"] = json!("remove"),
+            }
+            ("level_file", body)
+        }
         Message::ShipVisual(s) => (
             "ship_visual",
             json!({
@@ -449,6 +469,20 @@ fn frame_from(v: &Value) -> Frame {
                     level: num(&e["level"]),
                 })
                 .collect(),
+        }),
+        "level_file" => Message::LevelFile(LevelFile {
+            version: num(&b["version"]),
+            stay: num(&b["stay"]),
+            seq: num(&b["seq"]),
+            name: b["name"].as_str().unwrap().to_owned(),
+            action: match b["action"].as_str().unwrap() {
+                "swap" => LevelFileAction::Swap {
+                    sha256: sha(&b["sha256_hex"]),
+                    file: hex(b["file_hex"].as_str().unwrap()),
+                },
+                "remove" => LevelFileAction::Remove,
+                other => panic!("unknown level_file action {other}"),
+            },
         }),
         "ship_visual" => Message::ShipVisual(ShipVisual {
             pid: num(&b["pid"]),
@@ -1417,7 +1451,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &[
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
-            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.",
+            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.", "0.19.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2.", "0.3."],
@@ -1524,7 +1558,7 @@ fn hud_policy_datagrams() {
         hex("40011e00ffff040000ff0301")
     );
     assert_eq!(
-        Frame::decode(&hex("40012000ffff0000"), Via::DATAGRAM)
+        Frame::decode(&hex("40012100ffff0000"), Via::DATAGRAM)
             .unwrap_err()
             .code(),
         "unknown_msg"
@@ -1656,7 +1690,7 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 152);
+    assert_eq!(n, 173);
 }
 
 #[test]
@@ -1665,7 +1699,7 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 50);
+    assert_eq!(n, 56);
 }
 
 #[test]
