@@ -1739,11 +1739,19 @@ impl World {
         )
     }
 
-    /// [`World::spawn`] with a group and host calls (npc 0.31.0, 0.32.0):
-    /// the NPC joins social group `group` (a `group` of `None` is none), as a
-    /// `run_npc` spawn's `group` does, and `calls` take effect right after it
-    /// is made, in order, before its first update, each checked and refused
-    /// as [`World::call`] is, at once. A spawn not made drops them,
+    /// [`World::spawn`] with a spawn group and host calls (npc 0.31.0,
+    /// 0.32.0).
+    ///
+    /// The NPC joins spawn group `group` (`None`: none), as a `run_npc`
+    /// spawn's `group` does: a `who = "leader"` in its behaviour names the
+    /// group's first living NPC. Social aggro still comes from the NPC
+    /// file's `[behaviour.social]` `group`, not from this.
+    ///
+    /// `calls` take effect right after the NPC is made, in order, before its
+    /// first update, each checked and refused as [`World::call`] is, but at
+    /// once, not at the next step. Players are not: [`World::set_player`] is
+    /// applied at the next step, so a `UseSkill` at a player added since the
+    /// last step is refused as `unknown`. A spawn not made drops the calls,
     /// unreported. A call out of range is refused before the spawn, as
     /// [`NpcCallError::BadValue`], and nothing is spawned.
     pub fn spawn_with(
@@ -1848,11 +1856,12 @@ impl World {
     /// and NPC id, in the order first refused. A spawner short of NPCs, and a
     /// waiting respawn, try again at their next chance; one refused again
     /// before this call is not listed twice, so the list is bounded by the
-    /// pack's spawners, NPCs and ids however long the host waits to call.
+    /// pack's spawners, the module spawners running (at most 32), NPCs and
+    /// ids however long the host waits to call.
     /// A refused [`World::spawn`] is listed as from [`SpawnFrom::Host`], after
     /// that call has returned `None`; it is not tried again. A waiting
     /// respawn of an NPC that is despawned or dropped before this call is
-    /// not listed.
+    /// not listed, nor a spawn of a module spawner stopped before it.
     pub fn take_waiting(&mut self) -> Vec<Waiting> {
         std::mem::take(&mut self.waiting)
     }
@@ -3628,6 +3637,9 @@ fn spawner_call(w: &mut World, s: &Value) {
         match running {
             Some(k) => {
                 w.spawners.remove(k);
+                // its spawns waiting for room will not come now
+                w.waiting
+                    .retain(|x| x.from != SpawnFrom::ModuleSpawner(num));
             }
             None => refuse(w, "unknown"),
         }

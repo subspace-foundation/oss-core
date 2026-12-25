@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use oss_npc::World;
-use oss_npc::engine::{Event, HostCall, KillMode, ModuleSpawner, NpcCallError};
+use oss_npc::engine::{
+    Event, HostCall, KillMode, ModuleSpawner, NpcCallError, Room, SpawnFrom, Waiting,
+};
 use serde_json::{Value, json};
 
 /// A world with one drone NPC `w` (states `g`, a guard, and `h`, a hold) and
@@ -189,4 +191,98 @@ fn module_spawners_start_refuse_and_stop() {
         w.step(t);
     }
     assert_eq!(events(&w).iter().filter(|e| e["ev"] == "spawn").count(), 1);
+}
+
+/// A world with `lead`, patrolling from (0, 0) to (600, 0), and `wing`,
+/// following `who = "leader"`, the first living NPC of its spawn group.
+fn pair() -> World {
+    let drone = "format = 1\nname = \"N\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n\
+                 [stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\n";
+    let lead = format!(
+        "id = \"lead\"\n{drone}initial = \"w\"\nstates = [ {{ id = \"w\", kind = \"patrol\", \
+         path = [[0, 0], [600, 0]], speed = 200, loop = \"once\" }} ]\n"
+    );
+    let wing = format!(
+        "id = \"wing\"\n{drone}initial = \"f\"\nstates = [ {{ id = \"f\", kind = \"follow\", \
+         who = \"leader\", offset = [0, 50], speed = 300 }} ]\n"
+    );
+    World::from_json(&json!({
+        "files": {"server/npcs/lead.npc.toml": lead, "server/npcs/wing.npc.toml": wing},
+        "ticks": 0,
+    }))
+    .unwrap()
+}
+
+/// `wing`'s x after it and `lead` spawn in these spawn groups and both fly
+/// for 2 seconds.
+fn wing_x(lead: Option<&str>, wing: Option<&str>) -> i64 {
+    let mut w = pair();
+    w.step(0);
+    let g = |s: Option<&str>| s.map(String::from);
+    w.spawn_with("lead", (0, 0), BTreeMap::new(), g(lead), &[])
+        .unwrap()
+        .unwrap();
+    w.spawn_with("wing", (0, 100), BTreeMap::new(), g(wing), &[])
+        .unwrap()
+        .unwrap();
+    for t in 1..=200 {
+        w.step(t);
+    }
+    let s = &w.summary()[1];
+    assert_eq!(s["id"], "wing");
+    s["x"].as_i64().unwrap()
+}
+
+#[test]
+fn spawn_with_puts_the_npc_in_its_spawn_group() {
+    // in lead's group, wing follows lead east; in none, or another, it has
+    // no leader to follow and stays
+    let x = wing_x(Some("g1"), Some("g1"));
+    assert!(x > 200, "{x}");
+    assert_eq!(wing_x(Some("g1"), None), 0);
+    assert_eq!(wing_x(Some("g1"), Some("g2")), 0);
+}
+
+#[test]
+fn a_module_spawners_spawn_waits_for_room_as_its_own_source() {
+    let mut w = world();
+    w.spawner_add(&spawner(|s| s.number = 7)).unwrap();
+    for t in 0..5 {
+        w.set_room(Some(0));
+        w.step(t);
+    }
+    let ev = events(&w);
+    let refused: Vec<_> = ev.iter().filter(|e| e["ev"] == "spawn_refused").collect();
+    assert_eq!(
+        refused,
+        [&json!({"ev": "spawn_refused", "id": "w", "why": "limit"})]
+    );
+    assert!(!ev.iter().any(|e| e["ev"] == "spawn"));
+    assert_eq!(
+        w.take_waiting(),
+        [Waiting {
+            id: "w".into(),
+            prominence: 0,
+            from: SpawnFrom::ModuleSpawner(7),
+        }]
+    );
+    // a place granted to it, and to no other source
+    w.set_spawn_room(Some(Room {
+        grants: vec![SpawnFrom::ModuleSpawner(7)],
+        ..Room::default()
+    }));
+    w.step(5);
+    assert_eq!(events(&w).iter().filter(|e| e["ev"] == "spawn").count(), 1);
+    assert!(w.take_waiting().is_empty());
+}
+
+#[test]
+fn stopping_a_module_spawner_drops_its_waiting_spawns() {
+    let mut w = world();
+    w.spawner_add(&spawner(|s| s.number = 7)).unwrap();
+    w.set_room(Some(0));
+    w.step(0);
+    w.spawner_stop(7).unwrap();
+    w.step(1);
+    assert!(w.take_waiting().is_empty());
 }
