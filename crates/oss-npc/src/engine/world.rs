@@ -33,6 +33,20 @@ fn iv(v: &Value) -> i64 {
     }
 }
 
+/// A point value `[x, y]`, two whole numbers in the map's pixels (0–16383),
+/// in milli-pixels; anything else is no point. The bound keeps every product
+/// of positions inside `i64`.
+fn map_point(v: &Value) -> Option<Pt> {
+    match v.as_list() {
+        Some([Value::Int(x), Value::Int(y)])
+            if (0..=16_383).contains(x) && (0..=16_383).contains(y) =>
+        {
+            Some((x * 1000, y * 1000))
+        }
+        _ => None,
+    }
+}
+
 fn sv(v: &Value) -> &str {
     v.as_str().unwrap_or("")
 }
@@ -1982,9 +1996,9 @@ impl World {
     fn resolve_point(&self, i: usize, v: &Value, words: &[&str]) -> Option<Pt> {
         match v {
             Value::Null => None,
-            Value::List(l) => Some((iv(&l[0]) * 1000, iv(&l[1]) * 1000)),
+            Value::List(_) => map_point(v),
             Value::Dict(_) => match self.setting_value(v) {
-                Value::List(l) if l.len() == 2 => Some((iv(&l[0]) * 1000, iv(&l[1]) * 1000)),
+                p @ Value::List(_) => map_point(&p),
                 Value::Str(s) if self.places.has(&s) => {
                     self.places.point(&s).map(|(x, y)| (x * 1000, y * 1000))
                 }
@@ -2033,11 +2047,8 @@ impl World {
             v = self.param(i, s).map_or(Value::Null, Value::Str);
         }
         match &v {
-            Value::List(l) => Some(
-                l.iter()
-                    .map(|p| (iv(&list(p)[0]) * 1000, iv(&list(p)[1]) * 1000))
-                    .collect(),
-            ),
+            // a value that isn't a list of map points is no path
+            Value::List(l) => l.iter().map(map_point).collect(),
             Value::Str(s) if self.places.kind(s) == Some("path") => self
                 .places
                 .path(s)
