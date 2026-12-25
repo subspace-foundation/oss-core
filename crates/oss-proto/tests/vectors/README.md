@@ -84,8 +84,8 @@ from a newer commit and change the commit above and the counts in the test.
   (`compression` 0.1.0, draft).
 - `position-rate/thin.json`: the thinning rule for a fast sender's positions,
   from `616d369fab5b5c6df215b0582316e2d2c4383f04` (`position-rate` 0.1.0, draft).
-- `bots/messages.json`: bots `DATA` payloads with skill and senses (`bots` 0.4.0, draft), from subspace-extensions commit a9c189592bee6ef635a95cb6de757cc80625f63c (subspace-extensions#153).
-- `bots/names.json`, `who-plays.json`, `room.json`: the name rules, the placement that makes room for pilots, and the limits (`bots` 0.2.0, draft, unchanged through 0.4.0), from subspace-extensions commit 0fbc7fdfb886bc908c3c2846fc7f7fb73038bbae (subspace-extensions#121).
+- `bots/messages.json`, `room.json`, `fill.json`: bots `DATA` payloads with skill, senses and fill bots, the limits with fill bots counted, and filling teams (`bots` 0.5.1, draft; `messages.json` and `fill.json` are 0.5.0, unchanged in 0.5.1), from subspace-extensions commit 66c014bfde262ecdf88cf499581a5a8d9686602a (subspace-extensions#458, after #457 for subspace-extensions#365).
+- `bots/names.json`, `who-plays.json`: the name rules and the placement that makes room for pilots (`bots` 0.2.0, draft, unchanged through 0.5.1), from subspace-extensions commit 0fbc7fdfb886bc908c3c2846fc7f7fb73038bbae (subspace-extensions#121).
 - `shop/messages.json`, `handle.json`: shop `DATA` payloads and the request rules. `messages.json` is `shop` 0.3.0 (draft: item keys at the end of `CATALOG`), from subspace-extensions commit 005fc96 (subspace-extensions#217, closing #215). Before that, `shop` 0.1.1, from subspace-extensions commit 669df742f59738504fbc44ac46872baf3b0ba859 (subspace-extensions#61, closing #59: `encode-result-unknown-status` lost a stray byte). `handle.json` is unchanged since 159ee66 (subspace-extensions#17).
 - `voice-menu/messages.json`, `phrases.json`, `square.json`: Voice Menu `DATA` payloads, the phrase table and the map square (`voice-menu` 0.2.0, draft), from subspace-extensions commit 76a7f71 (subspace-extensions#57, closing #56).
 - `positions-ext/decode.json`, `encode.json`: `POS_EXT` frame bodies. These

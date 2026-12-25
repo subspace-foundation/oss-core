@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (bots 0.5.0: filling teams)
+
+**Breaking for code that builds `BotEntry` or `BotsMessage::List` with literals (add `fill: None` and `fill_teams: false`).** `ext::bots` follows bots 0.5.0's filling teams. 0.4.0 payloads still decode, with `fill` absent and `fill_teams` false, and a 0.4.0 reader ignores the new bit and byte. `Limits` and `room` are unchanged.
+
+- **`BotsMessage::List` gained `fill_teams: bool`** (`flags` bit 3), and **`BotEntry` gained `fill: Option<bool>`**, from the optional `fill` byte after `machine`: how many of the last entries are the zone's fill bots. In one `LIST` either every bot has it or none does, it needs `senses`, and the fill bots come last; encoding refuses anything else as `malformed`, and decoding a `fill` byte larger than the count is `malformed`.
+- **`room_with_fill(Limits, FillCount)`**: the limits for one `ADD_REQ` with `FillCount { arena, zone }` of the bots counted being fill bots, which neither `max` nor the refusal counts. `room(l)` is `room_with_fill(l, FillCount::default())`.
+- **`fill(fill_teams, bots, fill_bots, matches, pilots, FillLimits)`**: fills an arena's teams up to their match sizes. It returns `Fill { play, actions, add, teams }`: the added bots' placement as `who_plays` gives it, a `FillAction` (`Keep`, `Leave`, `Back` or `Remove`) for each fill bot, the new fill bots per team, and each team's fill bots afterwards. Timing (the 3–15 s join, the 20–60 s removal after stepping aside) is left to the server.
+- The bots vectors are now 0.5.1 (`messages.json`, `room.json`, and the new `fill.json`).
+
 ### oss-proto (LEVEL_FILE and the level_file_swap capability, extension-packet 0.19.0)
 
 **Breaking for `Capabilities` struct literals (add `level_file_swap: false`).** Nothing else changes for a connection that doesn't offer it.
