@@ -4,10 +4,28 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.29.0–0.32.0: host calls at run time)
+
+**Breaking for exhaustive matches:** `SpawnFrom` has a new variant, so a `match` on it with no `_` arm must add `SpawnFrom::ModuleSpawner(_)`. `NpcCallError` gains `BadValue`; it is `#[non_exhaustive]` already.
+
+The host calls a server module makes through an NPC's handle, as the npc spec's "Host calls at run time" gives them. A call the spec refuses changes nothing and is reported at the step as a `call_refused` event (`do`, `npc` or `number`, `why`: `dead`, `unknown`, `busy` or `limit`); a value out of range is refused at once as `NpcCallError::BadValue`.
+
+- **`World::call(npc, HostCall)`**, applied at the start of the next step, after the calls made before it; an index no NPC has had is ignored. `HostCall` is `#[non_exhaustive]`:
+  - `SetState(state)` enters the state as a taken transition does (`state`, `why` `host`);
+  - `Say(text)`, 1–200 bytes, is a local `say` event, with no text tokens replaced;
+  - `SetEncounterOpen(open)` sets who may join the encounter in place of its `late_join`, until it resets or is defeated, reported as an `encounter` event with `state` and `late_join`;
+  - `UseSkill { skill, pid }` puts a skill first for the main slot. It starts on the first tick after the slot frees, once its cooldown is over and it has a target, and its `pid` is the only target of its steps and its `move` step;
+  - `MoveTo { x, y }` flies to the point, each coordinate clamped to 0–16383, and holds there, reported once as `arrive`, until another `move_to`, a transition, a reset or a death.
+- **`World::spawner_add(&ModuleSpawner)`** and **`World::spawner_stop(number)`**: module spawners. They follow a pack spawner's rules and ranges, draw from their own stream `spawn:m<number>`, run after the pack's in the order added, and are reported to a room as `SpawnFrom::ModuleSpawner(number)`; stopping one drops its spawns from `take_waiting`. At most 32 run at once.
+- **`World::spawn_with(id, at, params, group, calls)`**: `World::spawn` with a spawn group, the group a `who = "leader"` reads, and host calls that take effect at once, right after the NPC is made and before its first update. Social aggro still comes from the NPC file's `[behaviour.social]` `group`. Players set since the last step are not there yet, so a `UseSkill` at one is refused as `unknown`. A spawn not made drops its calls.
+- **`run_npc`** runs the new script entries (`set_state`, `say`, `set_encounter_open`, `use_skill`, `move_to`, `spawner_add`, `spawner_stop`) and a spawn's `calls`, and checks their forms as npc 0.29.0–0.32.0 say.
+- A host reads each NPC's state and phase from `World::summary` (`state`, `phase`), or follows them from the `spawn`, `state` and `phase` events.
+- The vendored npc vectors move from npc 0.27.0 to 0.34.0, at the same commit as the quest vectors (`vectors::NPC_VECTORS_COMMIT`, subspace-extensions 2cdd6ee, recorded in `vectors/npc-blobs.txt`). There are 232 `run_npc` cases (was 169) and 200 `check_npc_pack` cases, all passing. The quest vectors' own pin from the entry below (`QUEST_VECTORS_COMMIT`, `vectors/quest-blobs.txt`) is gone again.
+
 ### oss-npc, oss-conformance (npc 0.34.0: the record event names its quest)
 
-- **The quest engine's `record` event** is now `{ pid, quest, board, ms, best }`: `quest` is the id of the quest whose action kept the time, as `xp`, `credits` and `loot` already carry. A host can keep a best time under that quest's pack when two packs in one arena have a board of the same name. Additive: a reader that ignores it is unaffected.
-- **`vectors::QUEST_VECTORS_COMMIT`**: the vendored quest vectors (`vectors/quest/`) move to npc 0.34.0 on their own, byte-identical to the spec's files (`vectors/quest-blobs.txt`): 329 cases, 248 accepted and 81 refused, all passing. The `npc/` files stay at npc 0.27.0 (`NPC_VECTORS_COMMIT`, `vectors/npc-blobs.txt`) until `run_npc` takes the host-call script entries (oss-core#195).
+- **The quest engine's `record` event** is now `{ pid, quest, board, ms, best }`: `quest` is the id of the quest whose action kept the time, as `xp`, `credits` and `loot` already carry. It is attribution only: boards stay shared, one best time per player on each named board, whichever quest or pack keeps it. Additive: a reader that ignores it is unaffected.
+- The vendored quest vectors move to npc 0.34.0: 329 cases, 248 accepted and 81 refused, all passing.
 
 ### oss-proto (bots 0.5.0: filling teams)
 

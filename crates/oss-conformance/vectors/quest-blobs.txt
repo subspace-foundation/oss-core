@@ -1,4 +1,0 @@
-# git blob ids of the vendored quest vectors: `git ls-tree <QUEST_VECTORS_COMMIT> conformance/vectors/npc/`, the quest engine's run-quest*.json only
-5b4607a548e13cfac575f41a8be073090b65addb run-quest-parts.json
-3c1fd917ec7fd6cf4d4b314aed51f883a8486969 run-quest-zone.json
-2d58a9f9dfe64da2be7f33ce2503e7948acc0b21 run-quests.json

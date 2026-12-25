@@ -25,9 +25,32 @@ pub(crate) fn npc_needs(kind: &str) -> &'static [&'static str] {
         "pick" => &["pid", "npc", "node", "option"],
         "close" => &["pid", "npc", "node"],
         "heal" => &["npc", "amount"],
+        // npc 0.29.0: the host calls a server module makes through a handle
+        "set_state" => &["npc", "state"],
+        "say" => &["npc", "text"],
+        "set_encounter_open" => &["npc", "open"],
+        // npc 0.30.0; use_skill's pid is optional
+        "use_skill" => &["npc", "skill"],
+        "move_to" => &["npc", "x", "y"],
+        // npc 0.31.0: a module's spawners; group_size and params are optional
+        "spawner_add" => &["number", "id", "region", "max_alive", "respawn_s"],
+        "spawner_stop" => &["number"],
         _ => &[],
     }
 }
+
+/// The host calls that name an NPC (npc 0.29.0, 0.30.0): a script entry, or
+/// one of a spawn's `calls` (npc 0.32.0).
+pub(crate) const HOST_CALLS: [&str; 5] = [
+    "set_state",
+    "say",
+    "set_encounter_open",
+    "use_skill",
+    "move_to",
+];
+
+/// The largest module spawner number (npc 0.31.0).
+pub(crate) const MAX_SPAWNER_NUMBER: u64 = 2_147_483_647;
 
 /// The members each `run_quest` script entry needs, by its `ev`, as the spec
 /// lists them.
@@ -140,6 +163,25 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         (false, "part" | "weapon" | "name") => text,
         (false, "damage" | "amount") => whole,
         (false, "node" | "option") => count,
+        // npc 0.29.0
+        (false, "state") => text,
+        (false, "text") => |v| v.as_str().is_some_and(|s| (1..=200).contains(&s.len())),
+        (false, "open") => J::is_boolean,
+        // npc 0.30.0
+        (false, "skill") => text,
+        (false, "x" | "y") => whole,
+        // npc 0.31.0, with a pack spawner's ranges
+        (false, "number") => |v| v.as_u64().is_some_and(|n| n <= MAX_SPAWNER_NUMBER),
+        (false, "id" | "region") => text,
+        (false, "max_alive") => |v| v.as_i64().is_some_and(|n| (1..=64).contains(&n)),
+        (false, "respawn_s") => |v| v.as_i64().is_some_and(|n| (0..=86_400).contains(&n)),
+        (false, "group_size") => |v| v.as_i64().is_some_and(|n| (1..=16).contains(&n)),
+        (false, "params") => |v| {
+            v.as_object().is_some_and(|o| {
+                o.values()
+                    .all(|s| s.as_str().is_some_and(|s| (1..=64).contains(&s.len())))
+            })
+        },
         (true, "npc") => |v| count(v) || text(v),
         (true, "node" | "quest" | "kind" | "at" | "phase" | "state" | "name") => text,
         (true, "option" | "ball") => count,
@@ -354,6 +396,43 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
             || s.get("group").is_some_and(|v| !text(v))
         {
             return bad("a spawn's params is an object of text and its group text");
+        }
+        // npc 0.32.0: calls, when given and not null, the host calls made with
+        // the spawn, on its NPC
+        match s.get("calls") {
+            None | Some(J::Null) => {}
+            Some(J::Array(calls)) => {
+                for c in calls {
+                    let Some(c) = c.as_object() else {
+                        return bad("a spawn's calls is a list of objects");
+                    };
+                    let given = |m: &str| c.get(m).filter(|v| !v.is_null());
+                    let Some(kind) = given("do")
+                        .and_then(J::as_str)
+                        .filter(|k| HOST_CALLS.contains(k))
+                    else {
+                        return bad("a spawn's call is a host call naming an NPC");
+                    };
+                    if given("npc").is_some() || given("tick").is_some() {
+                        return bad("a spawn's call names no npc and no tick: it is the spawn's");
+                    }
+                    if npc_needs(kind).iter().any(|m| *m != "npc" && absent(c, m)) {
+                        return Err(format!("a {kind} call needs its members"));
+                    }
+                    if c.iter().any(|(m, v)| {
+                        !v.is_null() && script_form(m, kind, false).is_some_and(|test| !test(v))
+                    }) {
+                        return Err(format!("a {kind} call's member has the wrong form"));
+                    }
+                    if given("pid").is_some_and(|v| !whole(v)) {
+                        return bad("a call's pid is a whole number");
+                    }
+                    if given("pid").is_some_and(|v| !pids.contains(&v.to_string())) {
+                        return bad("a call's pid names no player");
+                    }
+                }
+            }
+            Some(_) => return bad("a spawn's calls is a list of objects"),
         }
     }
     if inp.get("sample_every").is_some_and(|s| !count(s)) {

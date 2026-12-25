@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.27.0",
+  "spec_version": "0.34.0",
   "description": "run_npc: host calls (reset, heal), script failures, spawner refusals and the clamps on hits, positions and script shots.",
   "cases": [
     {
@@ -910,6 +910,6907 @@
               "y": 500,
               "hp": 0,
               "hp_max": 10,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-set-state",
+      "description": "set_state enters the state as a taken transition, why host, and the state's own transitions run from there (rest's timer of 2000 ms runs from tick 10); its own state is no change, and does not start the timer again; a state the NPC has not got is unknown and a dead NPC dead, each a call_refused (since 0.29.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"walk\"\nstates = [ { id = \"walk\", kind = \"patrol\", path = [[1000, 1000], [1400, 1000]], speed = 400 }, { id = \"rest\", kind = \"idle\" }, { id = \"home\", kind = \"return\" } ]\non = [ { from = \"rest\", when = \"timer 2000\", to = \"walk\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "set_state",
+            "npc": 0,
+            "state": "rest"
+          },
+          {
+            "tick": 10,
+            "do": "set_state",
+            "npc": 0,
+            "state": "rest"
+          },
+          {
+            "tick": 20,
+            "do": "set_state",
+            "npc": 0,
+            "state": "dance"
+          },
+          {
+            "tick": 150,
+            "do": "set_state",
+            "npc": 0,
+            "state": "rest"
+          },
+          {
+            "tick": 400,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 401,
+            "do": "set_state",
+            "npc": 0,
+            "state": "walk"
+          }
+        ],
+        "ticks": 402
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 10,
+              "ev": "state",
+              "npc": 0,
+              "from": "walk",
+              "to": "rest",
+              "why": "host"
+            },
+            {
+              "tick": 20,
+              "ev": "call_refused",
+              "do": "set_state",
+              "npc": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 210,
+              "ev": "state",
+              "npc": 0,
+              "from": "rest",
+              "to": "walk",
+              "why": "timer 2000"
+            },
+            {
+              "tick": 400,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 400,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 400,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 401,
+              "ev": "call_refused",
+              "do": "set_state",
+              "npc": 0,
+              "why": "dead"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": false,
+              "x": 1076,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "walk",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-set-state-return",
+      "description": "set_state into a return state clears the NPC's threat and target, as entering it by a transition does (since 0.29.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"walk\"\naggro_radius = 800\nstates = [ { id = \"walk\", kind = \"patrol\", path = [[1000, 1000], [1400, 1000]], speed = 400 }, { id = \"rest\", kind = \"idle\" }, { id = \"home\", kind = \"return\" } ]\non = [ { from = \"rest\", when = \"timer 2000\", to = \"walk\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1200,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 30,
+            "do": "set_state",
+            "npc": 0,
+            "state": "home"
+          }
+        ],
+        "ticks": 31
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 30,
+              "ev": "state",
+              "npc": 0,
+              "from": "walk",
+              "to": "home",
+              "why": "host"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1112,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "home",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-say",
+      "description": "say is a local say with the text as given, no tokens replaced; a dead NPC's say is refused (since 0.29.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 10\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "say",
+            "npc": 0,
+            "text": "Halt, {player}."
+          },
+          {
+            "tick": 6,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 7,
+            "do": "say",
+            "npc": 0,
+            "text": "Ugh."
+          }
+        ],
+        "ticks": 8
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 10
+            },
+            {
+              "tick": 5,
+              "ev": "say",
+              "npc": 0,
+              "text": "Halt, {player}.",
+              "to": "local"
+            },
+            {
+              "tick": 6,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "kill"
+            },
+            {
+              "tick": 6,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 6,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 7,
+              "ev": "call_refused",
+              "do": "say",
+              "npc": 0,
+              "why": "dead"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1000,
+              "y": 1000,
+              "hp": 0,
+              "hp_max": 10,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-encounter-open",
+      "description": "set_encounter_open true lets a player who is not engaged hit a locked encounter, false locks it again, and a reset ends the override; an NPC with no encounter is unknown (since 0.29.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nlate_join = \"locked\"\n",
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1600,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "k",
+            "at": [
+              1500,
+              1500
+            ]
+          },
+          {
+            "npc": "m",
+            "at": [
+              500,
+              500
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "engage",
+            "npc": 0
+          },
+          {
+            "tick": 4,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 6,
+            "do": "respawn",
+            "pid": 2
+          },
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 4,
+            "do": "set_encounter_open",
+            "npc": 1,
+            "open": true
+          },
+          {
+            "tick": 20,
+            "do": "set_encounter_open",
+            "npc": 0,
+            "open": true
+          },
+          {
+            "tick": 21,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 30,
+            "do": "set_encounter_open",
+            "npc": 0,
+            "open": false
+          },
+          {
+            "tick": 31,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 40,
+            "do": "set_encounter_open",
+            "npc": 0,
+            "open": true
+          },
+          {
+            "tick": 50,
+            "do": "reset",
+            "npc": 0
+          },
+          {
+            "tick": 54,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 55,
+            "do": "engage",
+            "npc": 0
+          },
+          {
+            "tick": 56,
+            "do": "respawn",
+            "pid": 2
+          },
+          {
+            "tick": 60,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 61
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1500,
+              "y": 1500,
+              "hp": 100000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 500,
+              "y": 500,
+              "hp": 100
+            },
+            {
+              "tick": 4,
+              "ev": "call_refused",
+              "do": "set_encounter_open",
+              "npc": 1,
+              "why": "unknown"
+            },
+            {
+              "tick": 5,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": ""
+            },
+            {
+              "tick": 5,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            },
+            {
+              "tick": 20,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "late_join": "open"
+            },
+            {
+              "tick": 21,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 30,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "late_join": "locked"
+            },
+            {
+              "tick": 31,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            },
+            {
+              "tick": 40,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "late_join": "open"
+            },
+            {
+              "tick": 50,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "resetting",
+              "announce": ""
+            },
+            {
+              "tick": 50,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "idle",
+              "hp": 100000
+            },
+            {
+              "tick": 55,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": ""
+            },
+            {
+              "tick": 55,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 60,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "k",
+              "alive": true,
+              "x": 1500,
+              "y": 1500,
+              "hp": 100000,
+              "hp_max": 100000,
+              "state": "wait",
+              "phase": 0,
+              "target": 1
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 500,
+              "y": 500,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-encounter-open-idle",
+      "description": "set_encounter_open on an idle encounter is kept, reported with state idle, and holds once it engages: a player not engaged then hits it (since 0.29.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nlate_join = \"locked\"\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1600,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "k",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 2,
+            "do": "set_encounter_open",
+            "npc": 0,
+            "open": true
+          },
+          {
+            "tick": 4,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 5,
+            "do": "engage",
+            "npc": 0
+          },
+          {
+            "tick": 6,
+            "do": "respawn",
+            "pid": 2
+          },
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 11
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1500,
+              "y": 1500,
+              "hp": 100000
+            },
+            {
+              "tick": 2,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "idle",
+              "late_join": "open"
+            },
+            {
+              "tick": 5,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": ""
+            },
+            {
+              "tick": 5,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "k",
+              "alive": true,
+              "x": 1500,
+              "y": 1500,
+              "hp": 99990,
+              "hp_max": 100000,
+              "state": "wait",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-encounter-open-defeat",
+      "description": "A defeat ends set_encounter_open's setting: after the NPC respawns and engages again, a player not engaged is blocked (since 0.29.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nrespawn = 1\nlate_join = \"locked\"\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1600,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "k",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 4,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 5,
+            "do": "engage",
+            "npc": 0
+          },
+          {
+            "tick": 6,
+            "do": "respawn",
+            "pid": 2
+          },
+          {
+            "tick": 8,
+            "do": "set_encounter_open",
+            "npc": 0,
+            "open": true
+          },
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 20,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 1000
+          },
+          {
+            "tick": 150,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 151,
+            "do": "engage",
+            "npc": 0
+          },
+          {
+            "tick": 152,
+            "do": "respawn",
+            "pid": 2
+          },
+          {
+            "tick": 160,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 161
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1500,
+              "y": 1500,
+              "hp": 100
+            },
+            {
+              "tick": 5,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": ""
+            },
+            {
+              "tick": 5,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 8,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "late_join": "open"
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 20,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 1000,
+              "kind": "kill"
+            },
+            {
+              "tick": 20,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1,
+                2
+              ]
+            },
+            {
+              "tick": 20,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "defeated",
+              "announce": ""
+            },
+            {
+              "tick": 20,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 9,
+              "reason": "kill"
+            },
+            {
+              "tick": 120,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1500,
+              "y": 1500,
+              "hp": 100,
+              "respawn": true
+            },
+            {
+              "tick": 151,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": ""
+            },
+            {
+              "tick": 151,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 160,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "k",
+              "alive": true,
+              "x": 1500,
+              "y": 1500,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "wait",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill",
+      "description": "use_skill starts a skill its when and range never allow, on the first tick the main slot is free and its cooldown is over; one waiting is replaced by a later one with no refusal; a skill the NPC has not got is unknown; a reset drops one waiting, unreported (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 20,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 21,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 22,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 30,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          },
+          {
+            "tick": 31,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "fly"
+          },
+          {
+            "tick": 80,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 81,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          },
+          {
+            "tick": 85,
+            "do": "reset",
+            "npc": 0
+          }
+        ],
+        "ticks": 140
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 20,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "nope"
+            },
+            {
+              "tick": 21,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "nope",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1014,
+              "y": 1000,
+              "rot": [
+                10
+              ]
+            },
+            {
+              "tick": 22,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 22,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 31,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 73,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "alt"
+            },
+            {
+              "tick": 73,
+              "ev": "say",
+              "npc": 0,
+              "text": "Alt.",
+              "to": "local"
+            },
+            {
+              "tick": 80,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 80,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 85,
+              "ev": "reset",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 85,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-pid",
+      "description": "use_skill's pid is its run's target in place of the selector's choice: the top_threat shot aims at the pid; a pid not alive is unknown (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope",
+            "pid": 2
+          },
+          {
+            "tick": 11,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 12,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt",
+            "pid": 2
+          }
+        ],
+        "ticks": 13
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "nope"
+            },
+            {
+              "tick": 10,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "nope",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1014,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 12,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "unknown"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-busy",
+      "description": "use_skill is busy in return or flee; one waiting is dropped as busy when the NPC enters one, not when the running skill ends; move_to is busy in return (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 6,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 7,
+            "do": "set_state",
+            "npc": 0,
+            "state": "run"
+          },
+          {
+            "tick": 8,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 100,
+            "do": "set_state",
+            "npc": 0,
+            "state": "home"
+          },
+          {
+            "tick": 101,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 102,
+            "do": "move_to",
+            "npc": 0,
+            "x": 500,
+            "y": 500
+          }
+        ],
+        "ticks": 103
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 5,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 5,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 7,
+              "ev": "state",
+              "npc": 0,
+              "from": "f",
+              "to": "run",
+              "why": "host"
+            },
+            {
+              "tick": 7,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "busy"
+            },
+            {
+              "tick": 8,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "busy"
+            },
+            {
+              "tick": 100,
+              "ev": "state",
+              "npc": 0,
+              "from": "run",
+              "to": "home",
+              "why": "host"
+            },
+            {
+              "tick": 101,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "busy"
+            },
+            {
+              "tick": 102,
+              "ev": "call_refused",
+              "do": "move_to",
+              "npc": 0,
+              "why": "busy"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 874,
+              "y": 874,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "home",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-gap-cooldown",
+      "description": "use_skill ignores the phase's skill list and its gap (a skill starts 5 ticks after one whose 2000 ms gap has not run), but waits for its own skill's cooldown: a second use of a skill with a 60 s cooldown never starts (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[[phase]]\nid = \"one\"\nskills = [\"nope\"]\ngap_ms = 2000\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          },
+          {
+            "tick": 15,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 70,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 72,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          }
+        ],
+        "ticks": 120
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "one",
+              "banner": ""
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "alt"
+            },
+            {
+              "tick": 10,
+              "ev": "say",
+              "npc": 0,
+              "text": "Alt.",
+              "to": "local"
+            },
+            {
+              "tick": 15,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 15,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 70,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "nope"
+            },
+            {
+              "tick": 71,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "nope",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1014,
+              "y": 1000,
+              "rot": [
+                10
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 1,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-pid-move",
+      "description": "use_skill's pid stays the target while its skill's move step resolves, after the step itself: a move to target flies at the pid, and a warp to target lands on the pid, not the NPC's own target (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[[skill]]\nid = \"lunge\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"move\", kind = \"to\", to = \"target\", speed = 400 } ]\n[[skill]]\nid = \"blink\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"move\", kind = \"warp\", to = \"target\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 3,
+            "name": "Pilot3",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5500,
+                "y": 5000
+              }
+            ]
+          },
+          {
+            "pid": 4,
+            "name": "Pilot4",
+            "track": [
+              {
+                "tick": 0,
+                "x": 5000,
+                "y": 5500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "m",
+            "at": [
+              5000,
+              5000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "lunge",
+            "pid": 2
+          },
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 1,
+            "skill": "blink",
+            "pid": 4
+          }
+        ],
+        "ticks": 200
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 5000,
+              "y": 5000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 1,
+              "pid": 3
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "lunge"
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 1,
+              "skill": "blink"
+            },
+            {
+              "tick": 10,
+              "ev": "warp",
+              "npc": 1,
+              "x": 5000,
+              "y": 5500
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1000,
+              "y": 1500,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 5000,
+              "y": 5500,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-background",
+      "description": "A use_skill start does not hold back the phase's background skills: one ready on the tick the use_skill starts starts first, on that tick (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[[skill]]\nid = \"bg\"\ncooldown_ms = 100\nrange = [0, 3000]\nunfair_ok = true\nsteps = [ { do = \"signal\", name = \"tick\" } ]\n[[phase]]\nid = \"one\"\nskills = [\"nope\"]\nbackground = [\"bg\"]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          }
+        ],
+        "ticks": 12
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "one",
+              "banner": ""
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "bg"
+            },
+            {
+              "tick": 0,
+              "ev": "signal",
+              "npc": 0,
+              "name": "tick"
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "bg"
+            },
+            {
+              "tick": 10,
+              "ev": "signal",
+              "npc": 0,
+              "name": "tick"
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "alt"
+            },
+            {
+              "tick": 10,
+              "ev": "say",
+              "npc": 0,
+              "text": "Alt.",
+              "to": "local"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 1,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-after-sequence",
+      "description": "A use_skill waiting while a phase change's sequence runs starts on the tick after the sequence ends, as after a main skill (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[[phase]]\nid = \"one\"\nskills = [\"nope\"]\nuntil_hp = 0.5\non_exit = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 300 } ]\n[[phase]]\nid = \"two\"\nskills = [\"nope\"]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 20,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 600
+          },
+          {
+            "tick": 21,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          }
+        ],
+        "ticks": 80
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "one",
+              "banner": ""
+            },
+            {
+              "tick": 20,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 600,
+              "kind": "hit"
+            },
+            {
+              "tick": 20,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 2,
+              "id": "two",
+              "banner": ""
+            },
+            {
+              "tick": 20,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": null,
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 300,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 51,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "alt"
+            },
+            {
+              "tick": 51,
+              "ev": "say",
+              "npc": 0,
+              "text": "Alt.",
+              "to": "local"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 400,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 2,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-pid-gone",
+      "description": "A use_skill waiting whose pid dies is dropped, unreported: it does not start when that player respawns (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 6,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt",
+            "pid": 2
+          },
+          {
+            "tick": 10,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 20,
+            "do": "respawn",
+            "pid": 2
+          }
+        ],
+        "ticks": 120
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 5,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 5,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-phase-cut",
+      "description": "A phase change with no steps cuts a running skill and frees the main slot; a use_skill waiting, off cooldown and with a target, starts on the next tick, and the new phase's ready skill does not take the slot ahead of it on that tick (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[[skill]]\nid = \"zap\"\ncooldown_ms = 100\nrange = [0, 3000]\nunfair_ok = true\nsteps = [ { do = \"signal\", name = \"zap\" } ]\n[[phase]]\nid = \"one\"\nskills = [\"nope\"]\nuntil_hp = 0.5\n[[phase]]\nid = \"two\"\nskills = [\"zap\"]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 11,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          },
+          {
+            "tick": 20,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 600
+          }
+        ],
+        "ticks": 30
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "one",
+              "banner": ""
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 10,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 20,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 600,
+              "kind": "hit"
+            },
+            {
+              "tick": 20,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 2,
+              "id": "two",
+              "banner": ""
+            },
+            {
+              "tick": 21,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "alt"
+            },
+            {
+              "tick": 21,
+              "ev": "say",
+              "npc": 0,
+              "text": "Alt.",
+              "to": "local"
+            },
+            {
+              "tick": 22,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "zap"
+            },
+            {
+              "tick": 22,
+              "ev": "signal",
+              "npc": 0,
+              "name": "zap"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 400,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 2,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-background-unknown",
+      "description": "use_skill names a main-slot skill: one a phase runs in the background is unknown (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[[skill]]\nid = \"bg\"\ncooldown_ms = 100\nrange = [0, 3000]\nunfair_ok = true\nsteps = [ { do = \"signal\", name = \"tick\" } ]\n[[phase]]\nid = \"one\"\nskills = [\"nope\"]\nbackground = [\"bg\"]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "bg"
+          }
+        ],
+        "ticks": 6
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 0,
+              "ev": "phase",
+              "npc": 0,
+              "phase": 1,
+              "id": "one",
+              "banner": ""
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "bg"
+            },
+            {
+              "tick": 0,
+              "ev": "signal",
+              "npc": 0,
+              "name": "tick"
+            },
+            {
+              "tick": 5,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "unknown"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 1,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-pid-gone-busy",
+      "description": "When a waiting use_skill's pid dies in the update the NPC enters a flee state, it is dropped unreported, not as busy (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "long"
+          },
+          {
+            "tick": 6,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt",
+            "pid": 2
+          },
+          {
+            "tick": 20,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 20,
+            "do": "set_state",
+            "npc": 0,
+            "state": "run"
+          }
+        ],
+        "ticks": 30
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 5,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "long"
+            },
+            {
+              "tick": 5,
+              "ev": "telegraph",
+              "npc": 0,
+              "skill": "long",
+              "shape": "circle",
+              "x": 1500,
+              "y": 1000,
+              "rot": [
+                10
+              ],
+              "size": 50,
+              "size2": 0,
+              "ms": 500,
+              "hold_ms": 0,
+              "safe": false
+            },
+            {
+              "tick": 20,
+              "ev": "state",
+              "npc": 0,
+              "from": "f",
+              "to": "run",
+              "why": "host"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 984,
+              "y": 984,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "run",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-pid-respawn",
+      "description": "While a use_skill's run goes on, its pid is its target whenever that player is alive: a volley falling due while they are dead is skipped, and once they respawn the next aims at them again (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[[skill]]\nid = \"volley\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\", shots = 3, every_ms = 500 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "volley",
+            "pid": 2
+          },
+          {
+            "tick": 30,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 70,
+            "do": "respawn",
+            "pid": 2
+          }
+        ],
+        "ticks": 120
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "volley"
+            },
+            {
+              "tick": 10,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "volley",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1014,
+              "rot": [
+                20
+              ]
+            },
+            {
+              "tick": 110,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "volley",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1000,
+              "y": 1014,
+              "rot": [
+                20
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-hard-enrage",
+      "description": "A use_skill waiting is dropped as busy when the NPC hard-enrages, and one called after it is busy (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n[enrage]\nhard_at = 1\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 6,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "nope"
+          },
+          {
+            "tick": 110,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          }
+        ],
+        "ticks": 111
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 5,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "nope"
+            },
+            {
+              "tick": 6,
+              "ev": "emit",
+              "npc": 0,
+              "skill": "nope",
+              "pattern": "aimed",
+              "weapon": "bullet",
+              "level": 1,
+              "x": 1014,
+              "y": 1000,
+              "rot": [
+                10
+              ]
+            },
+            {
+              "tick": 100,
+              "ev": "enrage",
+              "npc": 0,
+              "stage": "hard"
+            },
+            {
+              "tick": 100,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "busy"
+            },
+            {
+              "tick": 110,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "busy"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-use-skill-waits-for-target",
+      "description": "A use_skill without a pid waits for the NPC to have a target: it starts on the tick a hit gives it one (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 0\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt"
+          },
+          {
+            "tick": 50,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          }
+        ],
+        "ticks": 60
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 50,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 50,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 50,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "alt"
+            },
+            {
+              "tick": 50,
+              "ev": "say",
+              "npc": 0,
+              "text": "Alt.",
+              "to": "local"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 990,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-move-to-step-first",
+      "description": "A skill's move step goes first over a move_to: the NPC flies the step to its point, then resumes the move_to and arrives (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/h.npc.toml": "format = 1\nid = \"h\"\nname = \"H\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 400\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"s\", kind = \"idle\" } ]\n[[skill]]\nid = \"hop\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"move\", kind = \"to\", to = [1400, 1000], speed = 400 } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 9000,
+                "y": 9000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "h",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "move_to",
+            "npc": 0,
+            "x": 1000,
+            "y": 1600
+          },
+          {
+            "tick": 6,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "hop",
+            "pid": 1
+          }
+        ],
+        "ticks": 500,
+        "sample_every": 25
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "h",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 6,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "hop"
+            },
+            {
+              "tick": 25,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1079,
+              "y": 1003,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1179,
+              "y": 1002,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 75,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1279,
+              "y": 1001,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1379,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 125,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1357,
+              "y": 1063,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1302,
+              "y": 1146,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 175,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1246,
+              "y": 1229,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1191,
+              "y": 1312,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 225,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1135,
+              "y": 1396,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1080,
+              "y": 1479,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 275,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1025,
+              "y": 1562,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 287,
+              "ev": "arrive",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 325,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 375,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 425,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 450,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 475,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "state": "f",
+              "rot": 24,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "h",
+              "alive": true,
+              "x": 1000,
+              "y": 1600,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-move-to-set-state",
+      "description": "A host set_state ends a move_to: the NPC stops where it is and never arrives (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/h.npc.toml": "format = 1\nid = \"h\"\nname = \"H\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 400\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"s\", kind = \"idle\" } ]\n[[skill]]\nid = \"hop\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"move\", kind = \"to\", to = [1400, 1000], speed = 400 } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "h",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "move_to",
+            "npc": 0,
+            "x": 3000,
+            "y": 1000
+          },
+          {
+            "tick": 60,
+            "do": "set_state",
+            "npc": 0,
+            "state": "s"
+          }
+        ],
+        "ticks": 200
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "h",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 60,
+              "ev": "state",
+              "npc": 0,
+              "from": "f",
+              "to": "s",
+              "why": "host"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "h",
+              "alive": true,
+              "x": 1220,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "s",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-move-to-ship",
+      "description": "A ship brakes into a move_to's point and holds there: arrive is reported once, and its speed comes to 0 there (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/h.npc.toml": "format = 1\nid = \"h\"\nname = \"H\"\nattitude = \"friendly\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 400\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"s\", kind = \"idle\" } ]\n[[skill]]\nid = \"hop\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"move\", kind = \"to\", to = [1400, 1000], speed = 400 } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "h",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "move_to",
+            "npc": 0,
+            "x": 1600,
+            "y": 1000
+          }
+        ],
+        "ticks": 600,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "h",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1005,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 400,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1045,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 1200,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1126,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1226,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1326,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1426,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 2000,
+              "vy": 0
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1520,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 1607,
+              "vy": 0
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1580,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 807,
+              "vy": 0
+            },
+            {
+              "tick": 435,
+              "ev": "arrive",
+              "npc": 0,
+              "x": 1600,
+              "y": 1000
+            },
+            {
+              "tick": 450,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1600,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 7,
+              "vy": 0
+            },
+            {
+              "tick": 500,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1600,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 550,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1600,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 600,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1600,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "h",
+              "alive": true,
+              "x": 1600,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-move-to",
+      "description": "move_to flies to the point at the NPC's speed, reports arrive once, and holds there until a transition; a later move_to replaces one; a point off the map is clamped to it (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 400\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"g\", kind = \"patrol\", path = [[2000, 2000], [2400, 2000]] } ]\non = [ { from = \"f\", when = \"timer 3000\", to = \"g\" } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "w",
+            "at": [
+              16200,
+              200
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "move_to",
+            "npc": 0,
+            "x": 1500,
+            "y": 1000
+          },
+          {
+            "tick": 10,
+            "do": "move_to",
+            "npc": 1,
+            "x": 9000,
+            "y": 200
+          },
+          {
+            "tick": 20,
+            "do": "move_to",
+            "npc": 1,
+            "x": 20000,
+            "y": -100
+          }
+        ],
+        "ticks": 400,
+        "sample_every": 50
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "w",
+              "x": 16200,
+              "y": 200,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 0,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16200,
+              "y": 200,
+              "hp": 1000,
+              "state": "f",
+              "rot": 20,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1164,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 50,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16252,
+              "y": 117,
+              "hp": 1000,
+              "state": "f",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 94,
+              "ev": "arrive",
+              "npc": 1,
+              "x": 16383,
+              "y": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1364,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 100,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16383,
+              "y": 0,
+              "hp": 1000,
+              "state": "f",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 134,
+              "ev": "arrive",
+              "npc": 0,
+              "x": 1500,
+              "y": 1000
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 150,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16383,
+              "y": 0,
+              "hp": 1000,
+              "state": "f",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 200,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16383,
+              "y": 0,
+              "hp": 1000,
+              "state": "f",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1500,
+              "y": 1000,
+              "hp": 1000,
+              "state": "f",
+              "rot": 10,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 250,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16383,
+              "y": 0,
+              "hp": 1000,
+              "state": "f",
+              "rot": 5,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "state",
+              "npc": 0,
+              "from": "f",
+              "to": "g",
+              "why": "timer 3000"
+            },
+            {
+              "tick": 300,
+              "ev": "state",
+              "npc": 1,
+              "from": "f",
+              "to": "g",
+              "why": "timer 3000"
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1501,
+              "y": 1003,
+              "hp": 1000,
+              "state": "g",
+              "rot": 17,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 300,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16379,
+              "y": 0,
+              "hp": 1000,
+              "state": "g",
+              "rot": 29,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1591,
+              "y": 1182,
+              "hp": 1000,
+              "state": "g",
+              "rot": 17,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 350,
+              "ev": "pos",
+              "npc": 1,
+              "x": 16180,
+              "y": 28,
+              "hp": 1000,
+              "state": "g",
+              "rot": 29,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 0,
+              "x": 1680,
+              "y": 1361,
+              "hp": 1000,
+              "state": "g",
+              "rot": 17,
+              "vx": 0,
+              "vy": 0
+            },
+            {
+              "tick": 400,
+              "ev": "pos",
+              "npc": 1,
+              "x": 15982,
+              "y": 55,
+              "hp": 1000,
+              "state": "g",
+              "rot": 29,
+              "vx": 0,
+              "vy": 0
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1680,
+              "y": 1361,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "w",
+              "alive": true,
+              "x": 15982,
+              "y": 55,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-move-to-leash",
+      "description": "move_to does not move home: past the leash the NPC raises leash, the transition to return ends the move, and it flies home (since 0.30.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 400\n[behaviour]\ninitial = \"f\"\nleash = { radius = 300 }\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" } ]\non = [ { from = \"f\", when = \"leash\", to = \"home\" }, { from = \"home\", when = \"home_reached\", to = \"f\" } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "move_to",
+            "npc": 0,
+            "x": 2000,
+            "y": 1000
+          }
+        ],
+        "ticks": 400
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 86,
+              "ev": "leash",
+              "npc": 0
+            },
+            {
+              "tick": 86,
+              "ev": "state",
+              "npc": 0,
+              "from": "f",
+              "to": "home",
+              "why": "leash"
+            },
+            {
+              "tick": 161,
+              "ev": "home",
+              "npc": 0
+            },
+            {
+              "tick": 162,
+              "ev": "state",
+              "npc": 0,
+              "from": "home",
+              "to": "f",
+              "why": "home_reached"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawner",
+      "description": "A module spawner fills to max_alive in groups of group_size at the spawner step of its tick, respawns a group of up to group_size respawn_s after it first has fewer (two lost, two back at once), and once stopped spawns no more while its NPCs stay (since 0.31.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"patrol\", path = \"$route\" } ]\n",
+          "server/places.toml": "[point]\nbeacon = [1500, 1500]\n\n[path]\nlane = [[1100, 1100], [1900, 1900]]\n\n[gates]\nloop = [\"yard\", \"post\"]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 3,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 3000,
+                "y": 3000
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 10,
+            "number": 7,
+            "group_size": 2
+          },
+          {
+            "tick": 50,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 50,
+            "do": "hit",
+            "pid": 1,
+            "npc": 1,
+            "damage": 100
+          },
+          {
+            "tick": 200,
+            "do": "spawner_stop",
+            "number": 7
+          },
+          {
+            "tick": 210,
+            "do": "hit",
+            "pid": 1,
+            "npc": 2,
+            "damage": 100
+          }
+        ],
+        "ticks": 400
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 10,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1136,
+              "y": 1378,
+              "hp": 100
+            },
+            {
+              "tick": 10,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1831,
+              "y": 1286,
+              "hp": 100
+            },
+            {
+              "tick": 10,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1664,
+              "y": 1392,
+              "hp": 100
+            },
+            {
+              "tick": 50,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 50,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 50,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 50,
+              "ev": "hit",
+              "npc": 1,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 50,
+              "ev": "death",
+              "npc": 1,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 50,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 1,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 150,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "m",
+              "x": 1305,
+              "y": 1367,
+              "hp": 100
+            },
+            {
+              "tick": 150,
+              "ev": "spawn",
+              "npc": 4,
+              "id": "m",
+              "x": 1356,
+              "y": 1009,
+              "hp": 100
+            },
+            {
+              "tick": 210,
+              "ev": "hit",
+              "npc": 2,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 210,
+              "ev": "death",
+              "npc": 2,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 210,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 2,
+              "amount": 10,
+              "reason": "kill"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1136,
+              "y": 1378,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": false,
+              "x": 1831,
+              "y": 1286,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": false,
+              "x": 1664,
+              "y": 1392,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "m",
+              "alive": true,
+              "x": 1305,
+              "y": 1367,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 4,
+              "id": "m",
+              "alive": true,
+              "x": 1356,
+              "y": 1009,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawner-refusals",
+      "description": "spawner_add is checked in order: an id that is not an NPC of the pack, a region that is not a place, or is a point, a path or gates, not an area, or a parameter left unfilled is unknown; a number running is busy; with 32 running, limit. spawner_stop of a number not running is unknown; a stopped number may be added again (since 0.31.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"patrol\", path = \"$route\" } ]\n",
+          "server/places.toml": "[point]\nbeacon = [1500, 1500]\n\n[path]\nlane = [[1100, 1100], [1900, 1900]]\n\n[gates]\nloop = [\"yard\", \"post\"]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "zone": {
+          "MaxPerArena": 200
+        },
+        "script": [
+          {
+            "do": "spawner_add",
+            "id": "ghost",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 1,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "nowhere",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 1,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "beacon",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 1,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "lane",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 1,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "loop",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 1,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "r",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 1,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 2,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "ghost",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 3,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 3,
+            "number": 0
+          },
+          {
+            "tick": 4,
+            "do": "spawner_stop",
+            "number": 9
+          },
+          {
+            "tick": 5,
+            "do": "spawner_stop",
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 6,
+            "number": 0
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 1
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 2
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 3
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 4
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 5
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 6
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 7
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 8
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 9
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 10
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 11
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 12
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 13
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 14
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 15
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 16
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 17
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 18
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 19
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 20
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 21
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 22
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 23
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 24
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 25
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 26
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 27
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 28
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 29
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 30
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 31
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 7,
+            "number": 32
+          }
+        ],
+        "ticks": 8
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 1,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 1,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 1,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 1,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 1,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 1,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 2,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1349,
+              "y": 1501,
+              "hp": 100
+            },
+            {
+              "tick": 3,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 3,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 0,
+              "why": "busy"
+            },
+            {
+              "tick": 4,
+              "ev": "call_refused",
+              "do": "spawner_stop",
+              "number": 9,
+              "why": "unknown"
+            },
+            {
+              "tick": 6,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1241,
+              "y": 1119,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "call_refused",
+              "do": "spawner_add",
+              "number": 32,
+              "why": "limit"
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1876,
+              "y": 1581,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "m",
+              "x": 1961,
+              "y": 1958,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 4,
+              "id": "m",
+              "x": 1236,
+              "y": 1753,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 5,
+              "id": "m",
+              "x": 1041,
+              "y": 1080,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 6,
+              "id": "m",
+              "x": 1927,
+              "y": 1294,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 7,
+              "id": "m",
+              "x": 1301,
+              "y": 1604,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 8,
+              "id": "m",
+              "x": 1045,
+              "y": 1948,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 9,
+              "id": "m",
+              "x": 1954,
+              "y": 1312,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 10,
+              "id": "m",
+              "x": 1913,
+              "y": 1972,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 11,
+              "id": "m",
+              "x": 1740,
+              "y": 1350,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 12,
+              "id": "m",
+              "x": 1016,
+              "y": 1562,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 13,
+              "id": "m",
+              "x": 1607,
+              "y": 1120,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 14,
+              "id": "m",
+              "x": 1764,
+              "y": 1925,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 15,
+              "id": "m",
+              "x": 1963,
+              "y": 1434,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 16,
+              "id": "m",
+              "x": 1216,
+              "y": 1038,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 17,
+              "id": "m",
+              "x": 1172,
+              "y": 1149,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 18,
+              "id": "m",
+              "x": 1709,
+              "y": 1991,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 19,
+              "id": "m",
+              "x": 1766,
+              "y": 1375,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 20,
+              "id": "m",
+              "x": 1493,
+              "y": 1085,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 21,
+              "id": "m",
+              "x": 1853,
+              "y": 1953,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 22,
+              "id": "m",
+              "x": 1514,
+              "y": 1425,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 23,
+              "id": "m",
+              "x": 1755,
+              "y": 1434,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 24,
+              "id": "m",
+              "x": 1101,
+              "y": 1134,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 25,
+              "id": "m",
+              "x": 1081,
+              "y": 1602,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 26,
+              "id": "m",
+              "x": 1047,
+              "y": 1969,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 27,
+              "id": "m",
+              "x": 1133,
+              "y": 1640,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 28,
+              "id": "m",
+              "x": 1205,
+              "y": 1256,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 29,
+              "id": "m",
+              "x": 1770,
+              "y": 1692,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 30,
+              "id": "m",
+              "x": 1408,
+              "y": 1643,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 31,
+              "id": "m",
+              "x": 1244,
+              "y": 1649,
+              "hp": 100
+            },
+            {
+              "tick": 7,
+              "ev": "spawn",
+              "npc": 32,
+              "id": "m",
+              "x": 1758,
+              "y": 1442,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1349,
+              "y": 1501,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 1241,
+              "y": 1119,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": true,
+              "x": 1876,
+              "y": 1581,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "m",
+              "alive": true,
+              "x": 1961,
+              "y": 1958,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 4,
+              "id": "m",
+              "alive": true,
+              "x": 1236,
+              "y": 1753,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 5,
+              "id": "m",
+              "alive": true,
+              "x": 1041,
+              "y": 1080,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 6,
+              "id": "m",
+              "alive": true,
+              "x": 1927,
+              "y": 1294,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 7,
+              "id": "m",
+              "alive": true,
+              "x": 1301,
+              "y": 1604,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 8,
+              "id": "m",
+              "alive": true,
+              "x": 1045,
+              "y": 1948,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 9,
+              "id": "m",
+              "alive": true,
+              "x": 1954,
+              "y": 1312,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 10,
+              "id": "m",
+              "alive": true,
+              "x": 1913,
+              "y": 1972,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 11,
+              "id": "m",
+              "alive": true,
+              "x": 1740,
+              "y": 1350,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 12,
+              "id": "m",
+              "alive": true,
+              "x": 1016,
+              "y": 1562,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 13,
+              "id": "m",
+              "alive": true,
+              "x": 1607,
+              "y": 1120,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 14,
+              "id": "m",
+              "alive": true,
+              "x": 1764,
+              "y": 1925,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 15,
+              "id": "m",
+              "alive": true,
+              "x": 1963,
+              "y": 1434,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 16,
+              "id": "m",
+              "alive": true,
+              "x": 1216,
+              "y": 1038,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 17,
+              "id": "m",
+              "alive": true,
+              "x": 1172,
+              "y": 1149,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 18,
+              "id": "m",
+              "alive": true,
+              "x": 1709,
+              "y": 1991,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 19,
+              "id": "m",
+              "alive": true,
+              "x": 1766,
+              "y": 1375,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 20,
+              "id": "m",
+              "alive": true,
+              "x": 1493,
+              "y": 1085,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 21,
+              "id": "m",
+              "alive": true,
+              "x": 1853,
+              "y": 1953,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 22,
+              "id": "m",
+              "alive": true,
+              "x": 1514,
+              "y": 1425,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 23,
+              "id": "m",
+              "alive": true,
+              "x": 1755,
+              "y": 1434,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 24,
+              "id": "m",
+              "alive": true,
+              "x": 1101,
+              "y": 1134,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 25,
+              "id": "m",
+              "alive": true,
+              "x": 1081,
+              "y": 1602,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 26,
+              "id": "m",
+              "alive": true,
+              "x": 1047,
+              "y": 1969,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 27,
+              "id": "m",
+              "alive": true,
+              "x": 1133,
+              "y": 1640,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 28,
+              "id": "m",
+              "alive": true,
+              "x": 1205,
+              "y": 1256,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 29,
+              "id": "m",
+              "alive": true,
+              "x": 1770,
+              "y": 1692,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 30,
+              "id": "m",
+              "alive": true,
+              "x": 1408,
+              "y": 1643,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 31,
+              "id": "m",
+              "alive": true,
+              "x": 1244,
+              "y": 1649,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 32,
+              "id": "m",
+              "alive": true,
+              "x": 1758,
+              "y": 1442,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawner-stream",
+      "description": "A module spawner draws its points from spawn:m<number>, apart from the pack spawners' streams (module spawner 0 beside pack spawner 0): its NPCs stand where they would with no pack spawner; module spawners run after the pack's (since 0.31.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"patrol\", path = \"$route\" } ]\n",
+          "server/places.toml": "[point]\nbeacon = [1500, 1500]\n\n[path]\nlane = [[1100, 1100], [1900, 1900]]\n\n[gates]\nloop = [\"yard\", \"post\"]\n",
+          "server/spawners.toml": "[[spawner]]\nnpc = \"m\"\nregion = \"yard\"\nmax_alive = 4\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 5,
+        "script": [
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 0,
+            "number": 0
+          }
+        ],
+        "ticks": 1
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1508,
+              "y": 1699,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1609,
+              "y": 1049,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1630,
+              "y": 1703,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "m",
+              "x": 1723,
+              "y": 1982,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 4,
+              "id": "m",
+              "x": 1243,
+              "y": 1865,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 5,
+              "id": "m",
+              "x": 1921,
+              "y": 1556,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 6,
+              "id": "m",
+              "x": 1856,
+              "y": 1597,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1508,
+              "y": 1699,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 1609,
+              "y": 1049,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": true,
+              "x": 1630,
+              "y": 1703,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "m",
+              "alive": true,
+              "x": 1723,
+              "y": 1982,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 4,
+              "id": "m",
+              "alive": true,
+              "x": 1243,
+              "y": 1865,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 5,
+              "id": "m",
+              "alive": true,
+              "x": 1921,
+              "y": 1556,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 6,
+              "id": "m",
+              "alive": true,
+              "x": 1856,
+              "y": 1597,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spawn-param-point-form",
+      "description": "A parameter filling a point field is a point only as exactly two whole numbers x,y: 1500,1500 is one, so that guard walks there; a,b, 1,2,3 and 1, 2 name no point, so those guards have none and stay (since 0.32.0).",
+      "section": "spawning",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/gd.npc.toml": "format = 1\nid = \"gd\"\nname = \"Gd\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"g\"\nstates = [ { id = \"g\", kind = \"guard\", at = \"$post\", radius = 0 } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "1500,1500"
+            }
+          },
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "a,b"
+            }
+          },
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "1,2,3"
+            }
+          },
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "1, 2"
+            }
+          }
+        ],
+        "ticks": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "gd",
+              "alive": true,
+              "x": 1142,
+              "y": 1142,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "gd",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "gd",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "gd",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spawn-param-point-off-map",
+      "description": "A parameter's point is a point only on the map: 16383,16383 is one, so that guard walks toward it; -1,0 and 16384,0 name no point, so those guards have none and stay (since 0.33.0).",
+      "section": "spawning",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/gd.npc.toml": "format = 1\nid = \"gd\"\nname = \"Gd\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"g\"\nstates = [ { id = \"g\", kind = \"guard\", at = \"$post\", radius = 0 } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "16383,16383"
+            }
+          },
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "-1,0"
+            }
+          },
+          {
+            "npc": "gd",
+            "at": [
+              1000,
+              1000
+            ],
+            "params": {
+              "post": "16384,0"
+            }
+          }
+        ],
+        "ticks": 100
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "gd",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "gd",
+              "alive": true,
+              "x": 1142,
+              "y": 1142,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "gd",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "gd",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spawn-at-map-edges",
+      "description": "A spawn's at may be anywhere on the map, its edges included (since 0.33.0).",
+      "section": "spawning",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/post.npc.toml": "format = 1\nid = \"post\"\nname = \"Post\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"i\"\nstates = [ { id = \"i\", kind = \"idle\" } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "post",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "npc": "post",
+            "at": [
+              16383,
+              16383
+            ]
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "post",
+              "x": 0,
+              "y": 0,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "post",
+              "x": 16383,
+              "y": 16383,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "post",
+              "alive": true,
+              "x": 0,
+              "y": 0,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "i",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "post",
+              "alive": true,
+              "x": 16383,
+              "y": 16383,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "i",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawn-calls",
+      "description": "A spawn's calls take effect right after its NPC is made and before its first update, in order: it enters hold before its guard state ever moves it, so it stays where it spawned (an entry on the same tick is a step too late: the NPC is not made yet), and says its line (since 0.32.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"g\"\nstates = [ { id = \"g\", kind = \"guard\", at = [2000, 2000], radius = 0 }, { id = \"h\", kind = \"hold\" } ]\n"
+        },
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ],
+            "calls": [
+              {
+                "do": "set_state",
+                "state": "h"
+              },
+              {
+                "do": "say",
+                "text": "Holding."
+              }
+            ]
+          }
+        ],
+        "ticks": 20
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "state",
+              "npc": 0,
+              "from": "g",
+              "to": "h",
+              "why": "host"
+            },
+            {
+              "tick": 0,
+              "ev": "say",
+              "npc": 0,
+              "text": "Holding.",
+              "to": "local"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "h",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawn-calls-first-update",
+      "description": "A spawn's use_skill (with a pid) and move_to apply before the NPC's first update: in that update, on its spawn tick, the skill starts and the NPC moves from its spawn point toward the move_to point, though its idle state never moves it; a use_skill without a pid waits, as the NPC has no target yet (since 0.32.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"i\"\nstates = [ { id = \"i\", kind = \"idle\" } ]\n[[skill]]\nid = \"hail\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Hail.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 3000,
+                "y": 3000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ],
+            "calls": [
+              {
+                "do": "use_skill",
+                "skill": "hail",
+                "pid": 1
+              },
+              {
+                "do": "move_to",
+                "x": 2000,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              2000
+            ],
+            "calls": [
+              {
+                "do": "use_skill",
+                "skill": "hail"
+              }
+            ]
+          }
+        ],
+        "ticks": 0
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "c",
+              "x": 1000,
+              "y": 2000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "skill",
+              "npc": 0,
+              "skill": "hail"
+            },
+            {
+              "tick": 0,
+              "ev": "say",
+              "npc": 0,
+              "text": "Hail.",
+              "to": "local"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1002,
+              "y": 1000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "i",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 2000,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "i",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawn-calls-refused",
+      "description": "A spawn's call is refused as any host call is, with the NPC it made; a spawn not made, at the NPC limit, drops its calls unreported (since 0.32.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/w.npc.toml": "format = 1\nid = \"w\"\nname = \"W\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"g\"\nstates = [ { id = \"g\", kind = \"guard\", at = [2000, 2000], radius = 0 }, { id = \"h\", kind = \"hold\" } ]\n"
+        },
+        "zone": {
+          "MaxPerArena": 1
+        },
+        "spawns": [
+          {
+            "npc": "w",
+            "at": [
+              1000,
+              1000
+            ],
+            "calls": [
+              {
+                "do": "set_state",
+                "state": "dance"
+              }
+            ]
+          },
+          {
+            "npc": "w",
+            "at": [
+              1200,
+              1200
+            ],
+            "calls": [
+              {
+                "do": "set_state",
+                "state": "dance"
+              }
+            ]
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "w",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "call_refused",
+              "do": "set_state",
+              "npc": 0,
+              "why": "unknown"
+            },
+            {
+              "tick": 0,
+              "ev": "spawn_refused",
+              "id": "w",
+              "why": "limit"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "w",
+              "alive": true,
+              "x": 1008,
+              "y": 1008,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "g",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawner-null-members",
+      "description": "A spawner_add whose group_size and params are null is as if they were absent: groups of 1, no parameters (since 0.31.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"patrol\", path = \"$route\" } ]\n",
+          "server/places.toml": "[point]\nbeacon = [1500, 1500]\n\n[path]\nlane = [[1100, 1100], [1900, 1900]]\n\n[gates]\nloop = [\"yard\", \"post\"]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "script": [
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 0,
+            "number": 2,
+            "group_size": null,
+            "params": null
+          }
+        ],
+        "ticks": 1
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1961,
+              "y": 1958,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1141,
+              "y": 1084,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1748,
+              "y": 1825,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1961,
+              "y": 1958,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 1141,
+              "y": 1084,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": true,
+              "x": 1748,
+              "y": 1825,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawner-readd",
+      "description": "A number added again after a stop goes on drawing from its spawn:m<n> stream (its NPC stands at the stream's second point), and runs after the module spawners already running: on the tick both spawn, spawner 2's NPC comes first (since 0.31.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"patrol\", path = \"$route\" } ]\n",
+          "server/places.toml": "[point]\nbeacon = [1500, 1500]\n\n[path]\nlane = [[1100, 1100], [1900, 1900]]\n\n[gates]\nloop = [\"yard\", \"post\"]\n",
+          "server/npcs/q.npc.toml": "format = 1\nid = \"q\"\nname = \"Q\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "seed": 9,
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 3000,
+                "y": 3000
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 0,
+            "number": 1
+          },
+          {
+            "do": "spawner_add",
+            "id": "q",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 0,
+            "tick": 0,
+            "number": 2
+          },
+          {
+            "tick": 5,
+            "do": "spawner_stop",
+            "number": 1
+          },
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 1,
+            "npc": 1,
+            "damage": 100
+          },
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 1,
+            "respawn_s": 1,
+            "tick": 10,
+            "number": 1
+          }
+        ],
+        "ticks": 11
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1651,
+              "y": 1500,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "q",
+              "x": 1612,
+              "y": 1008,
+              "hp": 100
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 1,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 10,
+              "ev": "death",
+              "npc": 1,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 10,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 1,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 10,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "q",
+              "x": 1113,
+              "y": 1092,
+              "hp": 100
+            },
+            {
+              "tick": 10,
+              "ev": "spawn",
+              "npc": 3,
+              "id": "m",
+              "x": 1252,
+              "y": 1864,
+              "hp": 100
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1651,
+              "y": 1500,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "q",
+              "alive": false,
+              "x": 1612,
+              "y": 1008,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "q",
+              "alive": true,
+              "x": 1113,
+              "y": 1092,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 3,
+              "id": "m",
+              "alive": true,
+              "x": 1252,
+              "y": 1864,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-spawner-limit",
+      "description": "A module spawner at the NPC limit logs spawn_refused once, until one of its spawns succeeds, as a pack spawner does (since 0.31.0).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n",
+          "server/npcs/r.npc.toml": "format = 1\nid = \"r\"\nname = \"R\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"patrol\", path = \"$route\" } ]\n",
+          "server/places.toml": "[point]\nbeacon = [1500, 1500]\n\n[path]\nlane = [[1100, 1100], [1900, 1900]]\n\n[gates]\nloop = [\"yard\", \"post\"]\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "zone": {
+          "MaxPerArena": 2
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 3000,
+                "y": 3000
+              }
+            ]
+          }
+        ],
+        "script": [
+          {
+            "do": "spawner_add",
+            "id": "m",
+            "region": "yard",
+            "max_alive": 3,
+            "respawn_s": 1,
+            "tick": 0,
+            "number": 1
+          },
+          {
+            "tick": 150,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          }
+        ],
+        "ticks": 400
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1876,
+              "y": 1581,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "m",
+              "x": 1943,
+              "y": 1167,
+              "hp": 100
+            },
+            {
+              "tick": 0,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            },
+            {
+              "tick": 150,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "kill"
+            },
+            {
+              "tick": 150,
+              "ev": "death",
+              "npc": 0,
+              "killer": 1,
+              "contributors": [
+                1
+              ]
+            },
+            {
+              "tick": 150,
+              "ev": "xp",
+              "pid": 1,
+              "npc": 0,
+              "amount": 10,
+              "reason": "kill"
+            },
+            {
+              "tick": 202,
+              "ev": "spawn",
+              "npc": 2,
+              "id": "m",
+              "x": 1275,
+              "y": 1026,
+              "hp": 100
+            },
+            {
+              "tick": 303,
+              "ev": "spawn_refused",
+              "id": "m",
+              "why": "limit"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": false,
+              "x": 1876,
+              "y": 1581,
+              "hp": 0,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "m",
+              "alive": true,
+              "x": 1943,
+              "y": 1167,
+              "hp": 100,
+              "hp_max": 100,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 2,
+              "id": "m",
+              "alive": true,
+              "x": 1275,
+              "y": 1026,
+              "hp": 100,
+              "hp_max": 100,
               "state": "f",
               "phase": 0,
               "target": null

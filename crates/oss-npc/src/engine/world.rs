@@ -110,6 +110,8 @@ pub enum SpawnFrom {
     /// NPC `npc`'s encounter respawn, which waits and is tried again each
     /// tick until there is room.
     Respawn(usize),
+    /// Module spawner `number` ([`World::spawner_add`], npc 0.31.0).
+    ModuleSpawner(u64),
 }
 
 /// A spawn the host's room refused: see [`World::take_waiting`].
@@ -883,6 +885,9 @@ struct Run {
     skill: Option<String>,
     /// The fixed aim of an untargeted volley that is waiting for the nose.
     held: Option<usize>,
+    /// A host `use_skill`'s `pid` (npc 0.30.0): while the run's steps run,
+    /// every selector but `self` and `charge` gives this player alone.
+    pid: Option<i64>,
 }
 
 /// A hit reaction under way (npc 0.16.0).
@@ -914,6 +919,9 @@ struct Move {
     /// A host path ([`World::set_path`]): the point it flies to next. Its
     /// own, so a pack's path moves keep the NPC's `move_path_i` as it was.
     host_k: Option<usize>,
+    /// The host `use_skill`'s `pid` of the run whose `move` step this is
+    /// (npc 0.30.0), the target while it resolves.
+    pid: Option<i64>,
 }
 
 /// An attitude the host gave ([`World::set_attitude`]), until tick `until`.
@@ -1027,6 +1035,19 @@ struct Npc {
     want_face: Option<usize>,
     want_spin: i64,
     moved: bool,
+    // npc 0.29.0, 0.30.0: host calls, cleared by a reset
+    /// A host's `set_encounter_open`, in place of `late_join` until the
+    /// encounter resets or is defeated.
+    late_open: Option<bool>,
+    /// A host's `use_skill` waiting for the main slot: its skill and `pid`.
+    forced: Option<(String, Option<i64>)>,
+    /// A host's `move_to`: its point, and whether it has arrived.
+    host_move: Option<(Pt, bool)>,
+    /// The running run's host `pid`, while its steps (or its move step) run.
+    run_pid: Option<i64>,
+    /// The tick the main slot was last freed: a host `use_skill` starts on a
+    /// later tick.
+    freed_at: i64,
 }
 
 fn threat_get(n: &Npc, pid: i64) -> Option<i64> {
@@ -1134,6 +1155,8 @@ struct Spawner {
     short_since: Option<i64>,
     /// Its last spawn was refused for the limit, and was logged.
     refused: bool,
+    /// A module spawner's number (npc 0.31.0); `None` for the pack's own.
+    module: Option<u64>,
 }
 
 // ---------------------------------------------------------------- the world
@@ -1213,6 +1236,7 @@ impl World {
                 started: false,
                 short_since: None,
                 refused: false,
+                module: None,
             })
             .collect();
         let z = opts.zone;
@@ -1715,6 +1739,89 @@ impl World {
         )
     }
 
+    /// [`World::spawn`] with a spawn group and host calls (npc 0.31.0,
+    /// 0.32.0).
+    ///
+    /// The NPC joins spawn group `group` (`None`: none), as a `run_npc`
+    /// spawn's `group` does: a `who = "leader"` in its behaviour names the
+    /// group's first living NPC. Social aggro still comes from the NPC
+    /// file's `[behaviour.social]` `group`, not from this.
+    ///
+    /// `calls` take effect right after the NPC is made, in order, before its
+    /// first update, each checked and refused as [`World::call`] is, but at
+    /// once, not at the next step. Players are not: [`World::set_player`] is
+    /// applied at the next step, so a `UseSkill` at a player added since the
+    /// last step is refused as `unknown`. A spawn not made drops the calls,
+    /// unreported. A call out of range is refused before the spawn, as
+    /// [`NpcCallError::BadValue`], and nothing is spawned.
+    pub fn spawn_with(
+        &mut self,
+        id: &str,
+        at: (i64, i64),
+        params: BTreeMap<String, Value>,
+        group: Option<String>,
+        calls: &[HostCall],
+    ) -> Result<Option<usize>, NpcCallError> {
+        if !calls.iter().all(HostCall::in_range) {
+            return Err(NpcCallError::BadValue);
+        }
+        let m = self.spawn_full(
+            id,
+            (at.0 * 1000, at.1 * 1000),
+            params,
+            group,
+            None,
+            SpawnFrom::Host,
+        );
+        if let Some(m) = m {
+            for c in calls {
+                host_call(self, m, &c.entry());
+            }
+        }
+        Ok(m)
+    }
+
+    /// Makes a host call on NPC `npc` (npc 0.29.0, 0.30.0), at the start of
+    /// the next step, after the calls made before it. A call the spec
+    /// refuses (an NPC not alive as `dead`, then `unknown` or `busy`, as
+    /// [`HostCall`] says) changes nothing and is reported then as a
+    /// `call_refused` event (`do`, `npc`, `why`); an index no NPC has had is
+    /// ignored. A value out of range is refused at once, as
+    /// [`NpcCallError::BadValue`].
+    pub fn call(&mut self, npc: usize, call: HostCall) -> Result<(), NpcCallError> {
+        if !call.in_range() {
+            return Err(NpcCallError::BadValue);
+        }
+        self.queue(HostInput::Call(npc, call.entry()));
+        Ok(())
+    }
+
+    /// Starts module spawner `sp` (npc 0.31.0) at the start of the next step.
+    /// Refused then, as a `call_refused` event (`do`, `number`, `why`): an
+    /// NPC id not in the pack, a region that is not an area, or a parameter
+    /// left unfilled as `unknown`; a number already running as `busy`; a
+    /// 33rd module spawner as `limit`. Module spawners run after the pack's,
+    /// in the order added. A value out of range is refused at once.
+    pub fn spawner_add(&mut self, sp: &ModuleSpawner) -> Result<(), NpcCallError> {
+        let entry = sp.entry().ok_or(NpcCallError::BadValue)?;
+        self.queue(HostInput::Spawner(entry));
+        Ok(())
+    }
+
+    /// Stops module spawner `number` (npc 0.31.0) at the start of the next
+    /// step: it spawns no more, and its NPCs stay. A number not running is
+    /// refused then, as a `call_refused` event (`why` `unknown`).
+    pub fn spawner_stop(&mut self, number: u64) -> Result<(), NpcCallError> {
+        if number > crate::run_input::MAX_SPAWNER_NUMBER {
+            return Err(NpcCallError::BadValue);
+        }
+        let mut d = BTreeMap::new();
+        d.insert("do".to_string(), Value::from("spawner_stop"));
+        d.insert("number".to_string(), Value::Int(number as i64));
+        self.queue(HostInput::Spawner(Value::Dict(d)));
+        Ok(())
+    }
+
     /// Bounds the NPCs this world may add, by spawn or respawn, until the
     /// next call: at most `room` more (`None`: no bound beyond its limit,
     /// the default). A spawn past it is refused as one past the limit is
@@ -1749,11 +1856,12 @@ impl World {
     /// and NPC id, in the order first refused. A spawner short of NPCs, and a
     /// waiting respawn, try again at their next chance; one refused again
     /// before this call is not listed twice, so the list is bounded by the
-    /// pack's spawners, NPCs and ids however long the host waits to call.
+    /// pack's spawners, the module spawners running (at most 32), NPCs and
+    /// ids however long the host waits to call.
     /// A refused [`World::spawn`] is listed as from [`SpawnFrom::Host`], after
     /// that call has returned `None`; it is not tried again. A waiting
     /// respawn of an NPC that is despawned or dropped before this call is
-    /// not listed.
+    /// not listed, nor a spawn of a module spawner stopped before it.
     pub fn take_waiting(&mut self) -> Vec<Waiting> {
         std::mem::take(&mut self.waiting)
     }
@@ -2111,6 +2219,7 @@ impl World {
     ) -> Option<usize> {
         let spawner = match from {
             SpawnFrom::Spawner(k) => Some(k),
+            SpawnFrom::ModuleSpawner(m) => self.spawners.iter().position(|s| s.module == Some(m)),
             _ => None,
         };
         let d = Rc::new(self.pack.borrow().npc_data.get(nid)?.clone());
@@ -2206,6 +2315,11 @@ impl World {
             want_face: None,
             want_spin: 0,
             moved: false,
+            late_open: None,
+            forced: None,
+            host_move: None,
+            run_pid: None,
+            freed_at: -1,
             move_path_i: 0,
             attitudes: Vec::new(),
         };
@@ -2306,6 +2420,11 @@ impl World {
         n.near.clear();
         n.mv = None;
         n.attitudes.clear();
+        n.late_open = None;
+        n.forced = None;
+        n.host_move = None;
+        n.run_pid = None;
+        n.freed_at = -1;
         n.last_telegraph = None;
         n.patrol = Patrol {
             i: 0,
@@ -2412,6 +2531,10 @@ impl World {
     }
 
     fn target_pos(&self, i: usize) -> Option<Pt> {
+        // npc 0.30.0: a host use_skill's pid is its run's target
+        if let Some(pid) = self.npcs[i].run_pid {
+            return self.live(pid).then(|| self.ppos(pid));
+        }
         let t = self.npcs[i].target?;
         self.player(t)?;
         Some(self.ppos(t))
@@ -2468,6 +2591,14 @@ impl World {
         let s = s.unwrap_or("");
         if s == "charge" {
             return vec![Who::Charge];
+        }
+        // npc 0.30.0: a host use_skill's pid, in place of the selector's choice
+        if let Some(pid) = self.npcs[i].run_pid {
+            return if self.live(pid) {
+                vec![Who::P(pid)]
+            } else {
+                Vec::new()
+            };
         }
         let cands = self.candidates(i);
         if cands.is_empty() {
@@ -2813,7 +2944,14 @@ fn tick(w: &mut World) {
         };
         let params = s.get("params").as_dict().cloned().unwrap_or_default();
         let group = s.get("group").as_str().map(String::from);
-        w.spawn_full(sv(s.get("npc")), at, params, group, None, SpawnFrom::Script);
+        // npc 0.32.0: the spawn's host calls, in order, right after its NPC is
+        // made and before it first updates; a spawn not made drops them
+        if let Some(m) = w.spawn_full(sv(s.get("npc")), at, params, group, None, SpawnFrom::Script)
+        {
+            for c in list(s.get("calls")) {
+                host_call(w, m, c);
+            }
+        }
     }
     spawners(w);
     respawns(w);
@@ -3116,6 +3254,13 @@ fn apply(w: &mut World, inp: HostInput) {
                 enter_state(w, npc, &state, "host");
             }
         }
+        HostInput::Call(npc, entry) => {
+            // an index no NPC has had: the host holds no handle to it
+            if npc < w.npcs.next {
+                host_call(w, npc, &entry);
+            }
+        }
+        HostInput::Spawner(entry) => spawner_call(w, &entry),
         HostInput::Path(npc, path) => {
             if w.npcs.get(npc).is_some_and(|n| n.alive) {
                 let speed = w
@@ -3132,6 +3277,7 @@ fn apply(w: &mut World, inp: HostInput) {
                     s: Value::Dict(s),
                     fixed: None,
                     host_k: Some(0),
+                    pid: None,
                 });
             }
         }
@@ -3232,21 +3378,32 @@ fn spawners(w: &mut World) {
         while (w.spawners[k].alive.len() as i64) < cap {
             let before = w.spawners[k].alive.len();
             let count = iv(d.get("group_size")).min(cap - before as i64);
-            let group = format!("spawner{}:{}:{}", sp.i, w.t, before);
+            // npc 0.31.0: a module spawner draws from spawn:m<number>, apart from the pack's
+            let (name, stream, from) = match sp.module {
+                Some(m) => (
+                    format!("spawnerm{m}"),
+                    format!("spawn:m{m}"),
+                    SpawnFrom::ModuleSpawner(m),
+                ),
+                None => (
+                    format!("spawner{}", sp.i),
+                    format!("spawn:{}", sp.i),
+                    SpawnFrom::Spawner(sp.i),
+                ),
+            };
+            let group = format!("{name}:{}:{}", w.t, before);
             for _ in 0..count {
                 if !w.places.has(&region) {
                     break;
                 }
-                let (x, y) = w
-                    .places
-                    .random_point(&mut w.rng, &format!("spawn:{}", sp.i), &region);
+                let (x, y) = w.places.random_point(&mut w.rng, &stream, &region);
                 let m = w.spawn_full(
                     sv(d.get("npc")),
                     (x * 1000, y * 1000),
                     params.clone(),
                     Some(group.clone()),
                     None,
-                    SpawnFrom::Spawner(sp.i),
+                    from,
                 );
                 if let Some(m) = m {
                     w.spawners[k].alive.push(m);
@@ -3296,6 +3453,10 @@ fn respawns(w: &mut World) {
 fn script_entry(w: &mut World, s: &Value) {
     let npc = iv(s.get("npc")) as usize;
     let pid = iv(s.get("pid"));
+    // npc 0.31.0: a module's spawners name no NPC
+    if matches!(sv(s.get("do")), "spawner_add" | "spawner_stop") {
+        return spawner_call(w, s);
+    }
     // npc 0.10.0: an entry whose do lists npc, naming an index the run has not
     // made yet, does nothing (the script runs before a tick's spawns)
     if crate::run_input::npc_needs(sv(s.get("do"))).contains(&"npc") && npc >= w.npcs.next {
@@ -3333,9 +3494,200 @@ fn script_entry(w: &mut World, s: &Value) {
         "open" => HostInput::Open(npc, pid),
         "pick" => HostInput::Pick(npc, pid, iv(s.get("node")), iv(s.get("option"))),
         "close" => HostInput::Close(npc, pid, s.get("node").as_int()),
+        // npc 0.29.0, 0.30.0: the host calls a module makes through a handle
+        d if crate::run_input::HOST_CALLS.contains(&d) => return host_call(w, npc, s),
         _ => return,
     };
     apply(w, inp);
+}
+
+/// A host call naming NPC `i` (npc 0.29.0, 0.30.0): `s` is its `do` and
+/// members, as a `run_npc` script entry gives them. A refused call changes
+/// nothing and is reported as `call_refused` (`do`, `npc`, `why`).
+fn host_call(w: &mut World, i: usize, s: &Value) {
+    let what = sv(s.get("do")).to_string();
+    let refuse = |w: &mut World, why: &'static str| {
+        w.emit(
+            "call_refused",
+            vec![("do", what.clone().v()), ("npc", i.v()), ("why", why.v())],
+        );
+    };
+    if !w.npcs.get(i).is_some_and(|n| n.alive) {
+        return refuse(w, "dead");
+    }
+    match what.as_str() {
+        "set_state" => {
+            let state = sv(s.get("state"));
+            let d = w.npcs[i].d.clone();
+            if !list(d.get("behaviour").get("states"))
+                .iter()
+                .any(|x| sv(x.get("id")) == state)
+            {
+                return refuse(w, "unknown");
+            }
+            // exactly a taken transition; its own state is no change
+            if state != w.npcs[i].state {
+                enter_state(w, i, state, "host");
+            }
+        }
+        "say" => {
+            let text = s.get("text").clone();
+            w.emit(
+                "say",
+                vec![("npc", i.v()), ("text", text), ("to", "local".v())],
+            );
+        }
+        "set_encounter_open" => {
+            let Some(state) = w.npcs[i].encounter else {
+                return refuse(w, "unknown");
+            };
+            let open = s.get("open").truthy();
+            w.npcs[i].late_open = Some(open);
+            let late_join = if open { "open" } else { "locked" };
+            w.emit(
+                "encounter",
+                fields!(npc = i, state = state, late_join = late_join),
+            );
+        }
+        "use_skill" => {
+            let skill = sv(s.get("skill")).to_string();
+            let d = w.npcs[i].d.clone();
+            // a skill a phase runs in the background is not one for the main slot
+            let background = list(d.get("phase"))
+                .iter()
+                .any(|ph| list(ph.get("background")).iter().any(|b| sv(b) == skill));
+            if skill_def(&w.npcs[i], &skill).is_none() || background {
+                return refuse(w, "unknown");
+            }
+            let pid = s.get("pid").as_int();
+            if pid.is_some_and(|p| !w.live(p)) {
+                return refuse(w, "unknown");
+            }
+            if forced_blocked(w, i) {
+                return refuse(w, "busy");
+            }
+            // a second use_skill before the first starts replaces it, unreported
+            w.npcs[i].forced = Some((skill, pid));
+        }
+        "move_to" => {
+            if w.state_kind(i) == "return" {
+                return refuse(w, "busy");
+            }
+            let on_map = |v: &Value| iv(v).clamp(0, MAP_PX - 1) * 1000;
+            w.npcs[i].host_move = Some(((on_map(s.get("x")), on_map(s.get("y"))), false));
+        }
+        _ => {}
+    }
+}
+
+/// A host `use_skill` is refused, or dropped while it waits, in a `return` or
+/// `flee` state or after a hard enrage (npc 0.30.0).
+fn forced_blocked(w: &World, i: usize) -> bool {
+    matches!(w.state_kind(i).as_str(), "return" | "flee") || w.npcs[i].enrage == Some("hard")
+}
+
+/// A host `use_skill` takes the main slot on the first tick it is free and its
+/// skill's cooldown is over, with a target (its `pid`, or the NPC's), ignoring
+/// `when`, range, the gap and the phase's list (npc 0.30.0). True when it
+/// started, or when it is ready and holds the slot freed this tick: no
+/// ordinary main skill starts then.
+fn forced_skill(w: &mut World, i: usize) -> bool {
+    let Some((skill, pid)) = w.npcs[i].forced.clone() else {
+        return false;
+    };
+    if w.t < *w.npcs[i].cooldown.get(&skill).unwrap_or(&0) {
+        return false;
+    }
+    if pid.is_none() && w.npcs[i].target.is_none() {
+        return false;
+    }
+    // it starts on the tick after the slot frees; on that tick no ordinary
+    // main skill takes the slot ahead of it
+    if w.t <= w.npcs[i].freed_at {
+        return true;
+    }
+    w.npcs[i].forced = None;
+    if let Some(sk) = skill_def(&w.npcs[i], &skill) {
+        start_skill_for(w, i, &sk, false, pid);
+    }
+    true
+}
+
+/// The most module spawners an arena runs at once (npc 0.31.0).
+const MAX_MODULE_SPAWNERS: usize = 32;
+
+/// A module's `spawner_add` or `spawner_stop` (npc 0.31.0). A refusal is a
+/// `call_refused` with `number` in place of `npc`.
+fn spawner_call(w: &mut World, s: &Value) {
+    let what = sv(s.get("do")).to_string();
+    let num = s.get("number").as_int().unwrap_or(0) as u64;
+    let refuse = |w: &mut World, why: &'static str| {
+        w.emit(
+            "call_refused",
+            vec![
+                ("do", what.clone().v()),
+                ("number", (num as i64).v()),
+                ("why", why.v()),
+            ],
+        );
+    };
+    let running = w.spawners.iter().position(|sp| sp.module == Some(num));
+    if what == "spawner_stop" {
+        // it spawns no more; its NPCs stay
+        match running {
+            Some(k) => {
+                w.spawners.remove(k);
+                // its spawns waiting for room will not come now
+                w.waiting
+                    .retain(|x| x.from != SpawnFrom::ModuleSpawner(num));
+            }
+            None => refuse(w, "unknown"),
+        }
+        return;
+    }
+    let nid = sv(s.get("id")).to_string();
+    let region = sv(s.get("region")).to_string();
+    let params = s.get("params").as_dict().cloned().unwrap_or_default();
+    let known = w.pack.borrow().npc_data.contains_key(&nid);
+    // an area: a point, a path or gates is not one
+    let area = matches!(
+        w.places.kind(&region),
+        Some("circle" | "rect" | "polygon" | "region" | "tiles")
+    );
+    let filled = w
+        .pack
+        .borrow()
+        .npc_params
+        .get(&nid)
+        .is_none_or(|ps| ps.iter().all(|p| params.contains_key(p)));
+    if !known || !area || !filled {
+        return refuse(w, "unknown");
+    }
+    if running.is_some() {
+        return refuse(w, "busy");
+    }
+    if w.spawners.iter().filter(|sp| sp.module.is_some()).count() >= MAX_MODULE_SPAWNERS {
+        return refuse(w, "limit");
+    }
+    // an optional member given as null is as if absent
+    let group_size = s.get("group_size").as_int().unwrap_or(1);
+    let mut d = BTreeMap::new();
+    d.insert("npc".to_string(), Value::Str(nid));
+    d.insert("region".to_string(), Value::Str(region));
+    d.insert("group_size".to_string(), Value::Int(group_size));
+    d.insert("max_alive".to_string(), s.get("max_alive").clone());
+    d.insert("respawn_s".to_string(), s.get("respawn_s").clone());
+    d.insert("params".to_string(), Value::Dict(params));
+    let i = w.spawners.len();
+    w.spawners.push(Spawner {
+        i,
+        d: Value::Dict(d),
+        alive: Vec::new(),
+        started: false,
+        short_since: None,
+        refused: false,
+        module: Some(num),
+    });
 }
 
 // ---- damage
@@ -3473,6 +3825,10 @@ fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, da
 }
 
 fn lateopen(w: &World, i: usize) -> bool {
+    // npc 0.29.0: a host's set_encounter_open overrides late_join
+    if let Some(open) = w.npcs[i].late_open {
+        return open;
+    }
     let lj = sv(w.npcs[i].d.get("encounter").get("late_join")).to_string();
     if lj == "setting" {
         return w.std_str("LateJoin") == "open";
@@ -3967,6 +4323,8 @@ fn enter_state(w: &mut World, i: usize, to: &str, why: &str) {
     n.state_move = None;
     n.react = None;
     n.hit_from = None;
+    // npc 0.30.0: a taken transition ends a host move_to's move or hold
+    n.host_move = None;
     script_behaviour(w, i);
     if w.state_kind(i) == "return" {
         let n = &mut w.npcs[i];
@@ -4087,6 +4445,9 @@ fn enter_phase(w: &mut World, i: usize, k: usize) {
         let mut s2 = s.clone();
         s2.set("at_ms", Value::Int(iv(s.get("at_ms")) + length));
         steps.push(s2);
+    }
+    if w.npcs[i].run.is_some() {
+        w.npcs[i].freed_at = w.t;
     }
     w.npcs[i].run = None;
     w.npcs[i].cycle_i = 0;
@@ -4250,6 +4611,7 @@ fn start_sequence(w: &mut World, i: usize, steps: &[Value]) {
         end: w.t + fdiv(total, 10),
         skill: None,
         held: None,
+        pid: None,
     });
 }
 
@@ -4261,6 +4623,11 @@ enum Slot {
 }
 
 fn start_skill(w: &mut World, i: usize, sk: &Value, background: bool) {
+    start_skill_for(w, i, sk, background, None);
+}
+
+/// Starts skill `sk`, for a host `use_skill`'s `pid` when given (npc 0.30.0).
+fn start_skill_for(w: &mut World, i: usize, sk: &Value, background: bool, pid: Option<i64>) {
     let (items, total) = schedule(
         list(sk.get("steps")),
         iv(sk.get("repeat")),
@@ -4274,6 +4641,7 @@ fn start_skill(w: &mut World, i: usize, sk: &Value, background: bool) {
         end: w.t + fdiv(total, 10),
         skill: Some(id.clone()),
         held: None,
+        pid,
     };
     let rate = w.rate(i);
     let cd = w.t + iv(sk.get("cooldown_ms")) * PPM / rate / 10;
@@ -4308,6 +4676,7 @@ fn finish_main(w: &mut World, i: usize) {
         let n = &mut w.npcs[i];
         n.gap_until = t + 1 + gap * PPM / rate / 10;
         n.run = None;
+        n.freed_at = t;
     }
 }
 
@@ -4319,9 +4688,18 @@ fn slot_run(n: &mut Npc, slot: Slot) -> Option<&mut Run> {
     }
 }
 
+/// Runs the run's items that are due, with its host `pid` as the target
+/// meanwhile (npc 0.30.0).
+fn advance(w: &mut World, i: usize, slot: Slot) {
+    let pid = slot_run(&mut w.npcs[i], slot).and_then(|r| r.pid);
+    w.npcs[i].run_pid = pid;
+    advance_run(w, i, slot);
+    w.npcs[i].run_pid = None;
+}
+
 /// Runs the run's items that are due. The run lives in the NPC, and a step may
 /// replace it (a phase change), so it is looked up again after each step.
-fn advance(w: &mut World, i: usize, slot: Slot) {
+fn advance_run(w: &mut World, i: usize, slot: Slot) {
     loop {
         let t = w.t;
         let Some(run) = slot_run(&mut w.npcs[i], slot) else {
@@ -4405,6 +4783,21 @@ fn npc_ctx(w: &mut World, i: usize) -> impl FnMut(&str, &str) -> Cv + '_ {
 fn skills(w: &mut World, i: usize) {
     let t = w.t;
     w.npcs[i].aim_goal = None;
+    // npc 0.30.0: a host use_skill waiting whose pid has died or left is
+    // dropped, unreported, as on a reset; this comes before the busy drop
+    if let Some((_, Some(pid))) = &w.npcs[i].forced
+        && !w.live(*pid)
+    {
+        w.npcs[i].forced = None;
+    }
+    // one waiting is dropped, as busy, in return or flee or after a hard enrage
+    if w.npcs[i].forced.is_some() && forced_blocked(w, i) {
+        w.npcs[i].forced = None;
+        w.emit(
+            "call_refused",
+            vec![("do", "use_skill".v()), ("npc", i.v()), ("why", "busy".v())],
+        );
+    }
     // a running sequence (phase change, part destroyed) goes first
     if w.npcs[i].seq.is_some() {
         advance(w, i, Slot::Seq);
@@ -4415,6 +4808,7 @@ fn skills(w: &mut World, i: usize) {
         {
             n.seq = None;
             n.gap_until = t + 1;
+            n.freed_at = t;
         }
         if w.npcs[i].seq.is_some() {
             return;
@@ -4439,21 +4833,15 @@ fn skills(w: &mut World, i: usize) {
         finish_main(w, i);
         return;
     }
-    if w.npcs[i].target.is_none() || matches!(w.state_kind(i).as_str(), "return" | "flee") {
-        return;
-    }
+    let free = w.npcs[i].target.is_some() && !matches!(w.state_kind(i).as_str(), "return" | "flee");
     let d = w.npcs[i].d.clone();
     let ph = current_phase(&w.npcs[i]);
     let hard = d.get("enrage").get("hard_skill").clone();
-    if w.npcs[i].enrage == Some("hard") && hard.truthy() {
-        if let Some(sk) = skill_def(&w.npcs[i], sv(&hard))
-            && w.t >= w.npcs[i].gap_until
-        {
-            start_skill(w, i, &sk, false);
-        }
-        return;
-    }
-    if let Some(ph) = &ph {
+    let hard_on = w.npcs[i].enrage == Some("hard") && hard.truthy();
+    if free
+        && !hard_on
+        && let Some(ph) = &ph
+    {
         for sid in list(ph.get("background")) {
             let Some(sk) = skill_def(&w.npcs[i], sv(sid)) else {
                 continue;
@@ -4463,6 +4851,22 @@ fn skills(w: &mut World, i: usize) {
                 start_skill(w, i, &sk, true);
             }
         }
+    }
+    // npc 0.30.0: a host use_skill, after the background starts; with a pid
+    // it needs no target of the NPC's own
+    if w.npcs[i].forced.is_some() && forced_skill(w, i) {
+        return;
+    }
+    if !free {
+        return;
+    }
+    if hard_on {
+        if let Some(sk) = skill_def(&w.npcs[i], sv(&hard))
+            && w.t >= w.npcs[i].gap_until
+        {
+            start_skill(w, i, &sk, false);
+        }
+        return;
     }
     if t < w.npcs[i].gap_until {
         return;
@@ -4587,10 +4991,12 @@ fn do_step(w: &mut World, i: usize, s: &Value, skill: Option<&str>) {
         }
         "emit" => {} // advance fires volleys (npc 0.16.0)
         "move" => {
+            let pid = w.npcs[i].run_pid;
             w.npcs[i].mv = Some(Move {
                 s: s.clone(),
                 fixed: None,
                 host_k: None,
+                pid,
             });
         }
         d @ ("open" | "close") => {
@@ -5026,10 +5432,29 @@ fn start_reaction(w: &mut World, i: usize) {
 fn plan(w: &mut World, i: usize) {
     let t = w.t;
     if let Some(mut mv) = w.npcs[i].mv.take() {
+        // npc 0.30.0: a host use_skill's pid stays the target while its move step resolves
+        w.npcs[i].run_pid = mv.pid;
         let done = move_step(w, i, &mut mv);
+        w.npcs[i].run_pid = None;
         // a step may have set a new move meanwhile; keep this one only if not done and none was set
         if !done && w.npcs[i].mv.is_none() {
             w.npcs[i].mv = Some(mv);
+        }
+        return;
+    }
+    // npc 0.30.0: a host move_to replaces the movement, as a move step does,
+    // and holds at its point
+    if let Some(((tx, ty), arrived)) = w.npcs[i].host_move {
+        let sp = w.speed(i, &Value::Null);
+        let there = w.step_toward(i, tx, ty, sp, true);
+        if there && !arrived {
+            if let Some(hm) = &mut w.npcs[i].host_move {
+                hm.1 = true;
+            }
+            w.emit(
+                "arrive",
+                fields!(npc = i, x = fdiv(tx, 1000), y = fdiv(ty, 1000)),
+            );
         }
         return;
     }
@@ -5237,6 +5662,7 @@ fn plan(w: &mut World, i: usize) {
                     s: st.clone(),
                     fixed: None,
                     host_k: None,
+                    pid: None,
                 });
                 let done = move_step(w, i, &mut mv);
                 w.npcs[i].state_move = Some(mv);

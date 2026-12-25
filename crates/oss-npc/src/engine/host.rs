@@ -356,6 +356,10 @@ pub enum NpcCallError {
     UnknownPath,
     /// A duration below 1 tick.
     BadDuration,
+    /// A value outside its range: a `say` text not 1–200 bytes, or a module
+    /// spawner's `max_alive`, `respawn_s`, `group_size`, number or a
+    /// parameter outside the ranges [`ModuleSpawner`] gives.
+    BadValue,
 }
 
 impl std::fmt::Display for NpcCallError {
@@ -364,12 +368,148 @@ impl std::fmt::Display for NpcCallError {
             NpcCallError::UnknownNpc => "no living NPC has that index",
             NpcCallError::UnknownState => "the NPC has no state with that id",
             NpcCallError::UnknownPath => "no path place has that name",
+            NpcCallError::BadValue => "a value is outside its range",
             NpcCallError::BadDuration => "a duration must be 1 tick or more",
         })
     }
 }
 
 impl std::error::Error for NpcCallError {}
+
+/// A host call on one NPC, as a server module makes it through the NPC's
+/// handle (npc 0.29.0, 0.30.0): see [`World::call`].
+///
+/// [`World::call`]: super::World::call
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HostCall {
+    /// Enter that state of its `[behaviour]`, as a taken transition does
+    /// (`state`, `why` `host`). Refused as `unknown` for a state it lacks.
+    SetState(String),
+    /// Say `text` (1–200 bytes) to players near it, as a `say` step with
+    /// `to = "local"`, with no text tokens replaced.
+    Say(String),
+    /// Let players join its encounter under way (`true`, as `late_join =
+    /// "open"`) or not (`false`, `"locked"`) until it resets or is defeated.
+    /// Refused as `unknown` for an NPC with no `[encounter]`.
+    SetEncounterOpen(bool),
+    /// Put `skill` first for the main slot, at player `pid` when given:
+    /// see the spec's `use_skill`. Refused as `unknown` or `busy`.
+    UseSkill {
+        /// One of its skills, not one a phase runs in the background.
+        skill: String,
+        /// The run's only target, a living player in the arena.
+        pid: Option<i64>,
+    },
+    /// Fly to the point (`x`, `y` in pixels, each clamped to 0–16383) and
+    /// hold there, reported once as `arrive`. Refused as `busy` in a
+    /// `return` state.
+    MoveTo {
+        /// Pixels.
+        x: i64,
+        /// Pixels.
+        y: i64,
+    },
+}
+
+impl HostCall {
+    /// The call as a `run_npc` script entry gives it, without `npc` and `tick`.
+    pub(super) fn entry(&self) -> crate::value::Value {
+        use crate::value::Value;
+        let mut d = BTreeMap::new();
+        let mut put = |k: &str, v: Value| {
+            d.insert(k.to_string(), v);
+        };
+        match self {
+            HostCall::SetState(state) => {
+                put("do", "set_state".into());
+                put("state", state.as_str().into());
+            }
+            HostCall::Say(text) => {
+                put("do", "say".into());
+                put("text", text.as_str().into());
+            }
+            HostCall::SetEncounterOpen(open) => {
+                put("do", "set_encounter_open".into());
+                put("open", (*open).into());
+            }
+            HostCall::UseSkill { skill, pid } => {
+                put("do", "use_skill".into());
+                put("skill", skill.as_str().into());
+                put("pid", (*pid).into());
+            }
+            HostCall::MoveTo { x, y } => {
+                put("do", "move_to".into());
+                put("x", (*x).into());
+                put("y", (*y).into());
+            }
+        }
+        Value::Dict(d)
+    }
+
+    /// Whether its values are in range: a `say` text of 1–200 bytes.
+    pub(super) fn in_range(&self) -> bool {
+        match self {
+            HostCall::Say(text) => (1..=200).contains(&text.len()),
+            _ => true,
+        }
+    }
+}
+
+/// A module spawner ([`World::spawner_add`], npc 0.31.0): it spawns NPC `id`
+/// of the pack at random points in the area `region`, filling to
+/// `max_alive` in groups of `group_size` and respawning after `respawn_s`, as
+/// a pack spawner does, from its own stream `spawn:m<number>`.
+///
+/// [`World::spawner_add`]: super::World::spawner_add
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModuleSpawner {
+    /// The module's number for it, 0–2147483647.
+    pub number: u64,
+    /// An NPC of the pack.
+    pub id: String,
+    /// An area place: a circle, rect, polygon or region.
+    pub region: String,
+    /// 1–64.
+    pub max_alive: i64,
+    /// 0–86400.
+    pub respawn_s: i64,
+    /// 1–16 (1 is a pack spawner's default).
+    pub group_size: i64,
+    /// Every parameter of the NPC, each text of 1–64 bytes.
+    pub params: BTreeMap<String, String>,
+}
+
+impl ModuleSpawner {
+    /// The call as a `run_npc` `spawner_add` entry gives it, or `None` if a
+    /// value is out of range.
+    pub(super) fn entry(&self) -> Option<crate::value::Value> {
+        use crate::value::Value;
+        let ok = self.number <= crate::run_input::MAX_SPAWNER_NUMBER
+            && (1..=64).contains(&self.max_alive)
+            && (0..=86_400).contains(&self.respawn_s)
+            && (1..=16).contains(&self.group_size)
+            && self.params.values().all(|v| (1..=64).contains(&v.len()));
+        if !ok {
+            return None;
+        }
+        let mut d = BTreeMap::new();
+        d.insert("do".to_string(), Value::from("spawner_add"));
+        d.insert("number".to_string(), Value::Int(self.number as i64));
+        d.insert("id".to_string(), Value::from(self.id.as_str()));
+        d.insert("region".to_string(), Value::from(self.region.as_str()));
+        d.insert("max_alive".to_string(), Value::Int(self.max_alive));
+        d.insert("respawn_s".to_string(), Value::Int(self.respawn_s));
+        d.insert("group_size".to_string(), Value::Int(self.group_size));
+        let params = self
+            .params
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
+            .collect();
+        d.insert("params".to_string(), Value::Dict(params));
+        Some(Value::Dict(d))
+    }
+}
 
 /// A host call, applied at the start of the next tick.
 #[derive(Debug, Clone)]
@@ -394,5 +534,10 @@ pub(super) enum HostInput {
     Close(usize, i64, Option<i64>),
     State(usize, String),
     Path(usize, String),
+    /// A host call on an NPC (npc 0.29.0, 0.30.0), as a `run_npc` script
+    /// entry gives it.
+    Call(usize, crate::value::Value),
+    /// A module's `spawner_add` or `spawner_stop` (npc 0.31.0), likewise.
+    Spawner(crate::value::Value),
     Attitude(AttitudeOf, Attitude, AttitudeTo, Option<i64>),
 }
