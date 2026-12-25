@@ -15,13 +15,22 @@
 //! The wire format is specified in the `extension-packet` page of the
 //! Open SubSpace extension spec (version 0.19.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
-//! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
-//! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
-//! [`rate`] the faster position rate (`position_rate`), and [`compress`] the
-//! zstd-compressed large reliable packets (`COMPRESSED`), and [`commands`]
-//! command discovery (`CMD_LIST_REQ`, `CMD_LIST`, `CMD_LIST_CHANGED`), and
-//! [`shop`] the shop pack's `DATA` payloads and request rules, and
-//! [`banners`] animated banners (`BANNER_SEQ`, `BANNER_SEQ_SET`).
+//!
+//! The submodules hold the messages of the capabilities and packs built on
+//! the frame:
+//!
+//! - [`pos`]: the extended positions (`POS_EXT`);
+//! - [`tile`]: the live tile overlay (`TILE_LAYER`);
+//! - [`rate`]: the faster position rate (`position_rate`);
+//! - [`compress`]: zstd-compressed large reliable packets (`COMPRESSED`);
+//! - [`commands`]: command discovery (`CMD_LIST_REQ`, `CMD_LIST`,
+//!   `CMD_LIST_CHANGED`);
+//! - [`settings`]: pack settings (`SETTINGS`, `SETTINGS_SET`,
+//!   `SETTINGS_RESULT`);
+//! - [`banners`]: animated banners (`BANNER_SEQ`, `BANNER_SEQ_SET`);
+//! - [`voice`], [`shop`], [`bots`] and [`matchmaking`]: those packs' `DATA`
+//!   payloads (and the shop's request rules).
+//!
 //! [`StaffLevels`] carries the zone's staff levels for the player list
 //! (`STAFF_LEVELS`): [`split_staff_levels`] builds the frames and
 //! [`StaffList`] keeps the tags a client shows. [`LevelFile`] is a live

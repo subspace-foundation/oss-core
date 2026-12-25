@@ -32,12 +32,12 @@ cargo +nightly fuzz run net_server -- -max_total_time=300
 
 **Seed corpora.** Corpora and crash artifacts are git-ignored. For the format targets, seed the corpus with real files you have locally, prefixed with a `0x00` byte (the targets use the first byte to pick a mode). Never commit those files.
 
-**`proto_ext`** picks how the frame arrived from its first byte (`% 3`: 0 a sized transfer, 1 a datagram at the default limit, 2 a datagram whose limit the second byte places in 512–1400). A seed corpus can come from the `bytes_hex` frames of the extension-packet vectors in `crates/oss-proto/tests/vectors/extensions/extension-packet/`, each written once with each prefix. Run it with memory limits, so that a length field that makes the decoder allocate shows up as a finding:
+**`proto_ext`** picks how the frame arrived from its first byte (`% 3`: 0 a sized transfer, 1 a datagram at the default limit, 2 a datagram whose limit the second byte places in 512–1400). A seed corpus can come from the `bytes_hex` frames of the extension-packet vectors in `crates/oss-proto/tests/vectors/extensions/extension-packet/`, each written once with each prefix. Run it with a larger `-max_len` than libFuzzer's default of 4096 bytes, so that large sized transfers and `LEVEL_FILE` frames get generated, and with `-malloc_limit_mb`, so that a length field that makes the decoder allocate more than 512 MiB at once shows up as a finding. The process as a whole grows with the corpus and the larger inputs (467 MB within 30 seconds at this `-max_len`), so its own limit, `-rss_limit_mb`, is set higher, where it catches only a real leak:
 
 ```sh
-cargo +nightly fuzz run proto_ext -- -max_total_time=300 -rss_limit_mb=512 -malloc_limit_mb=512
+cargo +nightly fuzz run proto_ext -- -max_total_time=300 -max_len=1048576 -rss_limit_mb=2048 -malloc_limit_mb=512
 ```
 
-The same check runs on stable over those vectors and mutations of them, in `crates/oss-proto/tests/ext_frame_fuzz.rs`, so CI covers it without nightly.
+The input's reading and the check live in `crates/oss-proto/tests/ext_round_trip/mod.rs`, which the target includes by path. `crates/oss-proto/tests/ext_frame_fuzz.rs` runs the same code on stable over those vectors and mutations of them, so CI covers it without nightly and the two cannot drift.
 
 **Regressions.** Every crash found so far is kept as a regression test in the crate it affected (search for "fuzz" in `crates/*/tests`).

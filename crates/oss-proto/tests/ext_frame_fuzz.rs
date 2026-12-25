@@ -5,9 +5,13 @@
 //! encoding may refuse it cleanly, and otherwise its bytes must decode to the
 //! same frame. Nothing may panic.
 //!
-//! `fuzz/fuzz_targets/proto_ext.rs` runs the same check under libFuzzer.
+//! The input's reading and the check are [`ext_round_trip`]'s, which
+//! `fuzz/fuzz_targets/proto_ext.rs` runs under libFuzzer, so the two cannot
+//! drift.
 
-use oss_proto::ext::{DEFAULT_FRAME_LIMIT, Frame, MAX_DATAGRAM_RANGE, Via};
+mod ext_round_trip;
+
+use ext_round_trip::{check, via_of};
 use serde_json::Value;
 
 const VECTORS: &str = concat!(
@@ -18,35 +22,22 @@ const VECTORS: &str = concat!(
 /// Mutations tried for each vector frame.
 const MUTATIONS: usize = 300;
 
-/// What the fuzz target checks for one input. Returns whether it decoded.
-fn check(bytes: &[u8], via: Via) -> bool {
-    let Ok(frame) = Frame::decode(bytes, via) else {
-        return false;
-    };
-    if let Ok(again) = frame.encode(via) {
-        match Frame::decode(&again, via) {
-            Ok(back) => assert_eq!(back, frame, "re-decoded frame differs; bytes {again:02x?}"),
-            Err(e) => panic!(
-                "re-encoded frame does not decode: {e:?}; frame {frame:?}; bytes {again:02x?}"
-            ),
-        }
-    }
-    true
-}
+/// The fuzz input prefixes tried for each frame: a sized transfer, a
+/// datagram at the default limit, and at the lowest and highest granted
+/// limits.
+const PREFIXES: [&[u8]; 4] = [&[0], &[1], &[2, 0], &[2, 255]];
 
-fn vias() -> [Via; 4] {
-    [
-        Via::Sized,
-        Via::Datagram {
-            max_frame: DEFAULT_FRAME_LIMIT,
-        },
-        Via::Datagram {
-            max_frame: usize::from(*MAX_DATAGRAM_RANGE.start()),
-        },
-        Via::Datagram {
-            max_frame: usize::from(*MAX_DATAGRAM_RANGE.end()),
-        },
-    ]
+/// Runs the fuzz target on `frame` behind each of [`PREFIXES`], as libFuzzer
+/// would. Returns how many decoded.
+fn run(frame: &[u8]) -> usize {
+    PREFIXES
+        .iter()
+        .map(|p| {
+            let input = [*p, frame].concat();
+            let (via, bytes) = via_of(&input).expect("a prefixed input says its via");
+            usize::from(check(bytes, via))
+        })
+        .sum()
 }
 
 /// Every frame in the extension-packet vectors that has a `via`.
@@ -141,12 +132,7 @@ fn mutate(seed: &[u8], rng: &mut Rng) -> Vec<u8> {
 fn every_vector_frame_round_trips_as_the_fuzz_target_checks() {
     let seeds = seeds();
     assert!(seeds.len() >= 170, "only {} vector frames", seeds.len());
-    let mut decoded = 0;
-    for s in &seeds {
-        for via in vias() {
-            decoded += usize::from(check(s, via));
-        }
-    }
+    let decoded: usize = seeds.iter().map(|s| run(s)).sum();
     // most vectors are frames a receiver accepts
     assert!(decoded >= 100, "only {decoded} decodes");
 }
@@ -154,16 +140,22 @@ fn every_vector_frame_round_trips_as_the_fuzz_target_checks() {
 #[test]
 fn mutated_vector_frames_never_panic_and_round_trip_when_they_decode() {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
-    let (mut tried, mut decoded) = (0usize, 0usize);
+    let (mut tried, mut decoded, mut same) = (0usize, 0usize, 0usize);
     for s in &seeds() {
         for _ in 0..MUTATIONS {
             let m = mutate(s, &mut rng);
-            for via in vias() {
-                tried += 1;
-                decoded += usize::from(check(&m, via));
-            }
+            same += usize::from(m == *s);
+            tried += PREFIXES.len();
+            decoded += run(&m);
         }
     }
+    // the mutations must change their input: an edit that undoes another,
+    // or a length fix that restores the seed, leaves a few unchanged
+    let mutants = tried / PREFIXES.len();
+    assert!(
+        same * 20 <= mutants,
+        "{same} of {mutants} mutations left the seed unchanged"
+    );
     // the mutations must reach past the header often enough to mean something
     assert!(
         decoded * 50 >= tried,
