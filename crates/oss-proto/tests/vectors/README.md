@@ -63,6 +63,8 @@ from a newer commit and change the commit above and the counts in the test.
   `pack-signatures.json` (`extension-packet` 0.17.0: capability
   `pack_signatures` and signed pack entries in `CAPS_ACK`, `PACK_LIST` and
   `PACK_LIST_ADD`) is from `ea12f61`.
+  `decode.json` and `encode.json` at `extension-packet` 0.19.0 (capability
+  `level_file_swap` and `LEVEL_FILE`) are from `21d9cd8`.
 - `banners/messages.json`, `assemble.json`, `frame-at.json`: the `banners`
   0.1.0 (draft) bodies, assembling a sequence from its parts, and the frame
   shown at a time, from the same commit `b1b4d67`.

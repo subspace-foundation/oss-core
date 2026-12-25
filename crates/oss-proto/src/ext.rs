@@ -2226,6 +2226,72 @@ mod tests {
         assert_eq!(short.encode(Via::Sized), Err(ExtError::Oversize));
     }
 
+    fn level_file_swap(file: Vec<u8>) -> Message {
+        Message::LevelFile(LevelFile {
+            version: 0,
+            stay: 1,
+            seq: 1,
+            name: "zlgfx-0123456789abcdef.lvz".into(),
+            action: LevelFileAction::Swap {
+                sha256: [0x22; 32],
+                file,
+            },
+        })
+    }
+
+    #[test]
+    fn level_file_sizes_up_to_the_limit() {
+        // Exactly LEVEL_FILE_MAX round-trips; one byte more is refused both
+        // ways (encoding checks the message, decoding the size field).
+        let at = Frame {
+            pack_idx: CONTROL,
+            long: true,
+            message: level_file_swap(vec![7; LEVEL_FILE_MAX]),
+        };
+        roundtrip(at.clone(), Via::Sized);
+        let over = Frame {
+            message: level_file_swap(vec![7; LEVEL_FILE_MAX + 1]),
+            ..at.clone()
+        };
+        assert_eq!(over.encode(Via::Sized), Err(ExtError::Malformed("size")));
+        let mut bytes = at.encode(Via::Sized).unwrap();
+        // The size field follows header (6), version, stay, seq, action,
+        // name_len, name and sha256.
+        let size_at = HEADER_LEN + 1 + 4 + 4 + 1 + 1 + LEVEL_FILE_NAME_LEN + 32;
+        bytes[size_at..size_at + 4].copy_from_slice(&((LEVEL_FILE_MAX + 1) as u32).to_le_bytes());
+        bytes.push(7);
+        assert_eq!(
+            Frame::decode(&bytes, Via::Sized),
+            Err(ExtError::Malformed("size"))
+        );
+        let empty = Frame {
+            message: level_file_swap(Vec::new()),
+            ..at
+        };
+        assert_eq!(empty.encode(Via::Sized), Err(ExtError::Malformed("size")));
+    }
+
+    #[test]
+    fn level_file_swap_over_64k_needs_the_long_flag() {
+        let file: Vec<u8> = (0..70_000u32).map(|i| i as u8).collect();
+        let long = Frame {
+            pack_idx: CONTROL,
+            long: true,
+            message: level_file_swap(file),
+        };
+        let bytes = long.encode(Via::Sized).unwrap();
+        assert_eq!(bytes[3] & FLAG_LONG, FLAG_LONG);
+        assert_eq!(&bytes[6..8], &[0, 0], "len is 0 with the long flag");
+        roundtrip(long.clone(), Via::Sized);
+        // Frame::control sets long: false, which can't carry the body.
+        let short = Frame::control(long.message.clone());
+        assert_eq!(short.encode(Via::Sized), Err(ExtError::Oversize));
+        assert_eq!(
+            long.encode(Via::DATAGRAM),
+            Err(ExtError::Malformed("long flag in a datagram"))
+        );
+    }
+
     #[test]
     fn unknown_proto_and_msg_are_ignorable() {
         let e = Frame::decode(&[TYPE, 2, 0x01], Via::DATAGRAM).unwrap_err();
