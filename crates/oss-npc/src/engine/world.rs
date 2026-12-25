@@ -2033,11 +2033,16 @@ impl World {
             v = self.param(i, s).map_or(Value::Null, Value::Str);
         }
         match &v {
-            Value::List(l) => Some(
-                l.iter()
-                    .map(|p| (iv(&list(p)[0]) * 1000, iv(&list(p)[1]) * 1000))
-                    .collect(),
-            ),
+            // a value that isn't a list of `[x, y]` whole numbers is no path
+            Value::List(l) => l
+                .iter()
+                .map(|p| match p.as_list() {
+                    Some([Value::Int(x), Value::Int(y)]) => {
+                        Some((x.checked_mul(1000)?, y.checked_mul(1000)?))
+                    }
+                    _ => None,
+                })
+                .collect(),
             Value::Str(s) if self.places.kind(s) == Some("path") => self
                 .places
                 .path(s)
