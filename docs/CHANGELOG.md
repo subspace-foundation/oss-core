@@ -4,6 +4,11 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.34.0: the record event names its quest)
+
+- **The quest engine's `record` event** is now `{ pid, quest, board, ms, best }`: `quest` is the id of the quest whose action kept the time, as `xp`, `credits` and `loot` already carry. A host can keep a best time under that quest's pack when two packs in one arena have a board of the same name. Additive: a reader that ignores it is unaffected.
+- **`vectors::QUEST_VECTORS_COMMIT`**: the vendored quest vectors (`vectors/quest/`) move to npc 0.34.0 on their own, byte-identical to the spec's files (`vectors/quest-blobs.txt`): 329 cases, 248 accepted and 81 refused, all passing. The `npc/` files stay at npc 0.27.0 (`NPC_VECTORS_COMMIT`, `vectors/npc-blobs.txt`) until `run_npc` takes the host-call script entries (oss-core#195).
+
 ### oss-proto (bots 0.5.0: filling teams)
 
 **Breaking for code that builds `BotEntry` or `BotsMessage::List` with literals (add `fill: None` and `fill_teams: false`).** `ext::bots` follows bots 0.5.0's filling teams. 0.4.0 payloads still decode, with `fill` absent and `fill_teams` false, and a 0.4.0 reader ignores the new bit and byte. `Limits` and `room` are unchanged.
