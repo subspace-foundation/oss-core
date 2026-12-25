@@ -33,18 +33,36 @@ fn iv(v: &Value) -> i64 {
     }
 }
 
-/// A point value `[x, y]`, two whole numbers in the map's pixels (0–16383),
-/// in milli-pixels; anything else is no point. The bound keeps every product
-/// of positions inside `i64`.
+/// The point `(x, y)` in map pixels, in milli-pixels, when it is on the map
+/// (0–16383 on each axis); otherwise none. Every point from `run_npc`'s input
+/// (setting values, spawn parameters and a spawn's `at`) passes through it, so
+/// positions stay small enough that their products fit in `i64`.
+fn on_map(x: i64, y: i64) -> Option<Pt> {
+    ((0..=16_383).contains(&x) && (0..=16_383).contains(&y)).then(|| (x * 1000, y * 1000))
+}
+
+/// A point value `[x, y]`, two whole numbers in the map's pixels, in
+/// milli-pixels; anything else is no point.
 fn map_point(v: &Value) -> Option<Pt> {
     match v.as_list() {
-        Some([Value::Int(x), Value::Int(y)])
-            if (0..=16_383).contains(x) && (0..=16_383).contains(y) =>
-        {
-            Some((x * 1000, y * 1000))
-        }
+        Some([Value::Int(x), Value::Int(y)]) => on_map(*x, *y),
         _ => None,
     }
+}
+
+/// A spawn parameter's point, `x,y` (npc 0.32.0): exactly two whole numbers,
+/// each digits with an optional leading `-`, joined by one comma, with no
+/// spaces, on the map. Any other value with a comma names no point.
+fn param_point(s: &str) -> Option<Pt> {
+    let whole = |p: &str| {
+        let digits = p.strip_prefix('-').unwrap_or(p);
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        p.parse::<i64>().ok()
+    };
+    let (x, y) = s.split_once(',')?;
+    on_map(whole(x)?, whole(y)?)
 }
 
 fn sv(v: &Value) -> &str {
@@ -2017,11 +2035,8 @@ impl World {
                 let mut name = s.clone();
                 if s.starts_with('$') {
                     name = self.param(i, s)?;
-                    if let Some((x, y)) = name.split_once(',') {
-                        return Some((
-                            x.trim().parse::<i64>().unwrap_or(0) * 1000,
-                            y.trim().parse::<i64>().unwrap_or(0) * 1000,
-                        ));
+                    if name.contains(',') {
+                        return param_point(&name);
                     }
                 }
                 if self.places.has(&name) {
@@ -2792,8 +2807,10 @@ fn tick(w: &mut World) {
         .cloned()
         .collect();
     for s in due {
-        let at = list(s.get("at"));
-        let at = (iv(&at[0]) * 1000, iv(&at[1]) * 1000);
+        // the input check refuses an `at` off the map
+        let Some(at) = map_point(s.get("at")) else {
+            continue;
+        };
         let params = s.get("params").as_dict().cloned().unwrap_or_default();
         let group = s.get("group").as_str().map(String::from);
         w.spawn_full(sv(s.get("npc")), at, params, group, None, SpawnFrom::Script);

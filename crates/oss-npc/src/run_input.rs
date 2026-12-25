@@ -337,12 +337,16 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
         return Ok(());
     }
     for s in list_of("spawns", &J::is_object)? {
-        let point = s["at"]
-            .as_array()
-            .is_some_and(|at| at.len() == 2 && at.iter().all(whole));
+        // an at on the map: 0-16383 on each axis
+        let point = s["at"].as_array().is_some_and(|at| {
+            at.len() == 2
+                && at
+                    .iter()
+                    .all(|c| whole(c) && c.as_i64().is_some_and(|c| (0..=16_383).contains(&c)))
+        });
         if !s["npc"].is_string() || !point || s.get("tick").is_some_and(|t| !whole(t)) {
             return bad(
-                "a spawn needs an npc id, an at [x, y] of whole numbers and a whole-number tick",
+                "a spawn needs an npc id, an at [x, y] of whole numbers from 0 to 16383 and a whole-number tick",
             );
         }
         // since 0.10.0: params an object of text, group text
