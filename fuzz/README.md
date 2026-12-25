@@ -8,6 +8,7 @@
 | `proto_s2c` | every server-to-client game packet, settings included | same |
 | `proto_core` | core `0x00` packets | same |
 | `proto_misc` | billing and directory packets | same |
+| `proto_ext` | every extension frame (`oss_proto::ext`), as a sized transfer and as a datagram within a frame limit drawn from the input (the default, or a granted `max_datagram` in 512–1400) | a decoded frame re-encodes with the same `Via` to bytes that decode to the same frame, or encoding fails cleanly |
 | `formats_lvl` | `.lvl` + eLVL, eLVL sections alone, region bitmaps | rewrite → parse gives the same value |
 | `formats_lvz` | `.lvz` archives, section inflation, object sections | same |
 | `formats_replay` | `.ossr` replays | rewrite (plain and compressed) gives the same records |
@@ -30,5 +31,13 @@ cargo +nightly fuzz run net_server -- -max_total_time=300
 **On Windows (MSVC)**, put the AddressSanitizer runtime on `PATH` first. It lives in the Visual Studio tools directory, for example `VC/Tools/MSVC/<version>/bin/Hostx64/x64`. Without it, targets exit with `STATUS_DLL_NOT_FOUND`.
 
 **Seed corpora.** Corpora and crash artifacts are git-ignored. For the format targets, seed the corpus with real files you have locally, prefixed with a `0x00` byte (the targets use the first byte to pick a mode). Never commit those files.
+
+**`proto_ext`** picks how the frame arrived from its first byte (`% 3`: 0 a sized transfer, 1 a datagram at the default limit, 2 a datagram whose limit the second byte places in 512–1400). A seed corpus can come from the `bytes_hex` frames of the extension-packet vectors in `crates/oss-proto/tests/vectors/extensions/extension-packet/`, each written once with each prefix. Run it with memory limits, so that a length field that makes the decoder allocate shows up as a finding:
+
+```sh
+cargo +nightly fuzz run proto_ext -- -max_total_time=300 -rss_limit_mb=512 -malloc_limit_mb=512
+```
+
+The same check runs on stable over those vectors and mutations of them, in `crates/oss-proto/tests/ext_frame_fuzz.rs`, so CI covers it without nightly.
 
 **Regressions.** Every crash found so far is kept as a regression test in the crate it affected (search for "fuzz" in `crates/*/tests`).
