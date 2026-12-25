@@ -51,6 +51,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "proto_ext"
+path = "fuzz_targets/proto_ext.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "formats_lvl"
 path = "fuzz_targets/formats_lvl.rs"
 test = false
