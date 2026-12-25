@@ -13,7 +13,7 @@
 //! [`PackListBuilder::add_more`]).
 //!
 //! The wire format is specified in the `extension-packet` page of the
-//! Open SubSpace extension spec (version 0.18.0, draft), together with
+//! Open SubSpace extension spec (version 0.19.0, draft), together with
 //! conformance vectors that `tests/ext_vectors.rs` runs against this module.
 //! [`voice`] holds the first pack's `DATA` payloads, [`pos`] the extended
 //! positions (`POS_EXT`), [`tile`] the live tile overlay (`TILE_LAYER`), and
@@ -24,7 +24,8 @@
 //! [`banners`] animated banners (`BANNER_SEQ`, `BANNER_SEQ_SET`).
 //! [`StaffLevels`] carries the zone's staff levels for the player list
 //! (`STAFF_LEVELS`): [`split_staff_levels`] builds the frames and
-//! [`StaffList`] keeps the tags a client shows.
+//! [`StaffList`] keeps the tags a client shows. [`LevelFile`] is a live
+//! swap or removal of one of the arena's graphics files (`LEVEL_FILE`).
 //!
 //! # Provisional type byte
 //!
@@ -137,6 +138,9 @@ pub mod msg {
     /// The staff levels of players in the arena (S2C), see
     /// [`StaffLevels`](super::StaffLevels).
     pub const STAFF_LEVELS: u8 = 0x1F;
+    /// A live swap or removal of one of the arena's graphics files (S2C),
+    /// see [`LevelFile`](super::LevelFile).
+    pub const LEVEL_FILE: u8 = 0x20;
 }
 
 /// Capability ids.
@@ -177,6 +181,8 @@ pub mod cap {
     pub const PACK_SIGNATURES: u8 = 0x10;
     /// The zone may send `STAFF_LEVELS` (`staff_levels`).
     pub const STAFF_LEVELS: u8 = 0x11;
+    /// The zone may send `LEVEL_FILE` (`level_file_swap`).
+    pub const LEVEL_FILE_SWAP: u8 = 0x12;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -352,6 +358,9 @@ pub struct Capabilities {
     pub pack_signatures: bool,
     /// The zone may send `STAFF_LEVELS` ([`StaffLevels`]).
     pub staff_levels: bool,
+    /// The zone may send `LEVEL_FILE` ([`LevelFile`]): live swaps of the
+    /// arena's graphics files.
+    pub level_file_swap: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -714,6 +723,82 @@ pub fn staff_tag(level: u8) -> Option<char> {
     }
 }
 
+/// What a [`LevelFile`] does to the file it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LevelFileAction {
+    /// The file is replaced, or added, by this one.
+    Swap {
+        /// The SHA-256 of `file`, as the zone sent it.
+        sha256: [u8; 32],
+        /// The file, 1 to [`LEVEL_FILE_MAX`] bytes.
+        file: Vec<u8>,
+    },
+    /// The file is taken away.
+    Remove,
+}
+
+/// Largest file a `LEVEL_FILE` swap carries: 8 MiB, the limit of zone-link's
+/// graphics file check.
+pub const LEVEL_FILE_MAX: usize = 8 * 1024 * 1024;
+
+/// Length of a graphics file's name: `zlgfx-`, 16 lower-case hex digits and
+/// `.lvz`.
+const LEVEL_FILE_NAME_LEN: usize = 26;
+
+/// Whether `name` is a graphics file's name as zone-link gives it: `zlgfx-`,
+/// 16 lower-case hex digits and `.lvz`.
+pub fn level_file_name_ok(name: &[u8]) -> bool {
+    name.len() == LEVEL_FILE_NAME_LEN
+        && name.starts_with(b"zlgfx-")
+        && name.ends_with(b".lvz")
+        && name[6..22]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+}
+
+/// `LEVEL_FILE` (S2C, `0x20`): a live swap or removal of one of the
+/// receiver's arena's graphics files. What a client does with it (its stays,
+/// the kept `seq` per file, the level file check, wearing the file) is the
+/// client's; this is the message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LevelFile {
+    /// Wire version, currently zero.
+    pub version: u8,
+    /// Which of the receiver's arena stays it is for, from 1: the number of
+    /// core `0x02` (entering arena) packets the server had sent the receiver
+    /// in the session.
+    pub stay: u32,
+    /// The file's swap number in the arena, from 1.
+    pub seq: u32,
+    /// The file's name: see [`level_file_name_ok`].
+    pub name: String,
+    /// A swap, with the file, or a removal.
+    pub action: LevelFileAction,
+}
+
+impl LevelFile {
+    fn check(&self) -> Result<(), ExtError> {
+        if self.version != 0 {
+            return Err(ExtError::Malformed("version"));
+        }
+        if self.stay == 0 {
+            return Err(ExtError::Malformed("stay"));
+        }
+        if self.seq == 0 {
+            return Err(ExtError::Malformed("seq"));
+        }
+        if !level_file_name_ok(self.name.as_bytes()) {
+            return Err(ExtError::Malformed("name"));
+        }
+        if let LevelFileAction::Swap { file, .. } = &self.action
+            && (file.is_empty() || file.len() > LEVEL_FILE_MAX)
+        {
+            return Err(ExtError::Malformed("size"));
+        }
+        Ok(())
+    }
+}
+
 /// An extension message body. Later versions of the spec may add messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -781,6 +866,8 @@ pub enum Message {
     HudPolicy(HudPolicy),
     /// `STAFF_LEVELS` (S2C).
     StaffLevels(StaffLevels),
+    /// `LEVEL_FILE` (S2C).
+    LevelFile(LevelFile),
 }
 
 impl Message {
@@ -809,6 +896,7 @@ impl Message {
             Self::BannerSeqSet(_) => msg::BANNER_SEQ_SET,
             Self::HudPolicy(_) => msg::HUD_POLICY,
             Self::StaffLevels(_) => msg::STAFF_LEVELS,
+            Self::LevelFile(_) => msg::LEVEL_FILE,
         }
     }
 }
@@ -849,6 +937,7 @@ fn known_msg(m: u8) -> bool {
             | msg::BANNER_SEQ_SET
             | msg::HUD_POLICY
             | msg::STAFF_LEVELS
+            | msg::LEVEL_FILE
     )
 }
 
@@ -1027,6 +1116,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.hud_layout || o.hud_layout)
         && (!g.pack_signatures || o.pack_signatures)
         && (!g.staff_levels || o.staff_levels)
+        && (!g.level_file_swap || o.level_file_swap)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -1458,6 +1548,55 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 entries,
             })
         }
+        msg::LEVEL_FILE => {
+            // Each field is checked as it is read, so a bad value is
+            // `malformed` even in a body too short for the rest.
+            let version = r.u8()?;
+            if version != 0 {
+                return Err(ExtError::Malformed("version"));
+            }
+            let stay = r.u32()?;
+            if stay == 0 {
+                return Err(ExtError::Malformed("stay"));
+            }
+            let seq = r.u32()?;
+            if seq == 0 {
+                return Err(ExtError::Malformed("seq"));
+            }
+            let swap = match r.u8()? {
+                1 => true,
+                2 => false,
+                _ => return Err(ExtError::Malformed("action")),
+            };
+            if usize::from(r.u8()?) != LEVEL_FILE_NAME_LEN {
+                return Err(ExtError::Malformed("name_len"));
+            }
+            let raw = r.bytes(LEVEL_FILE_NAME_LEN)?;
+            if !level_file_name_ok(raw) {
+                return Err(ExtError::Malformed("name"));
+            }
+            // Checked as ASCII above.
+            let name = raw.iter().map(|&c| char::from(c)).collect();
+            let action = if swap {
+                let mut sha256 = [0u8; 32];
+                sha256.copy_from_slice(r.bytes(32)?);
+                let size = r.u32()? as usize;
+                if size == 0 || size > LEVEL_FILE_MAX {
+                    return Err(ExtError::Malformed("size"));
+                }
+                let file = r.bytes(size)?.to_vec();
+                LevelFileAction::Swap { sha256, file }
+            } else {
+                LevelFileAction::Remove
+            };
+            Message::LevelFile(LevelFile {
+                version,
+                stay,
+                seq,
+                name,
+                action,
+            })
+        }
         msg::SHIP_VISUAL => {
             // Field by field, so a short body is `truncated` before a bad
             // value further on is judged.
@@ -1596,6 +1735,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::HUD_LAYOUT => flag(&mut caps.hud_layout)?,
             cap::PACK_SIGNATURES => flag(&mut caps.pack_signatures)?,
             cap::STAFF_LEVELS => flag(&mut caps.staff_levels)?,
+            cap::LEVEL_FILE_SWAP => flag(&mut caps.level_file_swap)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1732,6 +1872,24 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
                 out.push(e.level);
             }
         }
+        Message::LevelFile(m) => {
+            m.check()?;
+            out.push(m.version);
+            out.extend_from_slice(&m.stay.to_le_bytes());
+            out.extend_from_slice(&m.seq.to_le_bytes());
+            match &m.action {
+                LevelFileAction::Swap { .. } => out.push(1),
+                LevelFileAction::Remove => out.push(2),
+            }
+            out.push(LEVEL_FILE_NAME_LEN as u8);
+            out.extend_from_slice(m.name.as_bytes());
+            if let LevelFileAction::Swap { sha256, file } = &m.action {
+                out.extend_from_slice(sha256);
+                // At most LEVEL_FILE_MAX, checked above.
+                out.extend_from_slice(&(file.len() as u32).to_le_bytes());
+                out.extend_from_slice(file);
+            }
+        }
         Message::ShipVisual(s) => {
             s.check()?;
             out.extend_from_slice(&s.pid.to_le_bytes());
@@ -1821,6 +1979,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     }
     if c.staff_levels {
         entries.push((cap::STAFF_LEVELS, Vec::new()));
+    }
+    if c.level_file_swap {
+        entries.push((cap::LEVEL_FILE_SWAP, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -1956,6 +2117,7 @@ mod tests {
             hud_layout: true,
             pack_signatures: true,
             staff_levels: true,
+            level_file_swap: true,
         };
         let sha = [0x11; 32];
         let frames = [
@@ -2062,6 +2224,72 @@ mod tests {
         // Without the long flag a 70 000-byte payload does not fit `len`.
         let short = Frame { long: false, ..f };
         assert_eq!(short.encode(Via::Sized), Err(ExtError::Oversize));
+    }
+
+    fn level_file_swap(file: Vec<u8>) -> Message {
+        Message::LevelFile(LevelFile {
+            version: 0,
+            stay: 1,
+            seq: 1,
+            name: "zlgfx-0123456789abcdef.lvz".into(),
+            action: LevelFileAction::Swap {
+                sha256: [0x22; 32],
+                file,
+            },
+        })
+    }
+
+    #[test]
+    fn level_file_sizes_up_to_the_limit() {
+        // Exactly LEVEL_FILE_MAX round-trips; one byte more is refused both
+        // ways (encoding checks the message, decoding the size field).
+        let at = Frame {
+            pack_idx: CONTROL,
+            long: true,
+            message: level_file_swap(vec![7; LEVEL_FILE_MAX]),
+        };
+        roundtrip(at.clone(), Via::Sized);
+        let over = Frame {
+            message: level_file_swap(vec![7; LEVEL_FILE_MAX + 1]),
+            ..at.clone()
+        };
+        assert_eq!(over.encode(Via::Sized), Err(ExtError::Malformed("size")));
+        let mut bytes = at.encode(Via::Sized).unwrap();
+        // The size field follows header (6), version, stay, seq, action,
+        // name_len, name and sha256.
+        let size_at = HEADER_LEN + 1 + 4 + 4 + 1 + 1 + LEVEL_FILE_NAME_LEN + 32;
+        bytes[size_at..size_at + 4].copy_from_slice(&((LEVEL_FILE_MAX + 1) as u32).to_le_bytes());
+        bytes.push(7);
+        assert_eq!(
+            Frame::decode(&bytes, Via::Sized),
+            Err(ExtError::Malformed("size"))
+        );
+        let empty = Frame {
+            message: level_file_swap(Vec::new()),
+            ..at
+        };
+        assert_eq!(empty.encode(Via::Sized), Err(ExtError::Malformed("size")));
+    }
+
+    #[test]
+    fn level_file_swap_over_64k_needs_the_long_flag() {
+        let file: Vec<u8> = (0..70_000u32).map(|i| i as u8).collect();
+        let long = Frame {
+            pack_idx: CONTROL,
+            long: true,
+            message: level_file_swap(file),
+        };
+        let bytes = long.encode(Via::Sized).unwrap();
+        assert_eq!(bytes[3] & FLAG_LONG, FLAG_LONG);
+        assert_eq!(&bytes[6..8], &[0, 0], "len is 0 with the long flag");
+        roundtrip(long.clone(), Via::Sized);
+        // Frame::control sets long: false, which can't carry the body.
+        let short = Frame::control(long.message.clone());
+        assert_eq!(short.encode(Via::Sized), Err(ExtError::Oversize));
+        assert_eq!(
+            long.encode(Via::DATAGRAM),
+            Err(ExtError::Malformed("long flag in a datagram"))
+        );
     }
 
     #[test]

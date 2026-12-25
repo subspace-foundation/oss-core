@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.18.0",
+  "spec_version": "0.19.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -1380,6 +1380,170 @@
       "expect": {
         "ok": {
           "bytes_hex": "40010100ffff0600010101110000"
+        }
+      }
+    },
+    {
+      "id": "encode-level-file-remove",
+      "description": "LEVEL_FILE, the worked example: a removal.",
+      "section": "level_file-s2c-0x20",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 2,
+            "seq": 3,
+            "action": "remove",
+            "name": "zlgfx-0123456789abcdef.lvz"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40012000ffff2500000200000003000000021a7a6c6766782d303132333435363738396162636465662e6c767a"
+        }
+      }
+    },
+    {
+      "id": "encode-level-file-swap",
+      "description": "A swap, in a sized transfer.",
+      "section": "level_file-s2c-0x20",
+      "op": "encode",
+      "input": {
+        "via": "sized",
+        "frame": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 1,
+            "seq": 1,
+            "action": "swap",
+            "name": "zlgfx-0123456789abcdef.lvz",
+            "sha256_hex": "b6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b44738",
+            "file_hex": "434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40012000ffff9000000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b4473847000000434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f"
+        }
+      }
+    },
+    {
+      "id": "encode-level-file-swap-datagram-oversize",
+      "description": "A swap larger than the frame limit refused as a datagram: oversize.",
+      "section": "level_file-s2c-0x20",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 1,
+            "seq": 1,
+            "action": "swap",
+            "name": "zlgfx-0123456789abcdef.lvz",
+            "sha256_hex": "a19d694ae8872570df54c3860128c71b2914f279cb20fed24c8b0f6290a788fd",
+            "file_hex": "434f4e5401000000434f4e5480020000000000008b020000666c61672e706e670078da0180027ffd6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459adbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986084fed08b978af4d7d196a7446a86b58009e636b611db16211b65a9aadff29c5e52d9c508c502347344d8c07ad91cbd6068afc75ff6292f062a09ca381c89e71e77b9a9ae9e30b0dbdb6f510a264ef9de781501d7b6b92ae89eb059c5ab743db67586e98fad27da0b9968bc039a1ef34c939b9b8e523a8bef89d478608c5ecf6ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879beead77994cf573341ec17b58bbf7eb34d2711c993c1d976b128b3188dc1829a2b4c342f5433ebe591a1da77e013d1b72475562d48578dca8b84bac6651c3cb901ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546be7cf46a078fed4fafd0b5e3aff144802b853f8ae459a4f0c14add3314b7cc3a6ef6cbd2161eaea7943ce8693b9824d23d1793ffb1c0fca05b600d3899b44c9779d1e0e2d9459d06523ad13e28a4093c2316baafe7aec5b25f30eba2e113599c44d7b3ef7300acf70c892d8327db8272f54434adbc61a4e130a563cb59a0d0f47dc0e9c3658a1a3ed1ec94274d8b19925c93e1abb7ddba294923ad9bde30f8cb8c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee34a64a107f0cb32536e5bce6c98c393db21cca7f4ea187ba8c4dca8b51d4ea80af299791cddd3d6664f6670842812ef6053eb6501bd6282a476bbbf3ee91e750cab897fbdedfa502b2d839b6a56100887dccdc507555c282e59589e06300a62e28aea41c3"
+          }
+        }
+      },
+      "expect": {
+        "error": "oversize"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-level-file-stay-zero",
+      "description": "Encoding refuses stay 0 as malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 0,
+            "seq": 3,
+            "action": "remove",
+            "name": "zlgfx-0123456789abcdef.lvz"
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-level-file-bad-name",
+      "description": "Encoding refuses a name that is not a graphics file's as malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 2,
+            "seq": 3,
+            "action": "remove",
+            "name": "zlgfx-0123456789abcdeg.lvz"
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-caps-level-file-swap",
+      "description": "CAPS offering level_file_swap.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "level_file_swap": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff0600010101120000"
         }
       }
     }

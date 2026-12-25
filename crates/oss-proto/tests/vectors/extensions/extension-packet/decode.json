@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.18.0",
+  "spec_version": "0.19.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -2197,12 +2197,12 @@
       ]
     },
     {
-      "id": "decode-unknown-msg-0x20",
-      "description": "msg 0x20 is not assigned.",
+      "id": "decode-unknown-msg-0x21",
+      "description": "msg 0x21 is not assigned.",
       "section": "unknown-proto-and-msg",
       "op": "decode",
       "input": {
-        "bytes_hex": "40012000ffff0000",
+        "bytes_hex": "40012100ffff0000",
         "via": "datagram"
       },
       "expect": {
@@ -3028,6 +3028,397 @@
       "op": "decode",
       "input": {
         "bytes_hex": "40010100ffff070001010111010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-remove",
+      "description": "LEVEL_FILE, the worked example: the removal of a graphics file in the receiver's second stay, the zone's third send for it.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500000200000003000000021a7a6c6766782d303132333435363738396162636465662e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 2,
+            "seq": 3,
+            "action": "remove",
+            "name": "zlgfx-0123456789abcdef.lvz"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-level-file-swap",
+      "description": "A swap in a sized transfer: the file's SHA-256, size and bytes.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff9000000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b4473847000000434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f",
+        "via": "sized"
+      },
+      "expect": {
+        "ok": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 1,
+            "seq": 1,
+            "action": "swap",
+            "name": "zlgfx-0123456789abcdef.lvz",
+            "sha256_hex": "b6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b44738",
+            "file_hex": "434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-level-file-swap-long",
+      "description": "A swap with the long flag in a sized transfer.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012001ffff0000000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b4473847000000434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f",
+        "via": "sized"
+      },
+      "expect": {
+        "ok": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": true,
+          "body": {
+            "version": 0,
+            "stay": 1,
+            "seq": 1,
+            "action": "swap",
+            "name": "zlgfx-0123456789abcdef.lvz",
+            "sha256_hex": "b6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b44738",
+            "file_hex": "434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-level-file-trailing",
+      "description": "Bytes after the file are ignored.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff9200000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b4473847000000434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6fffff",
+        "via": "sized"
+      },
+      "expect": {
+        "ok": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 1,
+            "seq": 1,
+            "action": "swap",
+            "name": "zlgfx-0123456789abcdef.lvz",
+            "sha256_hex": "b6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b44738",
+            "file_hex": "434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-level-file-remove-trailing",
+      "description": "Bytes after a removal's name are ignored.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2600000200000003000000021a7a6c6766782d303132333435363738396162636465662e6c767a00",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "level_file",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "version": 0,
+            "stay": 2,
+            "seq": 3,
+            "action": "remove",
+            "name": "zlgfx-0123456789abcdef.lvz"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-level-file-version",
+      "description": "version 1 is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500010200000003000000021a7a6c6766782d303132333435363738396162636465662e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-version-short",
+      "description": "version 1 is malformed even in a body too short for the rest.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff02000102",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-stay-zero",
+      "description": "stay 0 is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500000000000003000000021a7a6c6766782d303132333435363738396162636465662e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-seq-zero",
+      "description": "seq 0 is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500000200000000000000021a7a6c6766782d303132333435363738396162636465662e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-action-3",
+      "description": "action 3 is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500000200000003000000031a7a6c6766782d303132333435363738396162636465662e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-name-length",
+      "description": "name_len 27 is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2600000200000003000000021b7a6c6766782d303132333435363738396162636465662e6c767a78",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-name-upper",
+      "description": "A name with upper-case hex digits is not a graphics file's: malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500000200000003000000021a7a6c6766782d303132333435363738394142434445462e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-name-other",
+      "description": "A name of the right length that is not a graphics file's is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2500000200000003000000021a6c6576656c732d30313233343536373839616263642e6c767a30",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-name-truncated",
+      "description": "A removal whose name is cut short is truncated.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2100000200000003000000021a7a6c6766782d30313233343536373839616263646566",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-size-zero",
+      "description": "A swap of size 0 is malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff4900000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767a000000000000000000000000000000000000000000000000000000000000000000000000",
+        "via": "sized"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-size-too-large",
+      "description": "size 8388609 is above 8 MiB: malformed.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff9000000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b4473801008000434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f",
+        "via": "sized"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-file-truncated",
+      "description": "A swap with fewer bytes of file than size is truncated.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff9000000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d55582acefef9f34720d47c35a3074837ea1c86cb350b4473848000000434f4e5401000000434f4e54210000000000000026000000666c61672e706e670078dacbcc2b4bcd2b494d5148cb494c5728c84c2e292d4ad55148cb2c2a2e0171b301d63f0c6f",
+        "via": "sized"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-sha-truncated",
+      "description": "A swap that ends inside its SHA-256 is truncated.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012000ffff2e00000100000001000000011a7a6c6766782d303132333435363738396162636465662e6c767ab6f31e5f2c1d95d555",
+        "via": "sized"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-level-file-pack-idx",
+      "description": "LEVEL_FILE is a control message: a pack_idx other than 0xFFFF is bad_pack_idx.",
+      "section": "level_file-s2c-0x20",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "4001200000002500000200000003000000021a7a6c6766782d303132333435363738396162636465662e6c767a",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-level-file-swap",
+      "description": "CAPS offering level_file_swap (0x12), which takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0600010101120000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "level_file_swap": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-level-file-swap-with-value",
+      "description": "level_file_swap with a value is malformed.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010112010000",
         "via": "datagram"
       },
       "expect": {
