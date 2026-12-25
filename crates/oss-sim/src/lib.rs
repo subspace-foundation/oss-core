@@ -33,7 +33,8 @@ pub use settings::{
 pub use ship::{Items, Ship, ShipInput, ShipState, ShipStats, cap, toggle};
 pub use validate::{
     CAPABILITY_STATUS, ClientClock, Context, Finding, Limits, MotionMap, MotionVerdict,
-    STATUS_FLASH, Sample, Tolerance, WallCheck, check_motion, energy_bounds, least_fire_cost,
+    STATUS_FLASH, Sample, Tolerance, WallCheck, Wormholes, check_motion, energy_bounds,
+    least_fire_cost,
 };
 pub use weapons::{
     Blast, Fired, Outcome, Projectile, ProjectileKind, ProxTrigger, direct_damage, fire_cost,

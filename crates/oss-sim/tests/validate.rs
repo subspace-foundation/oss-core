@@ -350,6 +350,90 @@ fn wormholes_explain_jumps() {
     assert!(!v.wormhole && !v.is_plausible(), "{v:?}");
 }
 
+/// A map's wormholes, scanned once, paired with a copy of the map that has a
+/// brick drawn in: the verdicts are those of a fresh `MotionMap::new` over the
+/// copy, near the wormhole and through the brick.
+#[test]
+fn wormholes_scanned_before_a_brick_judge_the_map_with_it_the_same() {
+    let map = TileMap::from_entries([(500u16, 500u16, tile::WORMHOLE)]).0;
+    let holes = Wormholes::scan(&map);
+    assert!(!holes.is_empty());
+    let mut bricked = map.clone();
+    for y in 0..1024 {
+        bricked.set(600, y, 250);
+    }
+    let judge = |m: &MotionMap<'_>, prev: &Sample, next: &Sample| {
+        check_motion(
+            &limits(),
+            m,
+            prev,
+            next,
+            &Context::new(u32::MAX),
+            &Tolerance::default(),
+        )
+    };
+    let reused = MotionMap::with_wormholes(&bricked, &holes);
+    let fresh = MotionMap::new(&bricked);
+    assert!(reused.has_wormholes());
+    for (prev, next) in [
+        // next to the wormhole, then across the map
+        (at(0, 8040, 8040), at(10, 1000, 15000)),
+        // far from it, the same jump
+        (at(0, 4000, 4000), at(10, 1000, 15000)),
+        // through the brick at tile 600 (pixels 9600..9616)
+        (at(0, 9580, 4000), at(10, 9640, 4000)),
+        // clear of it
+        (at(0, 9000, 4000), at(10, 9060, 4000)),
+    ] {
+        assert_eq!(judge(&reused, &prev, &next), judge(&fresh, &prev, &next));
+    }
+    let through = judge(&reused, &at(0, 9580, 4000), &at(10, 9640, 4000));
+    assert_eq!(through.wall, WallCheck::Blocked, "{through:?}");
+    // and over the map without the brick, the same move is clear
+    let open = judge(
+        &MotionMap::with_wormholes(&map, &holes),
+        &at(0, 9580, 4000),
+        &at(10, 9640, 4000),
+    );
+    assert_eq!(open.wall, WallCheck::Clear, "{open:?}");
+}
+
+/// A map with more wormholes than a `MotionMap` records keeps the rule that
+/// every jump may be a wormhole trip, through `Wormholes` as through `new`.
+#[test]
+fn more_wormholes_than_recorded_explain_every_jump_through_wormholes() {
+    let n = MotionMap::MAX_WORMHOLES as u16 + 1;
+    let map = TileMap::from_entries((0..n).map(|k| (20 + 10 * k, 20u16, tile::WORMHOLE))).0;
+    let holes = Wormholes::scan(&map);
+    let empty = TileMap::empty();
+    for m in [
+        MotionMap::new(&map),
+        MotionMap::with_wormholes(&empty, &holes),
+    ] {
+        let v = check_motion(
+            &limits(),
+            &m,
+            &at(0, 12000, 12000),
+            &at(10, 1000, 15000),
+            &Context::new(u32::MAX),
+            &Tolerance::default(),
+        );
+        assert!(v.wormhole && v.is_plausible(), "{v:?}");
+    }
+    // one fewer is recorded, and a jump far from them all is a teleport
+    let map = TileMap::from_entries((0..n - 1).map(|k| (20 + 10 * k, 20u16, tile::WORMHOLE))).0;
+    let m = MotionMap::with_wormholes(&empty, &Wormholes::scan(&map));
+    let v = check_motion(
+        &limits(),
+        &m,
+        &at(0, 12000, 12000),
+        &at(10, 1000, 15000),
+        &Context::new(u32::MAX),
+        &Tolerance::default(),
+    );
+    assert!(!v.wormhole && !v.is_plausible(), "{v:?}");
+}
+
 fn wall_at_column(x: u16, gap: Option<(u16, u16)>) -> TileMap {
     let entries = (0..1024u16)
         .filter(|&y| gap.is_none_or(|(a, b)| y < a || y > b))
