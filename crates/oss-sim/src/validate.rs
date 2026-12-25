@@ -166,25 +166,27 @@ impl Limits {
 /// Most wormholes a [`MotionMap`] records.
 const MAX_WORMHOLES: usize = 64;
 
-/// The map facts the checks need, built once per map.
-#[derive(Debug, Clone)]
-pub struct MotionMap<'a> {
-    map: &'a TileMap,
-    /// Centre tiles of wormholes (at most [`MotionMap::MAX_WORMHOLES`]).
-    wormholes: [(i16, i16); MAX_WORMHOLES],
-    wormhole_count: usize,
+/// A map's wormholes, as [`MotionMap`] keeps them: the centre tiles of at most
+/// [`MotionMap::MAX_WORMHOLES`], or a note that there are more.
+///
+/// [`MotionMap::new`] scans for them itself. Keep a `Wormholes` to pair one
+/// scan with maps whose walls change but whose wormholes don't, such as a map
+/// with bricks drawn in: [`MotionMap::with_wormholes`] makes no scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wormholes {
+    /// Centre tiles of wormholes; the first `count` are set.
+    centres: [(i16, i16); MAX_WORMHOLES],
+    /// How many are set, or `usize::MAX` when the map has more than
+    /// [`MAX_WORMHOLES`] (every jump then counts as a possible trip).
+    count: usize,
 }
 
-impl<'a> MotionMap<'a> {
-    /// Wormholes beyond this many are ignored (every jump is then assumed to be
-    /// explainable, see [`MotionMap::new`]).
-    pub const MAX_WORMHOLES: usize = MAX_WORMHOLES;
-
-    /// Scans the map for wormholes (one pass over its tiles). A map with more
+impl Wormholes {
+    /// Scans `map` for wormholes (one pass over its tiles). A map with more
     /// than [`MotionMap::MAX_WORMHOLES`] wormholes makes every jump count as a
     /// possible wormhole trip.
-    pub fn new(map: &'a TileMap) -> Self {
-        let mut wormholes = [(0, 0); MAX_WORMHOLES];
+    pub fn scan(map: &TileMap) -> Self {
+        let mut centres = [(0, 0); MAX_WORMHOLES];
         let mut count = 0;
         let cells = map.cells();
         for (i, &id) in cells.iter().enumerate() {
@@ -196,17 +198,50 @@ impl<'a> MotionMap<'a> {
             if map.get(x - 1, y) == tile::WORMHOLE || map.get(x, y - 1) == tile::WORMHOLE {
                 continue;
             }
-            if count == Self::MAX_WORMHOLES {
+            if count == MAX_WORMHOLES {
                 count = usize::MAX;
                 break;
             }
-            wormholes[count] = ((x + 2) as i16, (y + 2) as i16);
+            centres[count] = ((x + 2) as i16, (y + 2) as i16);
             count += 1;
         }
+        Self { centres, count }
+    }
+
+    /// Whether the map has no wormholes.
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+}
+
+/// The map facts the checks need, built once per map.
+#[derive(Debug, Clone)]
+pub struct MotionMap<'a> {
+    map: &'a TileMap,
+    wormholes: Wormholes,
+}
+
+impl<'a> MotionMap<'a> {
+    /// Wormholes beyond this many are ignored (every jump is then assumed to be
+    /// explainable, see [`MotionMap::new`]).
+    pub const MAX_WORMHOLES: usize = MAX_WORMHOLES;
+
+    /// Scans the map for wormholes (one pass over its tiles). A map with more
+    /// than [`MotionMap::MAX_WORMHOLES`] wormholes makes every jump count as a
+    /// possible wormhole trip.
+    pub fn new(map: &'a TileMap) -> Self {
+        Self::with_wormholes(map, &Wormholes::scan(map))
+    }
+
+    /// `map` with wormholes already scanned, perhaps from another map: no scan,
+    /// the list is copied. For a map whose walls changed but whose wormholes
+    /// did not, such as one with bricks drawn in, pass the [`Wormholes`] of
+    /// the map before the change, and the result is the same as
+    /// [`MotionMap::new`] over `map`.
+    pub fn with_wormholes(map: &'a TileMap, wormholes: &Wormholes) -> Self {
         Self {
             map,
-            wormholes,
-            wormhole_count: count,
+            wormholes: wormholes.clone(),
         }
     }
 
@@ -217,24 +252,23 @@ impl<'a> MotionMap<'a> {
 
     /// Whether the map has wormholes (so gravity and wormhole jumps apply).
     pub fn has_wormholes(&self) -> bool {
-        self.wormhole_count > 0
+        !self.wormholes.is_empty()
     }
 
     /// Whether a wormhole's centre is within `pixels` of pixel (x, y).
     fn wormhole_near(&self, x: i32, y: i32, pixels: i64) -> bool {
-        if self.wormhole_count == usize::MAX {
+        let w = &self.wormholes;
+        if w.count == usize::MAX {
             return true;
         }
         let reach = pixels + 3 * 16;
-        self.wormholes[..self.wormhole_count]
-            .iter()
-            .any(|&(wx, wy)| {
-                let (dx, dy) = (
-                    (wx as i64 * 16 + 8 - x as i64),
-                    (wy as i64 * 16 + 8 - y as i64),
-                );
-                dx * dx + dy * dy <= reach * reach
-            })
+        w.centres[..w.count].iter().any(|&(wx, wy)| {
+            let (dx, dy) = (
+                (wx as i64 * 16 + 8 - x as i64),
+                (wy as i64 * 16 + 8 - y as i64),
+            );
+            dx * dx + dy * dy <= reach * reach
+        })
     }
 }
 

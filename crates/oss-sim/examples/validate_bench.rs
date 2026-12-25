@@ -60,6 +60,19 @@ fn main() {
     let map = MotionMap::new(&tiles);
     println!("MotionMap::new: {:?} (once per map)", start.elapsed());
 
+    let start = Instant::now();
+    let holes = black_box(Wormholes::scan(&tiles));
+    println!("Wormholes::scan: {:?} (once per map)", start.elapsed());
+    let copies = 100_000;
+    let start = Instant::now();
+    for _ in 0..copies {
+        black_box(MotionMap::with_wormholes(black_box(&tiles), &holes));
+    }
+    println!(
+        "MotionMap::with_wormholes: {:?} each (no scan; once per check is fine)",
+        start.elapsed() / copies
+    );
+
     let limits = Limits::new(&settings.ships[0], &settings);
     let tolerance = Tolerance::default();
     let context = Context::new(u32::MAX);
