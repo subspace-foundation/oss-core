@@ -7,8 +7,8 @@ use oss_proto::ext::banners::{
     Part, Shown,
 };
 use oss_proto::ext::bots::{
-    self, ArenaSenses, Behaviour, BotEntry, BotsError, BotsMessage, Limits, MatchSize, Seat,
-    Senses, Skill, State as BotState,
+    self, ArenaSenses, Behaviour, BotEntry, BotsError, BotsMessage, FillAction, FillBot, FillCount,
+    FillLimits, Limits, MatchSize, Seat, Senses, Skill, State as BotState,
 };
 use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
@@ -1973,6 +1973,9 @@ fn bots_entry_json(b: &BotEntry) -> Value {
         "name": b.name,
     });
     bots_play_json(&mut v, b.skill, b.senses);
+    if let Some(f) = b.fill {
+        v["fill"] = json!(f);
+    }
     v
 }
 
@@ -2064,11 +2067,13 @@ fn bots_json(m: &BotsMessage) -> Value {
             manage,
             max,
             senses,
+            fill_teams,
             bots,
             matches,
         } => json!({
             "msg": "list", "manage": manage, "max": max,
             "senses": { "default": senses.default.name(), "machine": senses.machine },
+            "fill_teams": fill_teams,
             "bots": bots.iter().map(bots_entry_json).collect::<Vec<_>>(),
             "matches": matches
                 .iter()
@@ -2137,6 +2142,7 @@ fn bots_from(v: &Value) -> Result<BotsMessage, BotsError> {
                     machine: a["machine"].as_bool().unwrap(),
                 },
             },
+            fill_teams: v.get("fill_teams").is_some_and(|f| f.as_bool().unwrap()),
             bots: v["bots"]
                 .as_array()
                 .unwrap()
@@ -2152,6 +2158,7 @@ fn bots_from(v: &Value) -> Result<BotsMessage, BotsError> {
                         name: b["name"].as_str().unwrap().to_owned(),
                         skill,
                         senses,
+                        fill: b.get("fill").map(|f| f.as_bool().unwrap()),
                     })
                 })
                 .collect::<Result<_, BotsError>>()?,
@@ -2227,15 +2234,99 @@ fn bots_op(op: &str, input: &Value) -> Result<Value, BotsError> {
             json!({ "play": names(true), "wait": names(false) })
         }
         "room" => {
-            let r = bots::room(Limits {
+            let limits = Limits {
                 arena_limit: num(&input["arena_limit"]),
                 zone_limit: num(&input["zone_limit"]),
                 player_limit: input["player_limit"].as_u64().map(|v| v as u16),
                 arena_bots: num(&input["arena_bots"]),
                 zone_bots: num(&input["zone_bots"]),
                 player_bots: num(&input["player_bots"]),
-            });
+            };
+            let r = match (input.get("arena_fill"), input.get("zone_fill")) {
+                (None, None) => bots::room(limits),
+                (a, z) => bots::room_with_fill(
+                    limits,
+                    FillCount {
+                        arena: a.map_or(0, num),
+                        zone: z.map_or(0, num),
+                    },
+                ),
+            };
             json!({ "max": r.max, "add": r.add })
+        }
+        "fill" => {
+            let team_map = |k: &str| -> Vec<(u16, u32)> {
+                input[k]
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .map(|(t, n)| (t.parse().unwrap(), num(n)))
+                    .collect()
+            };
+            let matches: Vec<MatchSize> = team_map("matches")
+                .into_iter()
+                .map(|(team, size)| MatchSize {
+                    team,
+                    size: size as u8,
+                })
+                .collect();
+            let pilots = team_map("pilots");
+            let added = input["bots"].as_array().unwrap();
+            let seats: Vec<Seat> = added
+                .iter()
+                .map(|b| Seat {
+                    team: num(&b["team"]),
+                    priority: num(&b["priority"]),
+                })
+                .collect();
+            let fills = input["fill_bots"].as_array().unwrap();
+            let fill_bots: Vec<FillBot> = fills
+                .iter()
+                .map(|f| FillBot {
+                    team: num(&f["team"]),
+                    state: BotState::from_name(f["state"].as_str().unwrap()).unwrap(),
+                })
+                .collect();
+            let r = bots::fill(
+                input["fill_teams"].as_bool().unwrap(),
+                &seats,
+                &fill_bots,
+                &matches,
+                &pilots,
+                FillLimits {
+                    arena_limit: num(&input["arena_limit"]),
+                    zone_limit: num(&input["zone_limit"]),
+                    zone_other: num(&input["zone_other"]),
+                },
+            );
+            let names = |want: bool| -> Vec<Value> {
+                added
+                    .iter()
+                    .zip(&r.play)
+                    .filter(|(_, p)| **p == want)
+                    .map(|(b, _)| b["name"].clone())
+                    .collect()
+            };
+            let doing = |what: FillAction| -> Vec<Value> {
+                fills
+                    .iter()
+                    .zip(&r.actions)
+                    .filter(|(_, a)| **a == what)
+                    .map(|(f, _)| f["name"].clone())
+                    .collect()
+            };
+            let by_team = |list: &[(u16, u16)]| -> Value {
+                Value::Object(
+                    list.iter()
+                        .map(|(t, n)| (t.to_string(), json!(n)))
+                        .collect(),
+                )
+            };
+            json!({
+                "play": names(true), "wait": names(false), "fill": by_team(&r.teams),
+                "leave": doing(FillAction::Leave), "back": doing(FillAction::Back),
+                "remove": doing(FillAction::Remove), "add": by_team(&r.add),
+            })
         }
         other => panic!("unknown bots op {other}"),
     })
@@ -2247,7 +2338,7 @@ fn run_bots_file(text: &str) -> usize {
     assert_eq!(file["spec"], "bots");
     let version = file["spec_version"].as_str().unwrap();
     assert!(
-        ["0.2.", "0.3.", "0.4."]
+        ["0.2.", "0.3.", "0.4.", "0.5."]
             .iter()
             .any(|v| version.starts_with(v)),
         "{version}"
@@ -2273,7 +2364,7 @@ fn run_bots_file(text: &str) -> usize {
 #[test]
 fn bots_messages() {
     let n = run_bots_file(include_str!("vectors/extensions/bots/messages.json"));
-    assert_eq!(n, 200);
+    assert_eq!(n, 212);
 }
 
 #[test]
@@ -2291,7 +2382,13 @@ fn bots_who_plays() {
 #[test]
 fn bots_room() {
     let n = run_bots_file(include_str!("vectors/extensions/bots/room.json"));
-    assert_eq!(n, 12);
+    assert_eq!(n, 18);
+}
+
+#[test]
+fn bots_fill() {
+    let n = run_bots_file(include_str!("vectors/extensions/bots/fill.json"));
+    assert_eq!(n, 24);
 }
 
 #[test]

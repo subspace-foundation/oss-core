@@ -1,4 +1,4 @@
-//! Bots `DATA` payloads (spec page `bots`, 0.4.0 draft).
+//! Bots `DATA` payloads (spec page `bots`, 0.5.0 draft).
 //!
 //! These bytes travel inside [`Message::Data`](super::Message::Data) on the
 //! Bots pack's `pack_idx`. The pack asks for the arena's bots
@@ -10,8 +10,9 @@
 //! answers with [`BotsMessage::List`] and [`BotsMessage::Result`]. A server
 //! never acts on a `LIST` or `RESULT` received from a client.
 //!
-//! [`who_plays`] places an arena's bots so they make room for pilots, and
-//! [`room`] applies the limits to one `ADD_REQ`.
+//! [`who_plays`] places an arena's bots so they make room for pilots,
+//! [`room`] applies the limits to one `ADD_REQ`, and [`fill`] fills an arena's
+//! teams up to their match sizes with the zone's own fill bots (0.5.0).
 //!
 //! 0.2.0 is not compatible with 0.1.0 on the wire: `ADD_REQ` and `LIST`
 //! entries carry a priority, and `LIST` ends with the match sizes. The pack
@@ -22,6 +23,12 @@
 //! bits of `flags`, [`ArenaSenses`]), so 0.2.0, 0.3.0 and 0.4.0 read each
 //! other: a field a message doesn't have decodes as `None`, and one a reader
 //! doesn't know is ignored.
+//!
+//! 0.5.0 adds [filling teams](fill): `LIST`'s `flags` bit 3 (`fill_teams`)
+//! and an optional byte after `machine`, how many of the last bots are fill
+//! bots ([`BotEntry::fill`]). It reads 0.4.0 both ways too, and a 0.4.0 reader
+//! ignores the bit and the byte. [`room_with_fill`] leaves fill bots out of
+//! the limits, as they give way to bots players add.
 //!
 //! ```
 //! use oss_proto::ext::bots::{Behaviour, BotsMessage, Skill};
@@ -284,6 +291,36 @@ impl State {
 }
 
 /// One bot in a `LIST`.
+///
+/// ```
+/// use oss_proto::ext::bots::{
+///     ArenaSenses, Behaviour, BotEntry, BotsMessage, Senses, Skill, State,
+/// };
+///
+/// let bot = |name: &str, fill| BotEntry {
+///     state: State::Playing,
+///     ship: 1,
+///     behaviour: Behaviour::Roam,
+///     team: 1,
+///     priority: 5,
+///     name: name.into(),
+///     skill: Some(Skill::Default),
+///     senses: Some(Senses::Human),
+///     fill: Some(fill),
+/// };
+/// let list = BotsMessage::List {
+///     manage: true,
+///     max: 8,
+///     senses: ArenaSenses::default(),
+///     fill_teams: true,
+///     bots: vec![bot("Sparrow", false), bot("Bot1", true)],
+///     matches: vec![],
+/// };
+/// let bytes = list.encode().unwrap();
+/// assert_eq!(bytes[1], 0x09); // manage, fill_teams
+/// assert_eq!(bytes.last(), Some(&1)); // the last entry is a fill bot
+/// assert_eq!(BotsMessage::decode(&bytes).unwrap(), list);
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BotEntry {
     /// Where it is.
@@ -304,6 +341,10 @@ pub struct BotEntry {
     /// The senses it has now (0.4.0), [`Senses::Human`] or
     /// [`Senses::Machine`], when the `LIST` has them; only with `skill`.
     pub senses: Option<Senses>,
+    /// Whether it is one of the zone's fill bots (0.5.0), when the `LIST`
+    /// has the `fill` byte; only with `senses`. In one `LIST` every bot has
+    /// it or none does, and the fill bots come last.
+    pub fill: Option<bool>,
 }
 
 /// One team's match size in a `LIST`.
@@ -501,7 +542,10 @@ pub enum BotsMessage {
         /// The arena's default senses and whether it allows machine ones
         /// (0.4.0, `flags` bits 1 and 2).
         senses: ArenaSenses,
-        /// The bots, in the order they were added; at most [`MAX_BOTS`].
+        /// The arena fills its teams with fill bots (0.5.0, `flags` bit 3).
+        fill_teams: bool,
+        /// The bots, in the order they were added, the zone's fill bots
+        /// last; at most [`MAX_BOTS`].
         bots: Vec<BotEntry>,
         /// The arena's match sizes, in increasing order of team, each team
         /// once; at most [`MAX_MATCHES`].
@@ -750,6 +794,7 @@ impl BotsMessage {
                     },
                     machine: flags & 4 == 0,
                 };
+                let fill_teams = flags & 8 != 0;
                 let max = r.u8()?;
                 if usize::from(max) > MAX_BOTS {
                     return Err(BotsError::Malformed("max"));
@@ -775,6 +820,7 @@ impl BotsMessage {
                         name,
                         skill: None,
                         senses: None,
+                        fill: None,
                     });
                 }
                 let n = usize::from(r.u8()?);
@@ -807,12 +853,23 @@ impl BotsMessage {
                                 Senses::Human
                             });
                         }
+                        // 0.5.0: how many of the last bots are fill bots
+                        if r.left() > 0 {
+                            let fill = usize::from(r.u8()?);
+                            if fill > count {
+                                return Err(BotsError::Malformed("fill"));
+                            }
+                            for (i, b) in bots.iter_mut().enumerate() {
+                                b.fill = Some(i >= count - fill);
+                            }
+                        }
                     }
                 }
                 Ok(Self::List {
                     manage,
                     max,
                     senses: arena_senses,
+                    fill_teams,
                     bots,
                     matches,
                 })
@@ -904,6 +961,7 @@ impl BotsMessage {
                 manage,
                 max,
                 senses: arena_senses,
+                fill_teams,
                 bots,
                 matches,
             } => {
@@ -922,12 +980,26 @@ impl BotsMessage {
                 if !arena_senses.machine {
                     flags |= 4;
                 }
+                if *fill_teams {
+                    flags |= 8;
+                }
                 let skills = bots.iter().filter(|b| b.skill.is_some()).count();
                 let sensed = bots.iter().filter(|b| b.senses.is_some()).count();
                 if (skills != 0 && skills != bots.len())
                     || (sensed != 0 && (sensed != bots.len() || skills == 0))
                 {
                     return Err(BotsError::Malformed("skill or senses"));
+                }
+                let marked = bots.iter().filter(|b| b.fill.is_some()).count();
+                let fill = bots.iter().filter(|b| b.fill == Some(true)).count();
+                if marked != 0
+                    && (marked != bots.len()
+                        || sensed == 0
+                        || bots[..bots.len() - fill]
+                            .iter()
+                            .any(|b| b.fill == Some(true)))
+                {
+                    return Err(BotsError::Malformed("fill"));
                 }
                 out.extend_from_slice(&[kind::LIST, flags, *max, bots.len() as u8]);
                 for b in bots {
@@ -963,6 +1035,9 @@ impl BotsMessage {
                         }
                     }
                     out.extend_from_slice(&bits.to_le_bytes());
+                }
+                if marked > 0 {
+                    out.push(fill as u8);
                 }
             }
             Self::Result {
@@ -1072,13 +1147,37 @@ pub struct Room {
     pub add: u8,
 }
 
-/// Applies the [`Limits`] to one `ADD_REQ`.
+/// Applies the [`Limits`] to one `ADD_REQ`, with no fill bots counted in
+/// them: [`room_with_fill`] with [`FillCount::default`].
 pub fn room(l: Limits) -> Room {
-    let left = l.zone_limit.saturating_sub(l.zone_bots);
-    let max = u16::from(l.arena_limit).min(l.arena_bots.saturating_add(left)) as u8;
+    room_with_fill(l, FillCount::default())
+}
+
+/// How many of [`Limits::arena_bots`] and [`Limits::zone_bots`] are the
+/// zone's fill bots (0.5.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FillCount {
+    /// Fill bots in the arena, every state counted; at most `arena_bots` and
+    /// at most `zone`.
+    pub arena: u16,
+    /// Fill bots in the zone; at most `zone_bots`.
+    pub zone: u16,
+}
+
+/// Applies the [`Limits`] to one `ADD_REQ` when some of the bots counted are
+/// fill bots (the spec's `room` with `arena_fill` and `zone_fill`). Fill bots
+/// give way to bots players add, so neither `max` nor the refusal counts
+/// them; the per-player limit never counts them. When the result allows the
+/// request but the arena or the zone has no room with its fill bots
+/// counted, the zone takes a fill bot out first.
+pub fn room_with_fill(l: Limits, fill: FillCount) -> Room {
+    let arena_bots = l.arena_bots.saturating_sub(fill.arena);
+    let zone_bots = l.zone_bots.saturating_sub(fill.zone);
+    let left = l.zone_limit.saturating_sub(zone_bots);
+    let max = u16::from(l.arena_limit).min(arena_bots.saturating_add(left)) as u8;
     let add = if l.zone_limit == 0 {
         code::UNAVAILABLE
-    } else if l.arena_bots >= u16::from(l.arena_limit) || l.zone_bots >= l.zone_limit {
+    } else if arena_bots >= u16::from(l.arena_limit) || zone_bots >= l.zone_limit {
         code::FULL
     } else if l.player_limit.is_some_and(|p| l.player_bots >= p) {
         code::YOUR_LIMIT
@@ -1086,4 +1185,222 @@ pub fn room(l: Limits) -> Room {
         code::DONE
     };
     Room { max, add }
+}
+
+/// One of an arena's fill bots as [`fill`] sees it (0.5.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FillBot {
+    /// Its team; a fill bot never changes team.
+    pub team: u16,
+    /// [`State::Joining`], [`State::Playing`] or [`State::Leaving`]. A fill
+    /// bot is never [`State::Waiting`]; one given as waiting is treated as
+    /// playing.
+    pub state: State,
+}
+
+/// The room an arena's bots have (0.5.0, [`fill`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FillLimits {
+    /// The most bots the arena has, 0–[`MAX_BOTS`].
+    pub arena_limit: u8,
+    /// The most bots all arenas have together.
+    pub zone_limit: u16,
+    /// The bots of every other arena, fill bots included.
+    pub zone_other: u16,
+}
+
+/// What [`fill`] does with one fill bot the arena has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FillAction {
+    /// It stays as it is.
+    Keep,
+    /// It is `playing` and not wanted: it steps aside (spectates), and is
+    /// removed 20 to 60 seconds later unless it is wanted again first.
+    Leave,
+    /// It is `leaving` and wanted again: it goes back into its ship at once,
+    /// with no new login.
+    Back,
+    /// It is taken out at once: it no longer fits the limits, or it is
+    /// `joining` and not wanted, so it never logs in.
+    Remove,
+}
+
+/// What [`fill`] works out for an arena (the spec's `fill` op).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fill {
+    /// For each bot a player added, in order, whether it plays, as
+    /// [`who_plays`] places it.
+    pub play: Vec<bool>,
+    /// For each fill bot, in the order the zone added them, what happens to
+    /// it.
+    pub actions: Vec<FillAction>,
+    /// The new fill bots each team gets, `(team, count)` in increasing order
+    /// of team, teams with none left out. Each joins 3 to 15 seconds later.
+    pub add: Vec<(u16, u16)>,
+    /// The fill bots each team has afterwards that are not leaving, those
+    /// added now included, `(team, count)` in increasing order of team, teams
+    /// with none left out.
+    pub teams: Vec<(u16, u16)>,
+}
+
+/// Fills an arena's teams up to their match sizes with the zone's fill bots
+/// ([Filling teams](https://github.com/subspace-foundation/subspace-extensions/blob/main/spec/bots.md#filling-teams)).
+///
+/// `bots` are the bots players added, in the order they were added;
+/// `fill_bots` the arena's fill bots, in the order the zone added them;
+/// `matches` the arena's match sizes; and `pilots` each team's pilots,
+/// `(team, count)`, a team not listed having none. A team wants its size
+/// less its pilots and its added bots that play; an arena that does not
+/// fill teams, or has no pilot in any team, wants none. Fill bots count
+/// against the limits in every state, and get the room the added bots
+/// leave, in increasing order of team.
+///
+/// The zone runs this whenever it places the arena's bots again, whenever a
+/// bot elsewhere in the zone is added or removed, and when a fill bot's
+/// pending join comes due.
+///
+/// ```
+/// use oss_proto::ext::bots::{fill, FillAction, FillBot, FillLimits, MatchSize, Seat, State};
+///
+/// // Team 1 fields 4: two pilots, one bot a player added, two fill bots.
+/// let added = [Seat { team: 1, priority: 5 }];
+/// let fills = [
+///     FillBot { team: 1, state: State::Playing },
+///     FillBot { team: 1, state: State::Playing },
+/// ];
+/// let limits = FillLimits { arena_limit: 16, zone_limit: 64, zone_other: 0 };
+/// let r = fill(true, &added, &fills, &[MatchSize { team: 1, size: 4 }], &[(1, 2)], limits);
+/// // One fill bot is surplus, and the one added last steps aside.
+/// assert_eq!(r.actions, [FillAction::Keep, FillAction::Leave]);
+/// assert_eq!(r.teams, [(1, 1)]);
+/// assert!(r.add.is_empty());
+/// ```
+pub fn fill(
+    fill_teams: bool,
+    bots: &[Seat],
+    fill_bots: &[FillBot],
+    matches: &[MatchSize],
+    pilots: &[(u16, u32)],
+    limits: FillLimits,
+) -> Fill {
+    let pilots_of = |t: u16| pilots.iter().filter(|p| p.0 == t).map(|p| p.1).sum::<u32>();
+    let play = who_plays(
+        bots,
+        |t| matches.iter().find(|m| m.team == t).map(|m| m.size),
+        pilots_of,
+    );
+    let anyone = pilots.iter().any(|p| p.1 > 0);
+
+    // how many each team wants, in increasing order of team
+    let mut sizes: Vec<MatchSize> = matches.to_vec();
+    sizes.sort_by_key(|m| m.team);
+    sizes.dedup_by_key(|m| m.team);
+    let mut wants: Vec<(u16, u32)> = Vec::new();
+    if fill_teams && anyone {
+        for m in &sizes {
+            let mine = bots
+                .iter()
+                .zip(&play)
+                .filter(|(b, p)| b.team == m.team && **p)
+                .count() as u32;
+            let w = u32::from(m.size).saturating_sub(pilots_of(m.team) + mine);
+            if w > 0 {
+                wants.push((m.team, w));
+            }
+        }
+    }
+
+    // the room the added bots leave, and each team's share of it
+    let added = bots.len() as i64;
+    let room = (i64::from(limits.arena_limit) - added)
+        .min(i64::from(limits.zone_limit) - i64::from(limits.zone_other) - added)
+        .max(0) as usize;
+    let mut target: Vec<(u16, usize)> = Vec::new();
+    let mut left = room;
+    for &(t, w) in &wants {
+        let n = (w as usize).min(left);
+        left -= n;
+        if n > 0 {
+            target.push((t, n));
+        }
+    }
+    let target_of = |t: u16| target.iter().find(|x| x.0 == t).map_or(0, |x| x.1);
+
+    let leaving = |f: &FillBot| f.state == State::Leaving;
+    let mut actions = alloc::vec![FillAction::Keep; fill_bots.len()];
+
+    // more fill bots than the room: taken out at once, leaving ones first,
+    // each time the one added last
+    let over = fill_bots.len().saturating_sub(room);
+    let order = (0..fill_bots.len())
+        .rev()
+        .filter(|&i| leaving(&fill_bots[i]))
+        .chain(
+            (0..fill_bots.len())
+                .rev()
+                .filter(|&i| !leaving(&fill_bots[i])),
+        );
+    for i in order.take(over) {
+        actions[i] = FillAction::Remove;
+    }
+
+    // each team keeps its earliest active fill bots up to its share, and
+    // takes back its earliest leaving ones for the rest
+    let mut teams_now: Vec<u16> = fill_bots.iter().map(|f| f.team).collect();
+    teams_now.sort_unstable();
+    teams_now.dedup();
+    let mut fields: Vec<(u16, usize)> = Vec::new();
+    for t in teams_now {
+        let mine: Vec<usize> = (0..fill_bots.len())
+            .filter(|&i| fill_bots[i].team == t && actions[i] != FillAction::Remove)
+            .collect();
+        let active: Vec<usize> = mine
+            .iter()
+            .copied()
+            .filter(|&i| !leaving(&fill_bots[i]))
+            .collect();
+        let aside: Vec<usize> = mine
+            .iter()
+            .copied()
+            .filter(|&i| leaving(&fill_bots[i]))
+            .collect();
+        let want = target_of(t);
+        for &i in active.iter().skip(want) {
+            actions[i] = if fill_bots[i].state == State::Joining {
+                FillAction::Remove
+            } else {
+                FillAction::Leave
+            };
+        }
+        let back = want.saturating_sub(active.len()).min(aside.len());
+        for &i in &aside[..back] {
+            actions[i] = FillAction::Back;
+        }
+        fields.push((t, want.min(active.len()) + back));
+    }
+    let fields_of = |t: u16| fields.iter().find(|x| x.0 == t).map_or(0, |x| x.1);
+
+    // new ones for the rest of each share, within the room every fill bot
+    // still there leaves
+    let staying = actions.iter().filter(|a| **a != FillAction::Remove).count();
+    let mut free = room.saturating_sub(staying);
+    let mut add = Vec::new();
+    let mut teams = Vec::new();
+    for &(t, want) in &target {
+        let has = fields_of(t);
+        let n = want.saturating_sub(has).min(free);
+        free -= n;
+        if n > 0 {
+            add.push((t, n as u16));
+        }
+        if has + n > 0 {
+            teams.push((t, (has + n) as u16));
+        }
+    }
+    Fill {
+        play,
+        actions,
+        add,
+        teams,
+    }
 }
