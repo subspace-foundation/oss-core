@@ -170,7 +170,10 @@ impl Engine {
             clock: n(&input["clock"]),
             spec_freq: input["spec_freq"].as_i64().unwrap_or(SPEC_FREQ),
             pack: input["pack_id"].as_str().unwrap_or("example.pack").into(),
-            file_packs: Map::new(),
+            // npc 0.36.0: checked by run_input as pack path to pack id
+            file_packs: fields(&input["file_packs"])
+                .map(|(k, v)| (k.clone(), s(v).to_string()))
+                .collect(),
             rng: Rng::new(input["seed"].as_u64().unwrap_or_default()),
             scripts: Box::new(JsonScripts(
                 fields(&input["scripts"])
@@ -835,6 +838,8 @@ impl Engine {
 }
 
 /// Run a checked pack through the inclusive final tick.
+///
+/// `file_packs` (npc 0.36.0) is [`Engine::set_file_packs`] for the run.
 ///
 /// An input that is not in the forms npc 0.9.0 gives, a pack that is not
 /// valid, a malformed region no pack place hides, or `ticks` above
