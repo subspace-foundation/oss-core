@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.36.0: merged packs name a quest's grants by pack)
+
+**Behaviour change for hosts that call `quest::Engine::set_file_packs`:** a quest from another pack than the input's `pack_id` now grants its titles and looks as `<pack_id>:<id>`, in the `grant` event and in the player's `titles` and `looks`, and its `title:` condition reads them the same way. The input's own pack's titles and looks stay bare, and a banner is still given as it resolves (`<banner pack>/<key>`). A host that mirrors grants should key them by that name. Without `set_file_packs`, nothing changes.
+
+- **`run_quest`** takes `file_packs` (pack path to pack id), as `set_file_packs` gives it; a `file_packs` that isn't an object of pack ids is `bad_input`.
+- Flags, standing and `npc_attitude` factions already keyed by the quest's pack; npc 0.36.0 specifies that, and nothing about it changes here.
+- NPC dialogue's `title:` condition still reads a bare title (subspace-extensions#482).
+- The vendored npc and quest vectors move to npc 0.36.0 (`vectors::NPC_VECTORS_COMMIT`, subspace-extensions bd71dbe, recorded in `vectors/npc-blobs.txt`). There are 335 `run_quest` cases (was 329), all passing; the `run_npc` cases are unchanged apart from their version.
+
 ### oss-npc, oss-conformance (npc 0.35.0: spectators at run time)
 
 **Behaviour change for hosts:** a player given ship 9, the spectator ship, in `PlayerState::ship` is now out of the world until a ship of 1–8, whatever `alive` says. Hosts that already give a spectator ship 9 need no change; a host that kept them on their last ship should give 9.

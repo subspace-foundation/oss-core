@@ -30,8 +30,11 @@ impl Engine {
     /// input's `pack_id` and as `<pack_id>/<flag>` for any other pack, in the
     /// players' data and in the events. The faction an `npc_attitude` action
     /// names is keyed as a flag is, in its `action` event, so the host turns
-    /// only that pack's NPCs of the faction. Fails, changing nothing, if a
-    /// value is not a pack id.
+    /// only that pack's NPCs of the faction. A title or look it grants, and
+    /// a title its `title:` condition reads, is bare for the input's
+    /// `pack_id` and `<pack_id>:<id>` for any other pack (npc 0.36.0); a
+    /// banner is a banner pack's, so it is given as it resolves. Fails,
+    /// changing nothing, if a value is not a pack id.
     pub fn set_file_packs(&mut self, file_packs: Map<String, String>) -> Result<(), &'static str> {
         if !file_packs
             .values()
@@ -64,6 +67,16 @@ impl Engine {
             flag.into()
         } else {
             format!("{pack}/{flag}")
+        }
+    }
+    /// The name of `a`'s quest's title or look `id` (npc 0.36.0): bare for
+    /// the input's own pack, `<pack_id>:<id>` for another.
+    pub(super) fn item_key(&self, a: &Attempt, id: &str) -> String {
+        let pack = self.quest_pack(a);
+        if pack == self.pack {
+            id.into()
+        } else {
+            format!("{pack}:{id}")
         }
     }
     /// Evaluate a checked dialogue condition outside an attempt. It has no
@@ -122,7 +135,10 @@ impl Engine {
                         let flag = self.flag_key(a, arg);
                         list(&data["flags"]).iter().any(|v| *v == flag)
                     }
-                    "title" => list(&data["titles"]).iter().any(|v| v == arg),
+                    "title" => {
+                        let title = self.item_key(a, arg);
+                        list(&data["titles"]).iter().any(|v| *v == title)
+                    }
                     "world" => self.world.contains_key(arg),
                     "in" => p.is_some_and(|p| self.contains(a.area(arg), p.pos)),
                     "chance" => {

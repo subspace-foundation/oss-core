@@ -244,6 +244,17 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
     {
         return bad("pack_id must be a pack id");
     }
+    // npc 0.36.0: run_quest's file_packs, absent or pack path to pack id
+    if quest
+        && inp.get("file_packs").is_some_and(|f| {
+            !f.as_object().is_some_and(|f| {
+                f.values()
+                    .all(|p| p.as_str().is_some_and(crate::check::fields::is_pack_id))
+            })
+        })
+    {
+        return bad("file_packs must be an object of pack ids");
+    }
     if inp
         .get("values")
         .is_some_and(|v| !v.is_null() && !v.is_object())
@@ -669,6 +680,19 @@ mod tests {
         }
         assert!(q("scripts", json!({"f": 1})).is_err());
         assert_eq!(q("scripts", json!({"f": true})), Ok(()));
+        // npc 0.36.0: file_packs is pack path to pack id
+        let path = "server/quests/q.quest.toml";
+        assert_eq!(q("file_packs", json!({})), Ok(()));
+        assert_eq!(q("file_packs", json!({path: "example.reef"})), Ok(()));
+        for bad in [
+            json!({path: "Not A Pack"}),
+            json!({path: 1}),
+            json!([path]),
+            json!("example.reef"),
+            J::Null,
+        ] {
+            assert!(q("file_packs", bad.clone()).is_err(), "file_packs {bad}");
+        }
         let world = |set: J| json!([{"tick": 0, "ev": "world", "flag": "f", "set": set}]);
         assert!(q("script", world(json!(1))).is_err());
         assert!(q("script", json!([{"tick": 0, "ev": "world", "flag": 1}])).is_err());

@@ -252,10 +252,14 @@ impl Engine {
                 )
             }
             "loot" => self.loot(a, pid, s(&x["table"])),
-            "look" => self.grant(pid, "skin", "looks", s(&x["id"])),
+            "look" => {
+                let item = self.item_key(a, s(&x["id"]));
+                self.grant(pid, "skin", "looks", &item)
+            }
             "title" | "grant_banner" => {
                 if kind == "title" {
-                    self.grant(pid, "title", "titles", s(&x["id"]))
+                    let item = self.item_key(a, s(&x["id"]));
+                    self.grant(pid, "title", "titles", &item)
                 }
                 if let Some(key) = x["banner"].as_str() {
                     let item = self.banners.get(key).cloned().unwrap_or_else(|| key.into());

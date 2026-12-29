@@ -874,7 +874,7 @@ fn live(case: &J, split: bool) -> J {
 #[test]
 fn the_live_host_api_gives_the_run_quest_result() {
     let cases = quest_vectors();
-    assert_eq!(cases.len(), 248);
+    assert_eq!(cases.len(), 252);
     for (id, case) in cases {
         let want = &case["expect"]["ok"];
         assert_eq!(&run_quest_json(&case["input"]), want, "{id}");
@@ -2553,6 +2553,76 @@ fn two_packs_quests_write_their_own_dock_standing_and_met_captain_flag() {
         flag_events,
         [&json!("met_captain"), &json!("example.reef/met_captain")]
     );
+}
+
+#[test]
+fn another_pack_s_quest_grants_its_title_and_look_by_pack_on_the_live_host_api() {
+    // npc 0.36.0: bare for the input's pack, <pack_id>:<id> for another's,
+    // in the grant rows and the player's pools, and title: reads it so
+    let quest = |id: &str, grants: &str, goal_if: &str| {
+        format!(
+            r#"format=1
+id="{id}"
+name="Dock run"
+start={{on="attach"}}
+[[stage]]
+id="one"
+on_enter=[{grants}]
+goals=[{{id="g",on="hit_taken",if="{goal_if}"}}]"#
+        )
+    };
+    let input = json!({
+        "pack_id": "example.harbour",
+        "files": {
+            "server/rewards.toml": "titles = [\n  { id = \"deckhand\", text = \"Deckhand\" },\n  { id = \"captain\", text = \"Captain\" },\n]\nlooks = [\n  { id = \"needle\", name = \"Needle\", sheet = \"sheets/needle.png\", ships = [1] },\n]\n",
+            "server/quests/harbour-run.quest.toml":
+                quest("harbour-run", r#"{do="title",id="deckhand"}"#, "title:deckhand"),
+            "server/quests/reef-run.quest.toml": quest(
+                "reef-run",
+                r#"{do="title",id="captain"},{do="look",id="needle"}"#,
+                "title:captain"
+            ),
+        },
+        "players": [{"pid": 1}],
+    });
+    let mut engine = Engine::new(&input).unwrap();
+    engine
+        .set_file_packs(Map::from([(
+            "server/quests/reef-run.quest.toml".to_string(),
+            "example.reef".to_string(),
+        )]))
+        .unwrap();
+    engine.step([Trigger::Attach { pid: 1 }]);
+    engine.step([Trigger::HitTaken { pid: 1 }]);
+    let data = &engine.players[&1].data;
+    assert_eq!(data["titles"], json!(["deckhand", "example.reef:captain"]));
+    assert_eq!(data["looks"], json!(["example.reef:needle"]));
+    let log: Vec<J> = engine
+        .take_events()
+        .into_iter()
+        .map(Event::into_json)
+        .collect();
+    let grants: Vec<(&J, &J)> = log
+        .iter()
+        .filter(|e| e["ev"] == "grant")
+        .map(|e| (&e["kind"], &e["item"]))
+        .collect();
+    assert_eq!(
+        grants,
+        [
+            (&json!("title"), &json!("deckhand")),
+            (&json!("title"), &json!("example.reef:captain")),
+            (&json!("skin"), &json!("example.reef:needle")),
+        ]
+    );
+    // each quest's title: condition reads its own pack's name, so both end
+    let mut done: Vec<&str> = log
+        .iter()
+        .filter(|e| e["ev"] == "complete")
+        .map(|e| s(&e["quest"]))
+        .collect();
+    done.sort_unstable();
+    assert_eq!(done, ["harbour-run", "reef-run"]);
 }
 
 #[test]
