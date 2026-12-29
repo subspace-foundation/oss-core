@@ -84,33 +84,79 @@ pub const ARENA_BALL: usize = 1 << 30;
 /// id: a ball report naming one does nothing.
 pub const ARENA_FLAG: usize = ARENA_BALL + 256;
 
-// A set of indices kept as merged ranges (first → last), so indices given
-// one after another take one entry.
-#[derive(Clone, Default)]
-struct IndexRanges(Map<usize, usize>);
+// An index an [`IndexRanges`] can hold: whole numbers with a next and a
+// previous one, where there is one.
+trait RangeIndex: Copy + Ord {
+    fn next(self) -> Option<Self>;
+    fn prev(self) -> Option<Self>;
+}
+impl RangeIndex for usize {
+    fn next(self) -> Option<Self> {
+        self.checked_add(1)
+    }
+    fn prev(self) -> Option<Self> {
+        self.checked_sub(1)
+    }
+}
+impl RangeIndex for i64 {
+    fn next(self) -> Option<Self> {
+        self.checked_add(1)
+    }
+    fn prev(self) -> Option<Self> {
+        self.checked_sub(1)
+    }
+}
 
-impl IndexRanges {
-    fn contains(&self, k: usize) -> bool {
+// A set of indices kept as merged ranges (first → last, both in the set,
+// none touching), so indices given one after another take one entry.
+#[derive(Clone)]
+struct IndexRanges<K = usize>(Map<K, K>);
+
+impl<K> Default for IndexRanges<K> {
+    fn default() -> Self {
+        IndexRanges(Map::new())
+    }
+}
+
+impl<K: RangeIndex> IndexRanges<K> {
+    fn contains(&self, k: K) -> bool {
         self.0
             .range(..=k)
             .next_back()
             .is_some_and(|(_, &last)| last >= k)
     }
-    fn insert(&mut self, k: usize) {
+    fn insert(&mut self, k: K) {
         if self.contains(k) {
             return;
         }
         let mut first = k;
         let mut last = k;
         if let Some((&s, &e)) = self.0.range(..k).next_back()
-            && e.checked_add(1) == Some(k)
+            && e.next() == Some(k)
         {
             first = s;
         }
-        if let Some(e) = k.checked_add(1).and_then(|n| self.0.remove(&n)) {
+        if let Some(e) = k.next().and_then(|n| self.0.remove(&n)) {
             last = e;
         }
         self.0.insert(first, last);
+    }
+    /// Takes `k` out, splitting the range it is in; whether it was in.
+    fn remove(&mut self, k: K) -> bool {
+        let Some((&s, &e)) = self.0.range(..=k).next_back() else {
+            return false;
+        };
+        if e < k {
+            return false;
+        }
+        self.0.remove(&s);
+        if let Some(before) = k.prev().filter(|&b| s <= b) {
+            self.0.insert(s, before);
+        }
+        if let Some(after) = k.next().filter(|&a| a <= e) {
+            self.0.insert(after, e);
+        }
+        true
     }
 }
 
@@ -273,8 +319,8 @@ struct Named {
 struct Instances {
     /// The living ones: their position, once a move gave one, and health.
     living: Map<i64, (Option<Point>, i64)>,
-    /// The dead numbers, as ranges: first → last, both dead, none touching.
-    dead: Map<i64, i64>,
+    /// The dead numbers, as ranges.
+    dead: IndexRanges<i64>,
 }
 impl Instances {
     /// The lowest health among the living ones, full with none.
@@ -286,46 +332,19 @@ impl Instances {
             .unwrap_or(crate::engine::PPM)
     }
     fn is_dead(&self, k: i64) -> bool {
-        self.dead
-            .range(..=k)
-            .next_back()
-            .is_some_and(|(_, &last)| last >= k)
+        self.dead.contains(k)
     }
     /// Number `k` dies: it leaves the living, and joins the dead ranges.
     fn die(&mut self, k: i64) {
         self.living.remove(&k);
-        if self.is_dead(k) {
-            return;
-        }
-        let mut first = k;
-        let mut last = k;
-        if let Some((&s, &e)) = self.dead.range(..k).next_back()
-            && e.checked_add(1) == Some(k)
-        {
-            first = s;
-        }
-        if let Some(e) = k.checked_add(1).and_then(|n| self.dead.remove(&n)) {
-            last = e;
-        }
-        self.dead.insert(first, last);
+        self.dead.insert(k);
     }
     /// Number `k`, dead, is brought back: it leaves the dead ranges, and
     /// starts afresh.
     fn revive(&mut self, k: i64) {
-        let Some((&s, &e)) = self.dead.range(..=k).next_back() else {
-            return;
-        };
-        if e < k {
-            return;
+        if self.dead.remove(k) {
+            self.living.insert(k, (None, crate::engine::PPM));
         }
-        self.dead.remove(&s);
-        if s < k {
-            self.dead.insert(s, k - 1);
-        }
-        if k < e {
-            self.dead.insert(k + 1, e);
-        }
-        self.living.insert(k, (None, crate::engine::PPM));
     }
 }
 impl Default for Named {

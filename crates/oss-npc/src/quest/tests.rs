@@ -1805,7 +1805,7 @@ fn dead_instance_numbers_are_kept_as_ranges() {
     }
     let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
     assert!(insts.living.is_empty());
-    assert_eq!(insts.dead.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
+    assert_eq!(insts.dead.0.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
     // one brought back splits its range, and leaves it whole on its death
     engine.step([Trigger::NpcHp {
         npc: drone(2500),
@@ -1814,13 +1814,13 @@ fn dead_instance_numbers_are_kept_as_ranges() {
     let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
     assert_eq!(insts.living.len(), 1);
     assert_eq!(
-        insts.dead.iter().collect::<Vec<_>>(),
+        insts.dead.0.iter().collect::<Vec<_>>(),
         vec![(&0, &2499), (&2501, &4999)]
     );
     engine.step([Trigger::NpcDeath { npc: drone(2500) }]);
     let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
     assert!(insts.living.is_empty());
-    assert_eq!(insts.dead.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
+    assert_eq!(insts.dead.0.iter().collect::<Vec<_>>(), vec![(&0, &4999)]);
 }
 
 #[test]
@@ -1916,7 +1916,7 @@ fn ranges_after(steps: &[(u32, bool)]) -> Vec<(i64, i64)> {
         }]);
     }
     let insts = engine.named_npcs["grunt"].insts.as_ref().unwrap();
-    insts.dead.iter().map(|(&a, &b)| (a, b)).collect()
+    insts.dead.0.iter().map(|(&a, &b)| (a, b)).collect()
 }
 
 #[test]
@@ -1989,6 +1989,21 @@ goals=[{id="g",on="flag_pickup"}]"#;
         &mut engine,
         Trigger::FlagPickup { pid: 1, flag: 1 }
     ));
+}
+
+#[test]
+fn a_flag_drop_naming_an_arena_ball_does_nothing_on_the_live_host_api() {
+    // npc 0.23.0: a flag report naming a ball does nothing, an arena ball
+    // (ARENA_BALL + id) as well as a spawned one, so its carrier keeps it
+    let ball = ARENA_BALL + 5;
+    let mut engine = grab_engine(r#"on="ball_carry""#);
+    engine.step([Trigger::BallCarry { pid: 1, ball }]);
+    assert_eq!(engine.balls.get(&ball).map(|b| b.1), Some(Some(1)));
+    engine.step([Trigger::FlagDrop { pid: 1, flag: ball }]);
+    assert_eq!(engine.balls.get(&ball).map(|b| b.1), Some(Some(1)));
+    // a ball drop of it does end the carry
+    engine.step([Trigger::BallDrop { pid: 1, ball }]);
+    assert_eq!(engine.balls.get(&ball).map(|b| b.1), Some(None));
 }
 
 /// The "grab" quest's engine, started: ball 0 and flag 1 spawned, `goal`
@@ -2370,8 +2385,60 @@ fn a_raw_arena_index_in_run_quest_names_nothing() {
 }
 
 #[test]
+fn removing_an_index_splits_its_range() {
+    let ranges = |r: &IndexRanges<i64>| r.0.iter().map(|(&a, &b)| (a, b)).collect::<Vec<_>>();
+    let mut r = IndexRanges::<i64>::default();
+    for k in 0..=9 {
+        r.insert(k);
+    }
+    // from the middle: two ranges
+    assert!(r.remove(5));
+    assert_eq!(ranges(&r), vec![(0, 4), (6, 9)]);
+    // from either end: the range shrinks
+    assert!(r.remove(0) && r.remove(9));
+    assert_eq!(ranges(&r), vec![(1, 4), (6, 8)]);
+    // one not in it, between ranges or past them, changes nothing
+    assert!(!r.remove(5) && !r.remove(12) && !r.remove(-1));
+    assert_eq!(ranges(&r), vec![(1, 4), (6, 8)]);
+    // a range of one goes
+    r.insert(20);
+    assert!(r.remove(20));
+    assert_eq!(ranges(&r), vec![(1, 4), (6, 8)]);
+    // and putting it back joins them again
+    r.insert(5);
+    assert_eq!(ranges(&r), vec![(1, 8)]);
+    // at the type's ends, no overflow
+    let mut r = IndexRanges::<i64>::default();
+    for k in [i64::MIN, i64::MIN + 1, i64::MAX - 1, i64::MAX] {
+        r.insert(k);
+    }
+    assert!(r.remove(i64::MIN) && r.remove(i64::MAX));
+    assert_eq!(
+        ranges(&r),
+        vec![(i64::MIN + 1, i64::MIN + 1), (i64::MAX - 1, i64::MAX - 1)]
+    );
+}
+
+#[test]
+fn reviving_an_instance_not_dead_changes_nothing() {
+    let mut insts = Instances::default();
+    insts.living.insert(3, (Some((10, 20)), 400_000));
+    insts.die(4);
+    // number 3 is living: it keeps its position and health
+    insts.revive(3);
+    assert_eq!(insts.living.get(&3), Some(&(Some((10, 20)), 400_000)));
+    // number 9 was never seen: it stays unknown
+    insts.revive(9);
+    assert!(!insts.living.contains_key(&9));
+    // number 4, dead, comes back afresh and leaves the dead ranges
+    insts.revive(4);
+    assert_eq!(insts.living.get(&4), Some(&(None, crate::engine::PPM)));
+    assert!(!insts.is_dead(4));
+}
+
+#[test]
 fn spawned_flag_indices_are_kept_as_ranges() {
-    let mut r = IndexRanges::default();
+    let mut r = IndexRanges::<usize>::default();
     for k in [0, 1, 2, 5, 7, 6] {
         r.insert(k);
     }
