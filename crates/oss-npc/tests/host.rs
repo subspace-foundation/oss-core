@@ -236,7 +236,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 118);
+    assert_eq!(all.len(), 125);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }
@@ -426,7 +426,7 @@ fn a_player_on_the_spectator_ship_is_not_in_the_world() {
     w.set_player(
         1,
         PlayerState {
-            ship: oss_npc::engine::SPECTATOR_SHIP,
+            ship: 9,
             ..pilot(4850, 4800)
         },
     );

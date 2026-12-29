@@ -768,7 +768,7 @@ pub struct Player {
     pub name: String,
     /// Level, for XP and conditions.
     pub level: i64,
-    /// Ship, 1–8, or [`SPECTATOR_SHIP`] while spectating (npc 0.35.0).
+    /// Ship, 1–8, or 9, the spectator ship, while spectating (npc 0.35.0).
     pub ship: i64,
     /// Frequency (team); NPCs ignore players on their own.
     pub freq: i64,
@@ -787,7 +787,7 @@ pub struct Player {
 
 /// The spectator ship: a player on it is in spectator mode (npc 0.27.0 for
 /// the quest engine, 0.35.0 for this one).
-pub const SPECTATOR_SHIP: i64 = 9;
+pub(crate) const SPECTATOR_SHIP: i64 = 9;
 
 impl Player {
     /// Alive and not spectating: npc 0.35.0 treats a spectator as a dead
@@ -1457,7 +1457,7 @@ impl World {
     /// The player's position replaces any keyframe track. A change of `alive`
     /// or `present` takes effect exactly as the `death`, `respawn`, `leave` and
     /// `enter` script entries do: a death or leave clears every NPC's threat
-    /// on the player. A `ship` of [`SPECTATOR_SHIP`] puts them in spectator
+    /// on the player. A `ship` of 9, the spectator ship, puts them in spectator
     /// mode, as a `ship_change` to 9 does (npc 0.35.0): until a ship of 1–8,
     /// the engine treats them as dead, whatever `alive` says.
     pub fn set_player(&mut self, pid: i64, state: PlayerState) {
