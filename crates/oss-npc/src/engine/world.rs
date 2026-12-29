@@ -768,7 +768,7 @@ pub struct Player {
     pub name: String,
     /// Level, for XP and conditions.
     pub level: i64,
-    /// Ship, 1–8.
+    /// Ship, 1–8, or 9, the spectator ship, while spectating (npc 0.35.0).
     pub ship: i64,
     /// Frequency (team); NPCs ignore players on their own.
     pub freq: i64,
@@ -778,13 +778,25 @@ pub struct Player {
     titles: BTreeSet<String>,
     quests: BTreeMap<String, String>,
     track: Vec<(i64, i64, i64)>,
-    /// Alive (not dead and waiting to respawn).
+    /// Alive (not dead and waiting to respawn). A spectator keeps this as it
+    /// was; see [`Player::in_world`].
     pub alive: bool,
     /// In the arena.
     pub present: bool,
 }
 
+/// The spectator ship: a player on it is in spectator mode (npc 0.27.0 for
+/// the quest engine, 0.35.0 for this one).
+pub(crate) const SPECTATOR_SHIP: i64 = 9;
+
 impl Player {
+    /// Alive and not spectating: npc 0.35.0 treats a spectator as a dead
+    /// player until they change to a ship, so no NPC targets them, and a hit
+    /// or a dialogue open from them does nothing.
+    pub fn in_world(&self) -> bool {
+        self.alive && self.ship != SPECTATOR_SHIP
+    }
+
     fn from_json(d: &Value) -> Player {
         let pid = iv(d.get("pid"));
         let strs = |k: &str| {
@@ -1445,7 +1457,9 @@ impl World {
     /// The player's position replaces any keyframe track. A change of `alive`
     /// or `present` takes effect exactly as the `death`, `respawn`, `leave` and
     /// `enter` script entries do: a death or leave clears every NPC's threat
-    /// on the player.
+    /// on the player. A `ship` of 9, the spectator ship, puts them in spectator
+    /// mode, as a `ship_change` to 9 does (npc 0.35.0): until a ship of 1–8,
+    /// the engine treats them as dead, whatever `alive` says.
     pub fn set_player(&mut self, pid: i64, state: PlayerState) {
         self.queue(HostInput::Player(pid, state));
     }
@@ -1991,7 +2005,7 @@ impl World {
     }
 
     fn live(&self, pid: i64) -> bool {
-        self.player(pid).is_some_and(|p| p.alive && p.present)
+        self.player(pid).is_some_and(|p| p.in_world() && p.present)
     }
 
     // ---- settings
@@ -2520,7 +2534,7 @@ impl World {
     fn living(&self) -> Vec<i64> {
         self.players
             .iter()
-            .filter(|p| p.alive && p.present)
+            .filter(|p| p.in_world() && p.present)
             .map(|p| p.pid)
             .collect()
     }
@@ -2914,7 +2928,7 @@ fn tick(w: &mut World) {
     for f in std::mem::take(&mut w.fires) {
         if let Some(freq) = w
             .player(f.pid)
-            .filter(|p| p.alive && p.present)
+            .filter(|p| p.in_world() && p.present)
             .map(|p| p.freq)
         {
             w.shots.add(f, freq, w.t);
@@ -3118,6 +3132,20 @@ fn player_death(w: &mut World, pid: i64) {
     }
 }
 
+/// A player's ship change (npc 0.35.0). A change to [`SPECTATOR_SHIP`] takes
+/// them out of the world, and like a death drops them from every NPC's threat
+/// at once, before any NPC's aggro or encounter trigger this tick.
+fn player_ship(w: &mut World, pid: i64, ship: i64) {
+    let Some(p) = w.player_mut(pid) else { return };
+    let into_spectator = ship == SPECTATOR_SHIP && p.ship != SPECTATOR_SHIP;
+    p.ship = ship;
+    if into_spectator {
+        for n in &mut w.npcs {
+            threat_remove(n, pid);
+        }
+    }
+}
+
 /// A player leaving (`present` false): NPCs drop their threat on them.
 fn player_leave(w: &mut World, pid: i64) {
     if let Some(p) = w.player_mut(pid) {
@@ -3155,7 +3183,6 @@ fn apply(w: &mut World, inp: HostInput) {
             };
             p.name = st.name;
             p.level = st.level;
-            p.ship = st.ship;
             p.freq = st.freq;
             // the last point stays, so lead aim sees how far it moved (npc 0.16.0)
             let last = p.track[p.track.len() - 1];
@@ -3165,6 +3192,7 @@ fn apply(w: &mut World, inp: HostInput) {
                 vec![(t, x, y)]
             };
             let (was_alive, was_present) = (p.alive, p.present);
+            player_ship(w, pid, st.ship);
             if was_alive && !st.alive {
                 player_death(w, pid);
             } else if !was_alive && st.alive {
@@ -3478,6 +3506,9 @@ fn script_entry(w: &mut World, s: &Value) {
             }
             return;
         }
+        // npc 0.35.0: 9 is spectator mode, in which the player is not in the
+        // world (as after a death) until a change to a ship
+        "ship_change" => return player_ship(w, pid, iv(s.get("ship"))),
         "enter" => {
             if let Some(p) = w.player_mut(pid) {
                 p.present = true;
@@ -3693,7 +3724,7 @@ fn spawner_call(w: &mut World, s: &Value) {
 // ---- damage
 
 fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, damage: i64) {
-    if !w.player(pid).is_some_and(|p| p.alive) {
+    if !w.player(pid).is_some_and(Player::in_world) {
         return;
     }
     let d = w.npcs[i].d.clone();
@@ -5928,7 +5959,7 @@ fn dialog_open(w: &mut World, i: usize, pid: i64) {
     let Some(n) = w.npcs.get(i) else { return };
     let d = n.d.clone();
     let dlg = d.get("dialogue");
-    let alive = w.player(pid).is_some_and(|p| p.alive);
+    let alive = w.player(pid).is_some_and(Player::in_world);
     if !n.alive
         || !dlg.truthy()
         || !dlg.get("node").truthy()

@@ -239,7 +239,9 @@ pub struct PlayerState {
     pub x: i64,
     /// Position in pixels (clamped to the map).
     pub y: i64,
-    /// Ship, 1–8.
+    /// Ship, 1–8, or 9 while the player is spectating (npc 0.35.0): a
+    /// spectator is not in the world, so the engine treats them as dead until
+    /// a ship of 1–8, and their `alive` is kept for when they come out.
     pub ship: i64,
     /// Frequency; NPCs ignore players on their own.
     pub freq: i64,

@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.34.0",
+  "spec_version": "0.35.0",
   "description": "run_npc: dialogue walks, conditions, stale and refused picks.",
   "cases": [
     {
@@ -432,6 +432,183 @@
               "hp": 20000,
               "hp_max": 20000,
               "state": "idle",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dialogue-ship-change",
+      "description": "A ship_change sets the ship a dialogue condition reads: Board is disabled on ship 1 and enabled after a change to 5; the player then goes into spectator mode (9) with the node held, and the pick still counts, as one from a dead player does, so the next node's ship >= 9 option is enabled; a spectator then opens nothing (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/ferry.npc.toml": "format = 1\nid = \"ferry\"\nname = \"Ferry\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"dock\"\n\n[[dialogue.node]]\nid = \"dock\"\ntext = \"All aboard.\"\noptions = [\n  { text = \"Board.\", go = \"deck\", if = \"ship = 5\", else_text = \"[Javelins only]\" },\n  { text = \"Bye.\", do = \"end\" },\n]\n\n[[dialogue.node]]\nid = \"deck\"\ntext = \"Mind the rail.\"\noptions = [\n  { text = \"Watch from the rail.\", do = \"end\", if = \"ship >= 9\", else_text = \"[Spectators]\" },\n  { text = \"Fly on.\", do = \"end\" },\n]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "ferry",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "close",
+            "pid": 1,
+            "npc": 0,
+            "node": 0
+          },
+          {
+            "tick": 3,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 5
+          },
+          {
+            "tick": 4,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 5,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 9
+          },
+          {
+            "tick": 6,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 0
+          },
+          {
+            "tick": 7,
+            "do": "close",
+            "pid": 1,
+            "npc": 0,
+            "node": 1
+          },
+          {
+            "tick": 8,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "ferry",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "All aboard.",
+              "options": [
+                {
+                  "text": "Board.",
+                  "enabled": false,
+                  "reason": "[Javelins only]"
+                },
+                {
+                  "text": "Bye.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 4,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "All aboard.",
+              "options": [
+                {
+                  "text": "Board.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Bye.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 6,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 1,
+              "text": "Mind the rail.",
+              "options": [
+                {
+                  "text": "Watch from the rail.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Fly on.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "ferry",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
               "phase": 0,
               "target": null
             }

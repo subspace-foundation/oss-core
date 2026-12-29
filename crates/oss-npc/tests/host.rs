@@ -98,25 +98,28 @@ fn replay(inp: &Value) -> Value {
         .iter()
         .map(|p| (p.pid, (p.alive, p.present)))
         .collect();
-    let state = |t: i64, k: usize, flags: &BTreeMap<i64, (bool, bool)>| {
-        let p = &tracks.players()[k];
-        let (x, y) = p.pos(t);
-        let (alive, present) = flags[&p.pid];
-        PlayerState {
-            name: p.name.clone(),
-            x,
-            y,
-            ship: p.ship,
-            freq: p.freq,
-            level: p.level,
-            alive,
-            present,
-        }
-    };
+    // npc 0.35.0: a ship_change is the host's ship for the player from then on
+    let mut ships: BTreeMap<i64, i64> = tracks.players().iter().map(|p| (p.pid, p.ship)).collect();
+    let state =
+        |t: i64, k: usize, flags: &BTreeMap<i64, (bool, bool)>, ships: &BTreeMap<i64, i64>| {
+            let p = &tracks.players()[k];
+            let (x, y) = p.pos(t);
+            let (alive, present) = flags[&p.pid];
+            PlayerState {
+                name: p.name.clone(),
+                x,
+                y,
+                ship: ships[&p.pid],
+                freq: p.freq,
+                level: p.level,
+                alive,
+                present,
+            }
+        };
     let ticks = inp["ticks"].as_i64().unwrap();
     for t in 0..=ticks {
         for (k, p) in tracks.players().iter().enumerate() {
-            w.set_player(p.pid, state(t, k, &flags));
+            w.set_player(p.pid, state(t, k, &flags, &ships));
             if t == 0 {
                 w.set_player_data(p.pid, data_of(&inp["players"][k]));
             }
@@ -146,7 +149,14 @@ fn replay(inp: &Value) -> Value {
                         "leave" => f.1 = false,
                         _ => f.1 = true,
                     }
-                    w.set_player(pid, state(t, k, &flags));
+                    w.set_player(pid, state(t, k, &flags, &ships));
+                }
+                "ship_change" => {
+                    let Some(k) = tracks.players().iter().position(|p| p.pid == pid) else {
+                        continue;
+                    };
+                    ships.insert(pid, s["ship"].as_i64().unwrap());
+                    w.set_player(pid, state(t, k, &flags, &ships));
                 }
                 "signal" => w.signal(
                     s["npc"].as_u64().map(|n| n as usize),
@@ -226,7 +236,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 118);
+    assert_eq!(all.len(), 125);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }
@@ -404,6 +414,53 @@ fn wounded_sentinel(seed: u64) -> World {
     w.hit(0, 1, None, "bullet", hp / 2);
     w.step(1);
     w
+}
+
+/// npc 0.35.0: a player the host gives ship 9 is spectating, and the engine
+/// treats them as dead whatever `alive` says: the NPC drops them, their hit
+/// does nothing, and on a ship again they are in the world.
+#[test]
+fn a_player_on_the_spectator_ship_is_not_in_the_world() {
+    let mut w = wounded_sentinel(3);
+    assert_eq!(w.summary()[0]["target"], json!(1));
+    w.set_player(
+        1,
+        PlayerState {
+            ship: 9,
+            ..pilot(4850, 4800)
+        },
+    );
+    w.step(2);
+    assert_eq!(
+        w.summary()[0]["target"],
+        Value::Null,
+        "the NPC drops the spectator"
+    );
+    w.hit(0, 1, None, "bullet", 50);
+    for t in 3..60 {
+        w.step(t);
+    }
+    // the hit at tick 3 is not logged: only the one that wounded it at tick 1
+    assert!(
+        evs(&log(&w), "hit")
+            .iter()
+            .all(|e| e["tick"].as_i64() < Some(2)),
+        "a spectator's hit does nothing"
+    );
+    assert_eq!(
+        w.summary()[0]["target"],
+        Value::Null,
+        "nor is a spectator taken again"
+    );
+    w.set_player(1, pilot(4850, 4800));
+    for t in 60..120 {
+        w.step(t);
+    }
+    assert_eq!(
+        w.summary()[0]["target"],
+        json!(1),
+        "on a ship again, they are"
+    );
 }
 
 #[test]

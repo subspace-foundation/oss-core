@@ -35,6 +35,8 @@ pub(crate) fn npc_needs(kind: &str) -> &'static [&'static str] {
         // npc 0.31.0: a module's spawners; group_size and params are optional
         "spawner_add" => &["number", "id", "region", "max_alive", "respawn_s"],
         "spawner_stop" => &["number"],
+        // npc 0.35.0: a player changes ship, 9 into spectator mode
+        "ship_change" => &["pid", "ship"],
         _ => &[],
     }
 }
@@ -126,8 +128,9 @@ fn ship(v: &J) -> bool {
     v.as_u64().is_some_and(|s| (1..=8).contains(&s))
 }
 
-/// A script entry's ship: a [`ship`], or since npc 0.27.0 9, the spectator
-/// ship, for going into spectator mode. A starting ship stays 1–8.
+/// A script entry's ship: a [`ship`], or 9, the spectator ship, for going
+/// into spectator mode (npc 0.27.0 in `run_quest`, 0.35.0 in `run_npc`). A
+/// starting ship stays 1–8.
 fn script_ship(v: &J) -> bool {
     v.as_u64().is_some_and(|s| (1..=9).contains(&s))
 }
@@ -176,6 +179,8 @@ fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
         (false, "max_alive") => |v| v.as_i64().is_some_and(|n| (1..=64).contains(&n)),
         (false, "respawn_s") => |v| v.as_i64().is_some_and(|n| (0..=86_400).contains(&n)),
         (false, "group_size") => |v| v.as_i64().is_some_and(|n| (1..=16).contains(&n)),
+        // npc 0.35.0: a ship_change's ship
+        (false, "ship") => script_ship,
         (false, "params") => |v| {
             v.as_object().is_some_and(|o| {
                 o.values()

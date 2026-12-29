@@ -4,6 +4,16 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.35.0: spectators at run time)
+
+**Behaviour change for hosts:** a player given ship 9, the spectator ship, in `PlayerState::ship` is now out of the world until a ship of 1–8, whatever `alive` says. Hosts that already give a spectator ship 9 need no change; a host that kept them on their last ship should give 9.
+
+- While spectating, the engine treats a player as dead: no NPC targets, aggroes on or counts them, a hit or a dialogue open from them does nothing, and a `UseSkill` at them is refused as `unknown`. A conversation already held goes on, and its conditions read ship 9.
+- Going into spectator mode drops the player from every NPC's threat at once, as a death does, so an NPC switches to its next target in the same tick.
+- **`Player::in_world()`**: alive and not spectating.
+- **`run_npc`** accepts the `ship_change` script entry (`pid`, `ship` 1–9); a starting ship stays 1–8.
+- The vendored npc and quest vectors move to npc 0.35.0 (`vectors::NPC_VECTORS_COMMIT`, subspace-extensions 7306acc, recorded in `vectors/npc-blobs.txt`). There are 242 `run_npc` cases (was 232), all passing; the quest cases are unchanged apart from their spec version.
+
 ### oss-npc, oss-conformance (npc 0.29.0–0.32.0: host calls at run time)
 
 **Breaking for exhaustive matches:** `SpawnFrom` has a new variant, so a `match` on it with no `_` arm must add `SpawnFrom::ModuleSpawner(_)`. `NpcCallError` gains `BadValue`; it is `#[non_exhaustive]` already.

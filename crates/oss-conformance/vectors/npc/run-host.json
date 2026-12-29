@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.34.0",
+  "spec_version": "0.35.0",
   "description": "run_npc: host calls (reset, heal), script failures, spawner refusals and the clamps on hits, positions and script shots.",
   "cases": [
     {
@@ -8445,6 +8445,775 @@
           ]
         }
       }
+    },
+    {
+      "id": "spectator-not-targeted",
+      "description": "A ship_change to 9 makes the player a spectator: the NPC drops them from its threat and does not aggro on them while they spectate, though they stay in range; a ship_change to a ship makes them living again, and the NPC aggroes on them (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 400\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1200,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 9
+          },
+          {
+            "tick": 30,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 4
+          }
+        ],
+        "ticks": 40
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "target",
+              "npc": 0,
+              "pid": null
+            },
+            {
+              "tick": 30,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spectator-threat-dropped",
+      "description": "The change to 9 drops the player's threat for good, as a death does: they hit the NPC, spectate, move out of its aggro radius and come back on a ship there, and the NPC has no target, though they hurt it (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 400\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1200,
+                "y": 1000
+              },
+              {
+                "tick": 20,
+                "x": 2000,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 2,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 10,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 9
+          },
+          {
+            "tick": 30,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 4
+          }
+        ],
+        "ticks": 40
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 2,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "target",
+              "npc": 0,
+              "pid": null
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 900,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spectator-retarget-same-tick",
+      "description": "Two players in the aggro radius; the target goes into spectator mode, and the NPC aggroes on the other in the same tick, as after a death, with no tick without a target (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/a.npc.toml": "format = 1\nid = \"a\"\nname = \"A\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 400\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1300,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "a",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 10,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 9
+          }
+        ],
+        "ticks": 15
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "a",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "target",
+              "npc": 0,
+              "pid": 2
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "a",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spectator-encounter-not-engaged",
+      "description": "A player outside an idle encounter's trigger hits it and goes into spectator mode in the same tick: the change drops their threat at once, as a death does, so the encounter does not engage on them that tick; a host engage later neither lists nor counts them (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"post\"\nreset_after = 30\n"
+        },
+        "regions": {
+          "yard": {
+            "x": 1000,
+            "y": 1000,
+            "w": 1000,
+            "h": 1000
+          },
+          "post": {
+            "x": 1400,
+            "y": 1400,
+            "w": 200,
+            "h": 200
+          }
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1100
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1900,
+                "y": 1900
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "k",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 5,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 9
+          },
+          {
+            "tick": 10,
+            "do": "engage",
+            "npc": 0
+          }
+        ],
+        "ticks": 12
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1000,
+              "y": 1000,
+              "hp": 100000
+            },
+            {
+              "tick": 5,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 10,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [],
+              "lock": [],
+              "announce": ""
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "k",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 99990,
+              "hp_max": 100000,
+              "state": "wait",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spectator-hit-ignored",
+      "description": "A hit from a spectating player does nothing and reports nothing, as one from a dead player; after a ship_change back to a ship it lands (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 5,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 9
+          },
+          {
+            "tick": 6,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          },
+          {
+            "tick": 7,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 2
+          },
+          {
+            "tick": 8,
+            "do": "hit",
+            "pid": 1,
+            "npc": 0,
+            "damage": 100
+          }
+        ],
+        "ticks": 10
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "m",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 8,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 1,
+              "part": null,
+              "amount": 100,
+              "kind": "hit"
+            },
+            {
+              "tick": 8,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "m",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 900,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spectator-use-skill-unknown",
+      "description": "use_skill naming a spectating player is refused as unknown, as one naming a player who is not alive (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/c.npc.toml": "format = 1\nid = \"c\"\nname = \"C\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\naggro_radius = 3000\nstates = [ { id = \"f\", kind = \"idle\" }, { id = \"home\", kind = \"return\" }, { id = \"run\", kind = \"flee\", from = \"nearest\", to = [50, 50] } ]\n[[skill]]\nid = \"nope\"\ncooldown_ms = 60000\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"emit\", pattern = \"aimed\", target = \"top_threat\", weapon = \"bullet\" } ]\n[[skill]]\nid = \"long\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { at_ms = 0, do = \"telegraph\", shape = \"circle\", target = \"top_threat\", size = 50, ms = 500 } ]\n[[skill]]\nid = \"alt\"\ncooldown_ms = 100\nrange = [0, 1]\nwhen = \"hp < 0.01\"\nunfair_ok = true\nsteps = [ { do = \"say\", text = \"Alt.\", to = \"local\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1000
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1000,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "c",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 11,
+            "do": "ship_change",
+            "pid": 2,
+            "ship": 9
+          },
+          {
+            "tick": 12,
+            "do": "use_skill",
+            "npc": 0,
+            "skill": "alt",
+            "pid": 2
+          }
+        ],
+        "ticks": 13
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "c",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 12,
+              "ev": "call_refused",
+              "do": "use_skill",
+              "npc": 0,
+              "why": "unknown"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "c",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "spectator-ship-change-bad-ship",
+      "description": "A ship_change's ship is a whole number from 1 to 9: 10 is refused (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "ship_change",
+            "pid": 1,
+            "ship": 10
+          }
+        ],
+        "ticks": 2
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "spectator-ship-change-no-ship",
+      "description": "A ship_change needs its ship (since 0.35.0).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "ship_change",
+            "pid": 1
+          }
+        ],
+        "ticks": 2
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "spectator-starting-ship-nine",
+      "description": "A starting ship is never 9: a player already spectating is given on a ship, with a ship_change to 9 (since 0.35.0 in run_npc too).",
+      "section": "spectators-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/m.npc.toml": "format = 1\nid = \"m\"\nname = \"M\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ],
+            "ship": 9
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "m",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "ticks": 2
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
     }
   ]
 }
