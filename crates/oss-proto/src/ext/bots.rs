@@ -1283,7 +1283,13 @@ pub fn fill(
     pilots: &[(u16, u32)],
     limits: FillLimits,
 ) -> Fill {
-    let pilots_of = |t: u16| pilots.iter().filter(|p| p.0 == t).map(|p| p.1).sum::<u32>();
+    // saturating: a caller may list a team more than once
+    let pilots_of = |t: u16| {
+        pilots
+            .iter()
+            .filter(|p| p.0 == t)
+            .fold(0u32, |n, p| n.saturating_add(p.1))
+    };
     let play = who_plays(
         bots,
         |t| matches.iter().find(|m| m.team == t).map(|m| m.size),
@@ -1303,7 +1309,7 @@ pub fn fill(
                 .zip(&play)
                 .filter(|(b, p)| b.team == m.team && **p)
                 .count() as u32;
-            let w = u32::from(m.size).saturating_sub(pilots_of(m.team) + mine);
+            let w = u32::from(m.size).saturating_sub(pilots_of(m.team).saturating_add(mine));
             if w > 0 {
                 wants.push((m.team, w));
             }
@@ -1402,5 +1408,35 @@ pub fn fill(
         actions,
         add,
         teams,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn a_team_listed_twice_with_huge_counts_does_not_overflow() {
+        // Two entries for team 1 add up past u32::MAX: the team is full, so
+        // no fill bot is wanted, and nothing panics.
+        let limits = FillLimits {
+            arena_limit: 16,
+            zone_limit: 64,
+            zone_other: 0,
+        };
+        let r = fill(
+            true,
+            &[Seat {
+                team: 1,
+                priority: 1,
+            }],
+            &[],
+            &[MatchSize { team: 1, size: 4 }],
+            &[(1, u32::MAX), (1, 1)],
+            limits,
+        );
+        assert!(r.add.is_empty());
+        assert_eq!(r.play, vec![false]);
     }
 }

@@ -360,7 +360,7 @@ fn wormholes_scanned_before_a_brick_judge_the_map_with_it_the_same() {
     assert!(!holes.is_empty());
     let mut bricked = map.clone();
     for y in 0..1024 {
-        bricked.set(600, y, 250);
+        bricked.set(600, y, tile::BRICK);
     }
     let judge = |m: &MotionMap<'_>, prev: &Sample, next: &Sample| {
         check_motion(

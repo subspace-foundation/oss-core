@@ -237,7 +237,9 @@ impl<'a> MotionMap<'a> {
     /// the list is copied. For a map whose walls changed but whose wormholes
     /// did not, such as one with bricks drawn in, pass the [`Wormholes`] of
     /// the map before the change, and the result is the same as
-    /// [`MotionMap::new`] over `map`.
+    /// [`MotionMap::new`] over `map`. A brick drawn over a wormhole's tiles is
+    /// the exception: a new scan could miss that wormhole or count it twice,
+    /// while the list kept from before still has it once.
     pub fn with_wormholes(map: &'a TileMap, wormholes: &Wormholes) -> Self {
         Self {
             map,
@@ -654,9 +656,11 @@ impl ClientClock {
 ///   arrived with no more than 1 point plus what it could recharge since.
 /// - **Speed**: reported velocity at most that, times the bounce gain.
 /// - **Rotation**: `rotation / 1000` directions per tick, except across a jump.
-/// - **Walls**: closed doors and bricks count as open, because the server may not
-///   know their state. If the straight path crosses a wall, a bounded tile search
-///   looks for a way around within the reachable distance.
+/// - **Walls**: closed doors count as open, because the server may not know
+///   their state. Bricks count as open only if the caller hasn't drawn them
+///   into the map: a brick drawn in is a wall. If the straight path crosses a
+///   wall, a bounded tile search looks for a way around within the reachable
+///   distance.
 /// - **Energy**: see [`energy_bounds`].
 /// - **Status**: capability bits ([`CAPABILITY_STATUS`]) need the capability.
 ///   UFO and the other bits are not checked.

@@ -2288,7 +2288,7 @@ mod tests {
         };
         assert_eq!(over.encode(Via::Sized), Err(ExtError::Malformed("size")));
         let mut bytes = at.encode(Via::Sized).unwrap();
-        // The size field follows header (6), version, stay, seq, action,
+        // The size field follows header (8), version, stay, seq, action,
         // name_len, name and sha256.
         let size_at = HEADER_LEN + 1 + 4 + 4 + 1 + 1 + LEVEL_FILE_NAME_LEN + 32;
         bytes[size_at..size_at + 4].copy_from_slice(&((LEVEL_FILE_MAX + 1) as u32).to_le_bytes());
