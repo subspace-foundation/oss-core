@@ -34,9 +34,8 @@ fn iv(v: &Value) -> i64 {
 }
 
 /// The point `(x, y)` in map pixels, in milli-pixels, when it is on the map
-/// (0–16383 on each axis); otherwise none. Every point from `run_npc`'s input
-/// (setting values, spawn parameters and a spawn's `at`) passes through it, so
-/// positions stay small enough that their products fit in `i64`.
+/// (0–16383 on each axis); otherwise none. Every setting, spawn-parameter and
+/// spawn `at` point passes through it, so positions stay small enough that their products fit in `i64`.
 fn on_map(x: i64, y: i64) -> Option<Pt> {
     ((0..=16_383).contains(&x) && (0..=16_383).contains(&y)).then(|| (x * 1000, y * 1000))
 }
@@ -1810,6 +1809,19 @@ impl World {
         Ok(())
     }
 
+    /// Rolls the pack's loot table `table` for player `pid` now, with the
+    /// whole share (npc 0.37.0), as a death rolls one for a contributor:
+    /// `LootTable`, `LootScale` and the table's `generous` variant apply, and
+    /// it draws from the stream `loot:host`. Unlike [`World::call`] it does
+    /// not wait for a step: its `loot` events (with `table` in place of
+    /// `npc`) are emitted now and given back, none with `LootTable` `off`. The
+    /// player need not be alive or in the arena. A table the pack does not
+    /// have is [`NpcCallError::UnknownTable`], also reported as a
+    /// `call_refused` event (`do`, `table`, `why` `unknown`).
+    pub fn roll_loot(&mut self, table: &str, pid: i64) -> Result<Vec<Event>, NpcCallError> {
+        roll_loot(self, table, pid)
+    }
+
     /// Starts module spawner `sp` (npc 0.31.0) at the start of the next step.
     /// Refused then, as a `call_refused` event (`do`, `number`, `why`): an
     /// NPC id not in the pack, a region that is not an area, or a parameter
@@ -3525,6 +3537,11 @@ fn script_entry(w: &mut World, s: &Value) {
         "open" => HostInput::Open(npc, pid),
         "pick" => HostInput::Pick(npc, pid, iv(s.get("node")), iv(s.get("option"))),
         "close" => HostInput::Close(npc, pid, s.get("node").as_int()),
+        // npc 0.37.0: a host loot roll, rolled in its place among the entries
+        "roll_loot" => {
+            let _ = roll_loot(w, sv(s.get("table")), pid);
+            return;
+        }
         // npc 0.29.0, 0.30.0: the host calls a module makes through a handle
         d if crate::run_input::HOST_CALLS.contains(&d) => return host_call(w, npc, s),
         _ => return,
@@ -3607,8 +3624,127 @@ fn host_call(w: &mut World, i: usize, s: &Value) {
             let on_map = |v: &Value| iv(v).clamp(0, MAP_PX - 1) * 1000;
             w.npcs[i].host_move = Some(((on_map(s.get("x")), on_map(s.get("y"))), false));
         }
+        "damage" => {
+            let pid = s.get("pid").as_int();
+            if pid.is_some_and(|p| !w.live(p)) {
+                return refuse(w, "unknown");
+            }
+            host_damage(w, i, pid, iv(s.get("amount")).min(MAX_HIT_DAMAGE));
+        }
         _ => {}
     }
+}
+
+/// A host's damage (npc 0.37.0): `amount` as given, with no armour, part or
+/// phase multiplier, to the body. Blocked as a hit is by invulnerability, a
+/// shield or a friendly attitude, and with a `pid` by an encounter locked
+/// against that player. With a `pid` it counts as that player's hit (threat,
+/// share, `attacked` and `hit`, social aggro and the kill); with none it gives
+/// no threat or share, raises nothing, and a kill is credited to no one.
+fn host_damage(w: &mut World, i: usize, pid: Option<i64>, amount: i64) {
+    let d = w.npcs[i].d.clone();
+    let n = &w.npcs[i];
+    let mut blocked = d.get("stats").get("invulnerable").truthy() || n.shield_until.is_some();
+    if let Some(p) = pid
+        && n.encounter == Some("engaged")
+        && sv(d.get("encounter").get("late_join")) != "open"
+        && !lateopen(w, i)
+        && !n.engaged_set.contains(&p)
+    {
+        blocked = true;
+    }
+    // with no player, only an attitude toward everyone or the file's applies
+    if w.attitude_for(i, pid.unwrap_or(i64::MIN)) == Attitude::Friendly {
+        blocked = true;
+    }
+    let pid_v = Value::from(pid);
+    let hit = |kind: &'static str, amount: i64| {
+        fields!(
+            npc = i,
+            pid = pid_v.clone(),
+            part = Value::Null,
+            amount = amount,
+            kind = kind,
+            by = "host"
+        )
+    };
+    if blocked {
+        w.emit("hit", hit("blocked", 0));
+        return;
+    }
+    if let Some(p) = pid {
+        let at = w.ppos(p);
+        let n = &mut w.npcs[i];
+        let th = threat_get(n, p).unwrap_or(0);
+        threat_set(n, p, th + amount * 1000);
+        *n.damage.entry(p).or_insert(0) += amount;
+        n.events_next.push("attacked".into());
+        if !n.events_next.iter().any(|e| e == "hit") {
+            n.events_next.push("hit".into());
+        }
+        n.hit_from = Some(at);
+    }
+    let n = &mut w.npcs[i];
+    n.hp = 0.max(n.hp - amount);
+    if n.hp == 0 {
+        w.emit("hit", hit("kill", amount));
+        die(w, i, pid, true);
+        return;
+    }
+    w.emit("hit", hit("hit", amount));
+    if let Some(p) = pid {
+        social(w, i, p);
+    }
+}
+
+/// A host loot roll (npc 0.37.0): the pack's loot table `table` for player
+/// `pid` with the whole share, as a death rolls one for a contributor, from
+/// the stream `loot:host`. Its `loot` events name the table in place of an
+/// NPC; they are emitted now and given back. A table the pack does not have
+/// is refused as `unknown` (`call_refused` with `table` in place of `npc`),
+/// even with `LootTable` `off`, which otherwise gives no rows.
+fn roll_loot(w: &mut World, table: &str, pid: i64) -> Result<Vec<Event>, NpcCallError> {
+    let Some(t) = w.pack.borrow().loot_data.get(table).cloned() else {
+        w.emit(
+            "call_refused",
+            vec![
+                ("do", "roll_loot".v()),
+                ("table", Value::from(table)),
+                ("why", "unknown".v()),
+            ],
+        );
+        return Err(NpcCallError::UnknownTable);
+    };
+    let lt = w.std_str("LootTable");
+    if lt == "off" {
+        return Ok(Vec::new());
+    }
+    let variant = if lt == "generous" {
+        t.get("variants").get("generous").clone()
+    } else {
+        Value::Null
+    };
+    let rows = loot_rows(
+        w,
+        pid,
+        PPM,
+        list(t.get("drops")),
+        &variant,
+        "loot:host",
+        ("table", Value::from(table)),
+    );
+    Ok(rows
+        .into_iter()
+        .map(|fields| {
+            let e = Event {
+                tick: w.t,
+                ev: "loot",
+                fields,
+            };
+            w.emit("loot", e.fields.clone());
+            e
+        })
+        .collect())
 }
 
 /// A host `use_skill` is refused, or dropped while it waits, in a `return` or
@@ -3995,6 +4131,27 @@ fn loot(w: &mut World, i: usize, pids: &[i64], total: i64) {
     if drops.is_empty() {
         return;
     }
+    for &pid in pids {
+        let share = w.npcs[i].damage[&pid] * PPM / total;
+        let stream = format!("loot:{i}");
+        for row in loot_rows(w, pid, share, &drops, &variant, &stream, ("npc", i.v())) {
+            w.emit("loot", row);
+        }
+    }
+}
+
+/// One player's rolls of `drops` with `share` (millionths) from `stream`, as
+/// `loot` event fields; each names its source `by` (`npc`, or since npc
+/// 0.37.0 a host roll's `table`).
+fn loot_rows(
+    w: &mut World,
+    pid: i64,
+    share: i64,
+    drops: &[Value],
+    variant: &Value,
+    stream: &str,
+    by: (&'static str, Value),
+) -> Vec<Vec<(&'static str, Value)>> {
     let vs = |k: &str| {
         if variant.truthy() {
             ppm(variant.get(k))
@@ -4004,38 +4161,38 @@ fn loot(w: &mut World, i: usize, pids: &[i64], total: i64) {
     };
     let (cs, ps, crs) = (vs("chance_scale"), vs("points_scale"), vs("credits_scale"));
     let ls = ppm(&w.std("LootScale"));
-    for &pid in pids {
-        let share = w.npcs[i].damage[&pid] * PPM / total;
-        for dr in &drops {
-            if share < ppm(dr.get("min_share")) {
-                continue;
-            }
-            let chance = PPM.min(fdiv(fdiv(ppm(dr.get("chance")) * ls, PPM) * cs, PPM));
-            let need = chance * 100 / PPM;
-            let roll = w.rng.below(&format!("loot:{i}"), 100) + 1;
-            let won = roll <= need;
-            let mut row = fields!(pid = pid, npc = i, roll = roll, need = need, won = won);
-            if !dr.get("points").is_null() {
-                let mut amt = fdiv(iv(dr.get("points")) * ps, PPM);
-                if sv(dr.get("split")) == "share" {
-                    amt = fdiv(amt * share, PPM);
-                }
-                row.extend(fields!(kind = "points", amount = amt));
-            } else if !dr.get("credits").is_null() {
-                row.extend(fields!(
-                    kind = "credits",
-                    amount = fdiv(iv(dr.get("credits")) * crs, PPM)
-                ));
-            } else {
-                row.extend(fields!(
-                    kind = "item",
-                    item = dr.get("item").clone(),
-                    amount = dr.get("count").clone()
-                ));
-            }
-            w.emit("loot", row);
+    let mut rows = Vec::new();
+    for dr in drops {
+        if share < ppm(dr.get("min_share")) {
+            continue;
         }
+        let chance = PPM.min(fdiv(fdiv(ppm(dr.get("chance")) * ls, PPM) * cs, PPM));
+        let need = chance * 100 / PPM;
+        let roll = w.rng.below(stream, 100) + 1;
+        let won = roll <= need;
+        let mut row = vec![("pid", pid.v()), by.clone()];
+        row.extend(fields!(roll = roll, need = need, won = won));
+        if !dr.get("points").is_null() {
+            let mut amt = fdiv(iv(dr.get("points")) * ps, PPM);
+            if sv(dr.get("split")) == "share" {
+                amt = fdiv(amt * share, PPM);
+            }
+            row.extend(fields!(kind = "points", amount = amt));
+        } else if !dr.get("credits").is_null() {
+            row.extend(fields!(
+                kind = "credits",
+                amount = fdiv(iv(dr.get("credits")) * crs, PPM)
+            ));
+        } else {
+            row.extend(fields!(
+                kind = "item",
+                item = dr.get("item").clone(),
+                amount = dr.get("count").clone()
+            ));
+        }
+        rows.push(row);
     }
+    rows
 }
 
 // ---- the per-NPC update

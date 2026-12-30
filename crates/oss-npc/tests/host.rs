@@ -222,10 +222,32 @@ fn replay(inp: &Value) -> Value {
                     })
                     .unwrap(),
                 "spawner_stop" => w.spawner_stop(s["number"].as_u64().unwrap()).unwrap(),
+                // npc 0.37.0: a host's damage
+                "damage" => w
+                    .call(
+                        npc,
+                        HostCall::Damage {
+                            amount: s["amount"].as_i64().unwrap(),
+                            pid: s["pid"].as_i64(),
+                        },
+                    )
+                    .unwrap(),
+                // npc 0.37.0: a host loot roll is answered at once, between
+                // steps, so it is made after this tick's step below
+                "roll_loot" => {}
                 other => panic!("unknown script entry {other}"),
             }
         }
         w.step(t);
+        // the vectors' rolls are in ticks with no other event, so a roll made
+        // right after its tick's step logs as run_npc's entry does
+        for (_, s) in script
+            .iter()
+            .filter(|(_, s)| s["tick"].as_i64().unwrap_or(0) == t && s["do"] == "roll_loot")
+        {
+            let rows = w.roll_loot(s["table"].as_str().unwrap(), s["pid"].as_i64().unwrap());
+            assert!(rows.is_ok() || s["table"] == "nope", "{s}");
+        }
     }
     json!({
         "events": w.events().iter().map(Event::to_json).collect::<Vec<_>>(),
@@ -236,7 +258,7 @@ fn replay(inp: &Value) -> Value {
 #[test]
 fn every_run_vector_replays_bit_identically_through_host_calls() {
     let all = vectors();
-    assert_eq!(all.len(), 125);
+    assert_eq!(all.len(), 138);
     for (id, inp) in &all {
         assert_eq!(replay(inp), run_npc_json(inp).unwrap(), "{id}");
     }
@@ -1735,4 +1757,82 @@ fn ship_settings_are_checked() {
     for ok in [Value::Null, json!({}), json!({ "1": {}, "8": all })] {
         assert!(run_npc_json(&base(ok.clone())).is_ok(), "{ok}");
     }
+}
+
+#[test]
+fn a_host_loot_roll_answers_at_once_and_an_unknown_table_is_refused() {
+    let inp = quiet();
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 1)).unwrap();
+    w.set_player(1, pilot(4850, 4800));
+    w.step(0);
+    // answered between steps: the rows come back and are logged as they are
+    let rows = w.roll_loot("vesper", 1).unwrap();
+    assert_eq!(
+        rows.len(),
+        4,
+        "every drop of the table, with the whole share"
+    );
+    assert!(
+        rows.iter()
+            .all(|e| e.ev == "loot" && e.get("table").as_str() == Some("vesper"))
+    );
+    assert!(rows.iter().all(|e| e.get("npc").is_null()));
+    let logged: Vec<Value> = log(&w).into_iter().filter(|e| e["ev"] == "loot").collect();
+    assert_eq!(logged, rows.iter().map(Event::to_json).collect::<Vec<_>>());
+    // a table the pack lacks: an error, and a call_refused naming the table
+    assert_eq!(
+        w.roll_loot("nope", 1).unwrap_err(),
+        oss_npc::engine::NpcCallError::UnknownTable
+    );
+    let refused = log(&w);
+    let refused = evs(&refused, "call_refused");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0]["table"], json!("nope"));
+    assert_eq!(refused[0]["why"], json!("unknown"));
+}
+
+#[test]
+fn a_host_damage_below_1_is_refused_at_once() {
+    let mut w = wounded_sentinel(9);
+    for amount in [0, -5, i64::MIN] {
+        assert_eq!(
+            w.call(
+                0,
+                HostCall::Damage {
+                    amount,
+                    pid: Some(1)
+                }
+            ),
+            Err(oss_npc::engine::NpcCallError::BadValue)
+        );
+    }
+    // past the limit it is the limit, as a hit is
+    let mut a = wounded_sentinel(8);
+    let mut b = wounded_sentinel(8);
+    a.call(
+        0,
+        HostCall::Damage {
+            amount: i64::MAX,
+            pid: None,
+        },
+    )
+    .unwrap();
+    b.call(
+        0,
+        HostCall::Damage {
+            amount: oss_npc::engine::MAX_HIT_DAMAGE,
+            pid: None,
+        },
+    )
+    .unwrap();
+    a.step(2);
+    b.step(2);
+    assert_eq!(log(&a), log(&b));
+    let l = log(&a);
+    let death = evs(&l, "death");
+    assert_eq!(death.len(), 1);
+    // with no pid the kill is no one's, and pilot 1's earlier hits are still paid
+    assert_eq!(death[0]["killer"], Value::Null);
+    assert_eq!(death[0]["contributors"], json!([1]));
+    assert_eq!(evs(&l, "hit").last().unwrap()["by"], json!("host"));
 }
