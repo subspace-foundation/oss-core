@@ -35,6 +35,8 @@
 //! (`STAFF_LEVELS`): [`split_staff_levels`] builds the frames and
 //! [`StaffList`] keeps the tags a client shows. [`LevelFile`] is a live
 //! swap or removal of one of the arena's graphics files (`LEVEL_FILE`).
+//! [`cues::Cue`] asks the client to play one of a pack's own sounds or its
+//! music (`CUE`), on that pack's `pack_idx`.
 //!
 //! # Provisional type byte
 //!
@@ -68,6 +70,7 @@ pub mod banners;
 pub mod bots;
 pub mod commands;
 pub mod compress;
+pub mod cues;
 pub mod matchmaking;
 pub mod pos;
 pub mod rate;
@@ -150,6 +153,9 @@ pub mod msg {
     /// A live swap or removal of one of the arena's graphics files (S2C),
     /// see [`LevelFile`](super::LevelFile).
     pub const LEVEL_FILE: u8 = 0x20;
+    /// Play, loop or stop one of a pack's own sounds or its music (S2C), on
+    /// the pack's `pack_idx`, see [`cues::Cue`](super::cues::Cue).
+    pub const CUE: u8 = 0x21;
 }
 
 /// Capability ids.
@@ -192,6 +198,8 @@ pub mod cap {
     pub const STAFF_LEVELS: u8 = 0x11;
     /// The zone may send `LEVEL_FILE` (`level_file_swap`).
     pub const LEVEL_FILE_SWAP: u8 = 0x12;
+    /// The zone may send `CUE` (`pack_cues`).
+    pub const PACK_CUES: u8 = 0x13;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -265,7 +273,7 @@ pub enum ExtError {
     LengthMismatch,
     /// The frame exceeds its size limit.
     Oversize,
-    /// A control message not on [`CONTROL`], or `DATA` on it.
+    /// A control message not on [`CONTROL`], or `DATA` or `CUE` on it.
     BadPackIdx,
     /// A field outside its allowed values, or the long flag misused.
     Malformed(&'static str),
@@ -370,6 +378,9 @@ pub struct Capabilities {
     /// The zone may send `LEVEL_FILE` ([`LevelFile`]): live swaps of the
     /// arena's graphics files.
     pub level_file_swap: bool,
+    /// The zone may send `CUE` ([`cues::Cue`]): a pack's own sounds and
+    /// music, played by the client.
+    pub pack_cues: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -877,6 +888,8 @@ pub enum Message {
     StaffLevels(StaffLevels),
     /// `LEVEL_FILE` (S2C).
     LevelFile(LevelFile),
+    /// `CUE` (S2C), on a pack's `pack_idx`.
+    Cue(cues::Cue),
 }
 
 impl Message {
@@ -906,6 +919,7 @@ impl Message {
             Self::HudPolicy(_) => msg::HUD_POLICY,
             Self::StaffLevels(_) => msg::STAFF_LEVELS,
             Self::LevelFile(_) => msg::LEVEL_FILE,
+            Self::Cue(_) => msg::CUE,
         }
     }
 }
@@ -947,11 +961,13 @@ fn known_msg(m: u8) -> bool {
             | msg::HUD_POLICY
             | msg::STAFF_LEVELS
             | msg::LEVEL_FILE
+            | msg::CUE
     )
 }
 
 fn check_pack_idx(m: u8, pack_idx: u16) -> Result<(), ExtError> {
-    let ok = if m == msg::DATA {
+    // DATA and CUE travel on a pack's pack_idx; every other message is control
+    let ok = if m == msg::DATA || m == msg::CUE {
         pack_idx != CONTROL
     } else {
         pack_idx == CONTROL
@@ -1126,6 +1142,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.pack_signatures || o.pack_signatures)
         && (!g.staff_levels || o.staff_levels)
         && (!g.level_file_swap || o.level_file_swap)
+        && (!g.pack_cues || o.pack_cues)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -1557,6 +1574,7 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 entries,
             })
         }
+        msg::CUE => Message::Cue(cues::Cue::read(&mut r)?),
         msg::LEVEL_FILE => {
             // Each field is checked as it is read, so a bad value is
             // `malformed` even in a body too short for the rest.
@@ -1745,6 +1763,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::PACK_SIGNATURES => flag(&mut caps.pack_signatures)?,
             cap::STAFF_LEVELS => flag(&mut caps.staff_levels)?,
             cap::LEVEL_FILE_SWAP => flag(&mut caps.level_file_swap)?,
+            cap::PACK_CUES => flag(&mut caps.pack_cues)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1881,6 +1900,7 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
                 out.push(e.level);
             }
         }
+        Message::Cue(m) => m.write(out)?,
         Message::LevelFile(m) => {
             m.check()?;
             out.push(m.version);
@@ -1991,6 +2011,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     }
     if c.level_file_swap {
         entries.push((cap::LEVEL_FILE_SWAP, Vec::new()));
+    }
+    if c.pack_cues {
+        entries.push((cap::PACK_CUES, Vec::new()));
     }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
@@ -2127,6 +2150,7 @@ mod tests {
             pack_signatures: true,
             staff_levels: true,
             level_file_swap: true,
+            pack_cues: true,
         };
         let sha = [0x11; 32];
         let frames = [

@@ -65,9 +65,15 @@ from a newer commit and change the commit above and the counts in the test.
   `PACK_LIST_ADD`) is from `ea12f61`.
   `decode.json` and `encode.json` at `extension-packet` 0.19.0 (capability
   `level_file_swap` and `LEVEL_FILE`) are from `21d9cd8`.
+  `decode.json`, `encode.json` and `handshake.json` at `extension-packet`
+  0.20.0 (capability `pack_cues` and `msg` `0x21` `CUE`; the unknown-msg case
+  moved from `0x21` to `0x22`) are from
+  `84745b94a9d63fc0a69fd6e06b8a9bbd9ec937d8`.
 - `banners/messages.json`, `assemble.json`, `frame-at.json`: the `banners`
   0.1.0 (draft) bodies, assembling a sequence from its parts, and the frame
   shown at a time, from the same commit `b1b4d67`.
+- `pack-cues/cue.json`: the `pack-cues` 0.1.0 (draft) `CUE` bodies, from
+  `84745b94a9d63fc0a69fd6e06b8a9bbd9ec937d8`.
 - `pack-settings/messages.json`, `entries.json`, `chunks.json`, `writes.json`:
   the `pack-settings` 0.1.0 (draft) bodies, entries lists, chunking and the
   server's write rule, from the same commit `026c506`.

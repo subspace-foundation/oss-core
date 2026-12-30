@@ -358,6 +358,41 @@
       "tags": [
         "negative"
       ]
+    },
+    {
+      "id": "check-ack-grants-pack-cues",
+      "description": "Since 0.20.0: granting pack_cues when it was offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101130000",
+        "ack_hex": "40010200ffff05000101130000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "pack_cues": true
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-pack-cues-not-offered",
+      "description": "Since 0.20.0: pack_cues granted to a client that did not offer it.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101010000",
+        "ack_hex": "40010200ffff05000101130000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
     }
   ]
 }
