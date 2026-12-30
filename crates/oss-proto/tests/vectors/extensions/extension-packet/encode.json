@@ -1546,6 +1546,33 @@
           "bytes_hex": "40010100ffff0600010101120000"
         }
       }
+    },
+    {
+      "id": "encode-caps-pack-cues",
+      "description": "Since 0.20.0: CAPS offering pack_cues.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_cues": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff0600010101130000"
+        }
+      }
     }
   ]
 }

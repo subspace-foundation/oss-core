@@ -4,6 +4,15 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (extension-packet 0.20.0, pack-cues 0.1.0: the `CUE` message)
+
+**Breaking for code that builds `ext::Capabilities` field by field:** it gains `pack_cues: bool`. oss-server (`modules/extension.rs` and its level-swap tests) and oss-client (`game/sandbox.rs`, `oss-session`) build it that way, so whichever change first moves either repo past this commit adds `pack_cues: false`, or its own grant logic (oss-server#663, oss-client#644). Code that uses `..Default::default()` needs nothing.
+
+- **`ext::cues`**: `Cue` (`version`, `op`, `kind`, `name`), with `CueOp` (`Play`, `Loop`, `Stop`) and `CueKind` (`Sound`, `Music`). `Cue::decode` and `Cue::encode` read and write a body on their own; `cue_name_ok` and `CUE_NAME_MAX` (64) give the name rule: 1–64 bytes of `a`–`z`, `0`–`9`, `_` and `-`, or empty for a music `stop` only. Each field is checked as it is read, so a bad `version`, `op`, `kind` or `name_len` is `Malformed` even in a body too short for the rest.
+- **`msg::CUE` (`0x21`)** and `Message::Cue`. Like `DATA`, it travels on its pack's `pack_idx`: on `CONTROL` it is `BadPackIdx`, both ways.
+- **`cap::PACK_CUES` (`0x13`)** and `Capabilities::pack_cues`, a flag decoded, encoded and checked in `check_ack` like `level_file_swap`.
+- The vendored extension-packet vectors move to 0.20.0 and the pack-cues vectors are added (subspace-extensions 84745b9): 178 decode, 57 encode, 22 handshake and 26 pack-cues cases, all passing. The unknown-msg case is now `0x22`.
+
 ### oss-npc, oss-conformance (npc 0.37.0: a host's damage and a host loot roll)
 
 - **`HostCall::Damage { amount, pid }`** takes `amount` (1 or more, at most `MAX_HIT_DAMAGE`) from an NPC's body, with no armour, part or phase multiplier. It is blocked, as a `hit` with amount 0 and kind `blocked`, by invulnerability, a shield or a friendly attitude; with a `pid`, an encounter locked against that player also blocks it. With a `pid` it counts as that player's hit: threat, damage share, `attacked` and `hit` (the reaction faces the player), social aggro and kill credit. With no `pid` it gives no threat or share and raises no event; its kill has `killer` null, and the players who hit the NPC before are still rewarded. Its `hit` event carries `by: "host"` and `part: null`. A `pid` that isn't a living player in the arena is refused as `unknown`, a dead NPC as `dead`. It may be one of a spawn's calls. An amount below 1 is `NpcCallError::BadValue`.

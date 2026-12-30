@@ -12,6 +12,7 @@ use oss_proto::ext::bots::{
 };
 use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
+use oss_proto::ext::cues::{Cue, CueKind, CueOp};
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
 use oss_proto::ext::settings::{
@@ -93,6 +94,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.pack_signatures, "pack_signatures"),
         (c.staff_levels, "staff_levels"),
         (c.level_file_swap, "level_file_swap"),
+        (c.pack_cues, "pack_cues"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -143,6 +145,7 @@ fn caps_from(v: &Value) -> Capabilities {
                 "pack_signatures",
                 "staff_levels",
                 "level_file_swap",
+                "pack_cues",
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -173,6 +176,7 @@ fn caps_from(v: &Value) -> Capabilities {
         pack_signatures: flag("pack_signatures"),
         staff_levels: flag("staff_levels"),
         level_file_swap: flag("level_file_swap"),
+        pack_cues: flag("pack_cues"),
     }
 }
 
@@ -352,6 +356,10 @@ fn frame_json(f: &Frame) -> Value {
         Message::SettingsResult(d) => ("settings_result", json!({ "body_hex": to_hex(d) })),
         Message::BannerSeq(d) => ("banner_seq", json!({ "body_hex": to_hex(d) })),
         Message::BannerSeqSet(d) => ("banner_seq_set", json!({ "body_hex": to_hex(d) })),
+        Message::Cue(c) => (
+            "cue",
+            json!({ "body_hex": to_hex(&c.encode().expect("a decoded cue re-encodes")) }),
+        ),
         Message::HudPolicy(p) => (
             "hud_policy",
             json!({
@@ -404,6 +412,37 @@ fn frame_json(f: &Frame) -> Value {
     json!({ "msg": name, "pack_idx": f.pack_idx, "long": f.long, "body": body })
 }
 
+fn cue_json(c: &Cue) -> Value {
+    let op = match c.op {
+        CueOp::Play => "play",
+        CueOp::Loop => "loop",
+        CueOp::Stop => "stop",
+    };
+    let kind = match c.kind {
+        CueKind::Sound => "sound",
+        CueKind::Music => "music",
+    };
+    json!({ "version": c.version, "op": op, "kind": kind, "name": c.name })
+}
+
+fn cue_from(v: &Value) -> Cue {
+    Cue {
+        version: u8::try_from(v["version"].as_u64().unwrap()).unwrap(),
+        op: match v["op"].as_str().unwrap() {
+            "play" => CueOp::Play,
+            "loop" => CueOp::Loop,
+            "stop" => CueOp::Stop,
+            other => panic!("unknown op {other}"),
+        },
+        kind: match v["kind"].as_str().unwrap() {
+            "sound" => CueKind::Sound,
+            "music" => CueKind::Music,
+            other => panic!("unknown kind {other}"),
+        },
+        name: v["name"].as_str().unwrap().into(),
+    }
+}
+
 fn frame_from(v: &Value) -> Frame {
     let b = &v["body"];
     let message = match v["msg"].as_str().unwrap() {
@@ -451,6 +490,7 @@ fn frame_from(v: &Value) -> Frame {
         "settings_set" => Message::SettingsSet(hex(b["body_hex"].as_str().unwrap())),
         "settings_result" => Message::SettingsResult(hex(b["body_hex"].as_str().unwrap())),
         "banner_seq" => Message::BannerSeq(hex(b["body_hex"].as_str().unwrap())),
+        "cue" => Message::Cue(Cue::decode(&hex(b["body_hex"].as_str().unwrap())).unwrap()),
         "banner_seq_set" => Message::BannerSeqSet(hex(b["body_hex"].as_str().unwrap())),
         "hud_policy" => Message::HudPolicy(HudPolicy {
             version: num(&b["version"]),
@@ -1032,6 +1072,8 @@ fn tile_apply(input: &Value) -> Value {
 fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
     let bytes = |k: &str| hex(input[k].as_str().unwrap());
     Ok(match (spec, op) {
+        ("pack-cues", "decode") => cue_json(&Cue::decode(&bytes("body_hex"))?),
+        ("pack-cues", "encode") => json!({ "body_hex": to_hex(&cue_from(input).encode()?) }),
         ("extension-packet", "decode") => {
             frame_json(&Frame::decode(&bytes("bytes_hex"), via(input))?)
         }
@@ -1451,7 +1493,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &[
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
-            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.", "0.19.",
+            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.", "0.19.", "0.20.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2.", "0.3."],
@@ -1558,7 +1600,7 @@ fn hud_policy_datagrams() {
         hex("40011e00ffff040000ff0301")
     );
     assert_eq!(
-        Frame::decode(&hex("40012100ffff0000"), Via::DATAGRAM)
+        Frame::decode(&hex("40012200ffff0000"), Via::DATAGRAM)
             .unwrap_err()
             .code(),
         "unknown_msg"
@@ -1690,7 +1732,18 @@ fn extension_packet_decode() {
         include_str!("vectors/extensions/extension-packet/decode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 173);
+    // 0.20.0 added 5: CUE on a pack and on control, and pack_cues in CAPS
+    // and CAPS_ACK.
+    assert_eq!(n, 178);
+}
+
+#[test]
+fn pack_cues_bodies() {
+    let n = run_file(
+        include_str!("vectors/extensions/pack-cues/cue.json"),
+        "pack-cues",
+    );
+    assert_eq!(n, 26);
 }
 
 #[test]
@@ -1699,7 +1752,8 @@ fn extension_packet_encode() {
         include_str!("vectors/extensions/extension-packet/encode.json"),
         "extension-packet",
     );
-    assert_eq!(n, 56);
+    // 0.20.0 added 1: pack_cues in CAPS.
+    assert_eq!(n, 57);
 }
 
 #[test]
@@ -1708,7 +1762,8 @@ fn extension_packet_handshake() {
         include_str!("vectors/extensions/extension-packet/handshake.json"),
         "extension-packet",
     );
-    assert_eq!(n, 20);
+    // 0.20.0 added 2: pack_cues granted, and not offered.
+    assert_eq!(n, 22);
 }
 
 #[test]

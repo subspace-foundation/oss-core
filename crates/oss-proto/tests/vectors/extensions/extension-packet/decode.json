@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.19.0",
+  "spec_version": "0.20.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -2197,16 +2197,52 @@
       ]
     },
     {
-      "id": "decode-unknown-msg-0x21",
-      "description": "msg 0x21 is not assigned.",
+      "id": "decode-unknown-msg-0x22",
+      "description": "msg 0x22 is not assigned.",
       "section": "unknown-proto-and-msg",
       "op": "decode",
       "input": {
-        "bytes_hex": "40012100ffff0000",
+        "bytes_hex": "40012200ffff0000",
         "via": "datagram"
       },
       "expect": {
         "error": "unknown_msg"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-cue",
+      "description": "Since 0.20.0: a CUE on pack_idx 3, its body read with pack cues.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "4001210003000c00000101087665737065722d31",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "cue",
+          "pack_idx": 3,
+          "long": false,
+          "body": {
+            "body_hex": "000101087665737065722d31"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-cue-on-control",
+      "description": "Since 0.20.0: a CUE on 0xFFFF is bad_pack_idx, as DATA is.",
+      "section": "pack_idx",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012100ffff0c00000101087665737065722d31",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
       },
       "tags": [
         "negative"
@@ -3427,6 +3463,71 @@
       "tags": [
         "negative"
       ]
+    },
+    {
+      "id": "decode-caps-pack-cues",
+      "description": "Since 0.20.0: CAPS offering pack_cues (0x13), which takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0600010101130000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_cues": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-pack-cues-with-value",
+      "description": "Since 0.20.0: pack_cues with a value is malformed.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010113010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-ack-pack-cues",
+      "description": "Since 0.20.0: CAPS_ACK granting pack_cues.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff05000101130000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_cues": true
+            },
+            "packs": []
+          }
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,426 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "pack-cues",
+  "spec_version": "0.1.0",
+  "description": "Decoding and encoding CUE bodies: the worked example, each op and kind, then the errors.",
+  "cases": [
+    {
+      "id": "decode-worked-example",
+      "description": "The page's example: loop the music track vesper-1.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000101087665737065722d31"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "loop",
+          "kind": "music",
+          "name": "vesper-1"
+        }
+      }
+    },
+    {
+      "id": "decode-play-sound",
+      "description": "play a sound.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000000076368696d655f32"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "play",
+          "kind": "sound",
+          "name": "chime_2"
+        }
+      }
+    },
+    {
+      "id": "decode-play-music",
+      "description": "play a music.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000001076368696d655f32"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "play",
+          "kind": "music",
+          "name": "chime_2"
+        }
+      }
+    },
+    {
+      "id": "decode-loop-sound",
+      "description": "loop a sound.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000100076368696d655f32"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "loop",
+          "kind": "sound",
+          "name": "chime_2"
+        }
+      }
+    },
+    {
+      "id": "decode-stop-sound",
+      "description": "stop a sound.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000200076368696d655f32"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "stop",
+          "kind": "sound",
+          "name": "chime_2"
+        }
+      }
+    },
+    {
+      "id": "decode-stop-music",
+      "description": "stop a music.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000201076368696d655f32"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "stop",
+          "kind": "music",
+          "name": "chime_2"
+        }
+      }
+    },
+    {
+      "id": "decode-music-stop-no-name",
+      "description": "A music stop may name nothing: a pack has one track.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "00020100"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "stop",
+          "kind": "music",
+          "name": ""
+        }
+      }
+    },
+    {
+      "id": "decode-name-64",
+      "description": "A name of 64 bytes, the most.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "0000004061616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "play",
+          "kind": "sound",
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "id": "decode-extra-bytes-ignored",
+      "description": "Bytes after the name are ignored.",
+      "section": "cue-s2c-0x21",
+      "op": "decode",
+      "input": {
+        "body_hex": "000000056368696d65eeff"
+      },
+      "expect": {
+        "ok": {
+          "version": 0,
+          "op": "play",
+          "kind": "sound",
+          "name": "chime"
+        }
+      }
+    },
+    {
+      "id": "decode-version-1",
+      "description": "version 1 is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "010000056368696d65"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-op-3",
+      "description": "op 3 is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "000300056368696d65"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-kind-2",
+      "description": "kind 2 is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "000002056368696d65"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-op-checked-first",
+      "description": "A bad op is malformed even in a body too short for the rest.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "0009"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-name-len-65",
+      "description": "name_len 65 is malformed, before the name is read.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "00000041"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-name-upper-case",
+      "description": "An upper-case letter is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "000000054368696d65"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-name-dot",
+      "description": "A name with its extension is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "000000096368696d652e6f6767"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-name-slash",
+      "description": "A name with a folder is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "0000000866782f6368696d65"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-empty-sound-stop",
+      "description": "An empty name outside a music stop is malformed: a sound stop names its key.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "00020000"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-empty-music-play",
+      "description": "An empty name in a music play is malformed.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "00000100"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-empty-body",
+      "description": "An empty body is truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": ""
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-no-name-len",
+      "description": "A body that ends before name_len is truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "000000"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-name-cut-short",
+      "description": "Fewer bytes than name_len is truncated.",
+      "section": "errors",
+      "op": "decode",
+      "input": {
+        "body_hex": "00000005636869"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-worked-example",
+      "description": "The page's example, encoded.",
+      "section": "cue-s2c-0x21",
+      "op": "encode",
+      "input": {
+        "version": 0,
+        "op": "loop",
+        "kind": "music",
+        "name": "vesper-1"
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "000101087665737065722d31"
+        }
+      }
+    },
+    {
+      "id": "encode-music-stop-no-name",
+      "description": "A music stop with no name.",
+      "section": "cue-s2c-0x21",
+      "op": "encode",
+      "input": {
+        "version": 0,
+        "op": "stop",
+        "kind": "music",
+        "name": ""
+      },
+      "expect": {
+        "ok": {
+          "body_hex": "00020100"
+        }
+      }
+    },
+    {
+      "id": "encode-sound-no-name",
+      "description": "Encoding refuses an empty name outside a music stop.",
+      "section": "cue-s2c-0x21",
+      "op": "encode",
+      "input": {
+        "version": 0,
+        "op": "play",
+        "kind": "sound",
+        "name": ""
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-name-65",
+      "description": "Encoding refuses a name over 64 bytes.",
+      "section": "cue-s2c-0x21",
+      "op": "encode",
+      "input": {
+        "version": 0,
+        "op": "play",
+        "kind": "sound",
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}
