@@ -37,18 +37,22 @@ pub(crate) fn npc_needs(kind: &str) -> &'static [&'static str] {
         "spawner_stop" => &["number"],
         // npc 0.35.0: a player changes ship, 9 into spectator mode
         "ship_change" => &["pid", "ship"],
+        // npc 0.37.0: a host's damage (its pid optional) and a host loot roll
+        "damage" => &["npc", "amount"],
+        "roll_loot" => &["table", "pid"],
         _ => &[],
     }
 }
 
-/// The host calls that name an NPC (npc 0.29.0, 0.30.0): a script entry, or
-/// one of a spawn's `calls` (npc 0.32.0).
-pub(crate) const HOST_CALLS: [&str; 5] = [
+/// The host calls that name an NPC (npc 0.29.0, 0.30.0, 0.37.0): a script
+/// entry, or one of a spawn's `calls` (npc 0.32.0).
+pub(crate) const HOST_CALLS: [&str; 6] = [
     "set_state",
     "say",
     "set_encounter_open",
     "use_skill",
     "move_to",
+    "damage",
 ];
 
 /// The largest module spawner number (npc 0.31.0).
@@ -164,7 +168,11 @@ fn player_form(m: &str, quest: bool) -> Option<fn(&J) -> bool> {
 fn script_form(m: &str, kind: &str, quest: bool) -> Option<fn(&J) -> bool> {
     Some(match (quest, m) {
         (false, "part" | "weapon" | "name") => text,
+        // npc 0.37.0: a host damage deals 1 or more
+        (false, "amount") if kind == "damage" => |v| whole(v) && v.as_i64().is_some_and(|n| n >= 1),
         (false, "damage" | "amount") => whole,
+        // npc 0.37.0: a roll_loot's loot table
+        (false, "table") => text,
         (false, "node" | "option") => count,
         // npc 0.29.0
         (false, "state") => text,

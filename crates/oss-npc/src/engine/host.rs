@@ -358,10 +358,13 @@ pub enum NpcCallError {
     UnknownPath,
     /// A duration below 1 tick.
     BadDuration,
-    /// A value outside its range: a `say` text not 1–200 bytes, or a module
-    /// spawner's `max_alive`, `respawn_s`, `group_size`, number or a
-    /// parameter outside the ranges [`ModuleSpawner`] gives.
+    /// A value outside its range: a `say` text not 1–200 bytes, a `damage`
+    /// below 1, or a module spawner's `max_alive`, `respawn_s`,
+    /// `group_size`, number or a parameter outside the ranges
+    /// [`ModuleSpawner`] gives.
     BadValue,
+    /// No loot table of the pack has that id (npc 0.37.0).
+    UnknownTable,
 }
 
 impl std::fmt::Display for NpcCallError {
@@ -372,6 +375,7 @@ impl std::fmt::Display for NpcCallError {
             NpcCallError::UnknownPath => "no path place has that name",
             NpcCallError::BadValue => "a value is outside its range",
             NpcCallError::BadDuration => "a duration must be 1 tick or more",
+            NpcCallError::UnknownTable => "no loot table of the pack has that id",
         })
     }
 }
@@ -412,6 +416,22 @@ pub enum HostCall {
         /// Pixels.
         y: i64,
     },
+    /// Take `amount` (1 or more, taken as at most [`MAX_HIT_DAMAGE`]) from its
+    /// body, with no armour, part or phase multiplier (npc 0.37.0). Blocked as
+    /// a hit is, and with `pid` by an encounter locked against that player.
+    /// With `pid` it is that player's hit (threat, share, `attacked`, `hit`,
+    /// social aggro and the kill); with none it gives no threat or share,
+    /// raises nothing, and its kill is credited to no one. Reported as `hit`
+    /// with `by` `host`; a `pid` not a living player in the arena is refused
+    /// as `unknown`.
+    ///
+    /// [`MAX_HIT_DAMAGE`]: super::MAX_HIT_DAMAGE
+    Damage {
+        /// 1 or more.
+        amount: i64,
+        /// The player it is credited to, a living player in the arena.
+        pid: Option<i64>,
+    },
 }
 
 impl HostCall {
@@ -445,14 +465,21 @@ impl HostCall {
                 put("x", (*x).into());
                 put("y", (*y).into());
             }
+            HostCall::Damage { amount, pid } => {
+                put("do", "damage".into());
+                put("amount", (*amount).into());
+                put("pid", (*pid).into());
+            }
         }
         Value::Dict(d)
     }
 
-    /// Whether its values are in range: a `say` text of 1–200 bytes.
+    /// Whether its values are in range: a `say` text of 1–200 bytes, a
+    /// `damage` of 1 or more.
     pub(super) fn in_range(&self) -> bool {
         match self {
             HostCall::Say(text) => (1..=200).contains(&text.len()),
+            HostCall::Damage { amount, .. } => *amount >= 1,
             _ => true,
         }
     }
