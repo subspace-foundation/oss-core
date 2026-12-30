@@ -4,6 +4,17 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-sim (`Wormholes` and `MotionMap::with_wormholes`)
+
+- **`Wormholes`** holds a map's wormholes as `MotionMap` keeps them, the centre tiles of at most `MotionMap::MAX_WORMHOLES` or a note that there are more. `Wormholes::scan(map)` makes one pass over the map's tiles; `is_empty()` says whether it found none.
+- **`MotionMap::with_wormholes(map, &wormholes)`** builds a motion map with no scan, copying the list. Pass the `Wormholes` of the map before bricks were drawn in, and the result is the same as `MotionMap::new` over the bricked map, except where a brick covers a wormhole's tiles. `MotionMap::new` now scans through `Wormholes::scan`.
+- Docs: `check_motion` counts bricks as open only when the caller hasn't drawn them into the map.
+
+### oss-proto (bots: a saturating pilot count in `fill`)
+
+- **Fix:** `ext::bots::fill` sums a team's pilots with a saturating add, so a `pilots` list naming a team more than once, with counts adding up past `u32::MAX`, no longer overflows (a panic in debug builds). The team counts as full.
+- The bots 0.5.0 entry below also applies to exhaustive patterns: a pattern on `BotEntry` or `BotsMessage::List` with no `..` must name `fill` and `fill_teams`.
+
 ### oss-proto (extension-packet 0.20.0, pack-cues 0.1.0: the `CUE` message)
 
 **Breaking for code that builds `ext::Capabilities` field by field:** it gains `pack_cues: bool`. oss-server (`modules/extension.rs` and its level-swap tests) and oss-client (`game/sandbox.rs`, `oss-session`) build it that way, so whichever change first moves either repo past this commit adds `pack_cues: false`, or its own grant logic (oss-server#663, oss-client#644). Code that uses `..Default::default()` needs nothing.
