@@ -35,7 +35,8 @@ fn iv(v: &Value) -> i64 {
 
 /// The point `(x, y)` in map pixels, in milli-pixels, when it is on the map
 /// (0–16383 on each axis); otherwise none. Every setting, spawn-parameter and
-/// spawn `at` point passes through it, so positions stay small enough that their products fit in `i64`.
+/// spawn `at` point passes through it, so positions stay small enough that
+/// their products fit in `i64`.
 fn on_map(x: i64, y: i64) -> Option<Pt> {
     ((0..=16_383).contains(&x) && (0..=16_383).contains(&y)).then(|| (x * 1000, y * 1000))
 }
@@ -3647,7 +3648,6 @@ fn host_damage(w: &mut World, i: usize, pid: Option<i64>, amount: i64) {
     let mut blocked = d.get("stats").get("invulnerable").truthy() || n.shield_until.is_some();
     if let Some(p) = pid
         && n.encounter == Some("engaged")
-        && sv(d.get("encounter").get("late_join")) != "open"
         && !lateopen(w, i)
         && !n.engaged_set.contains(&p)
     {
@@ -3873,13 +3873,8 @@ fn hit(w: &mut World, i: usize, pid: i64, part: Option<String>, weapon: &str, da
             .cloned()
     });
     let n = &w.npcs[i];
-    let enc = d.get("encounter");
     let mut blocked = d.get("stats").get("invulnerable").truthy() || n.shield_until.is_some();
-    if n.encounter == Some("engaged")
-        && sv(enc.get("late_join")) != "open"
-        && !lateopen(w, i)
-        && !n.engaged_set.contains(&pid)
-    {
+    if n.encounter == Some("engaged") && !lateopen(w, i) && !n.engaged_set.contains(&pid) {
         blocked = true;
     }
     if let Some(tp) = &target_part {

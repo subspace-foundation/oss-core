@@ -1836,3 +1836,108 @@ fn a_host_damage_below_1_is_refused_at_once() {
     assert_eq!(death[0]["contributors"], json!([1]));
     assert_eq!(evs(&l, "hit").last().unwrap()["by"], json!("host"));
 }
+
+/// Vesper, its encounter's file open to late joiners, engaged by pilot 1;
+/// pilot 2 stands outside the rift.
+fn open_warden() -> World {
+    let mut inp = quiet();
+    let key = "server/npcs/vesper.npc.toml";
+    let file = inp["files"][key].as_str().unwrap().to_string();
+    let file = file.replacen(
+        "trigger = \"rift\"\n",
+        "trigger = \"rift\"\nlate_join = \"open\"\n",
+        1,
+    );
+    assert!(file.contains("late_join = \"open\""));
+    inp["files"][key] = json!(file);
+    let mut w = World::new(&files_of(&inp), &CheckContext::default(), options(&inp, 3)).unwrap();
+    w.spawn("vesper", (4800, 4800), BTreeMap::new()).unwrap();
+    w.set_player(1, pilot(4800, 4600));
+    w.set_player(2, pilot(3000, 3000));
+    w.engage(0);
+    w.step(0);
+    w.step(1);
+    let l = log(&w);
+    assert!(evs(&l, "encounter").iter().any(|e| e["state"] == "engaged"));
+    w
+}
+
+/// The `hit` events of tick `t`, as (pid, amount, kind, by).
+fn hits_at(w: &World, t: i64) -> Vec<(Value, Value, Value, Value)> {
+    evs(&log(w), "hit")
+        .into_iter()
+        .filter(|e| e["tick"] == json!(t))
+        .map(|e| {
+            (
+                e["pid"].clone(),
+                e["amount"].clone(),
+                e["kind"].clone(),
+                e["by"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_host_close_locks_an_open_files_encounter_against_a_late_player() {
+    let mut w = open_warden();
+    // the file lets pilot 2 in late: its hit and a host damage it names land
+    w.set_player(2, pilot(4800, 4700));
+    w.hit(0, 2, None, "bullet", 100);
+    w.call(
+        0,
+        HostCall::Damage {
+            amount: 100,
+            pid: Some(2),
+        },
+    )
+    .unwrap();
+    w.step(2);
+    let landed = hits_at(&w, 2);
+    assert_eq!(landed.len(), 2);
+    assert!(
+        landed
+            .iter()
+            .all(|h| h.0 == json!(2) && h.2 == json!("hit"))
+    );
+    // the host closes it: pilot 3, arriving after, is blocked either way,
+    // and a damage that names no player still lands
+    w.call(0, HostCall::SetEncounterOpen(false)).unwrap();
+    w.step(3);
+    w.set_player(3, pilot(4800, 4650));
+    w.hit(0, 3, None, "bullet", 100);
+    w.call(
+        0,
+        HostCall::Damage {
+            amount: 100,
+            pid: Some(3),
+        },
+    )
+    .unwrap();
+    w.call(
+        0,
+        HostCall::Damage {
+            amount: 100,
+            pid: None,
+        },
+    )
+    .unwrap();
+    w.step(4);
+    let blocked = (json!(3), json!(0), json!("blocked"));
+    let after = hits_at(&w, 4);
+    assert_eq!(after.len(), 3, "{after:?}");
+    assert_eq!(
+        (after[0].0.clone(), after[0].1.clone(), after[0].2.clone()),
+        blocked
+    );
+    assert_eq!(after[0].3, Value::Null, "the player's own hit");
+    assert_eq!(
+        (after[1].0.clone(), after[1].1.clone(), after[1].2.clone()),
+        blocked
+    );
+    assert_eq!(after[1].3, json!("host"));
+    assert_eq!(
+        after[2],
+        (Value::Null, json!(100), json!("hit"), json!("host"))
+    );
+}
