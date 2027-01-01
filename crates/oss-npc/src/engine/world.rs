@@ -1349,7 +1349,14 @@ impl World {
         let opts = WorldOptions {
             seed,
             pack_id,
-            file_packs: BTreeMap::new(),
+            // npc 0.41.0: checked by run_input as pack path to pack id
+            file_packs: inp
+                .get("file_packs")
+                .and_then(|f| f.as_object())
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| v.as_str().map(|p| (k.clone(), p.to_string())))
+                .collect(),
             zone: ZoneLimits {
                 max_per_arena: zget("MaxPerArena", 24),
                 max_per_zone: zget("MaxPerZone", 64),
@@ -6017,6 +6024,17 @@ impl World {
             .clone()
     }
 
+    /// The key of title `id` of pack `pack` (npc 0.41.0): bare for the
+    /// world's own pack, `<pack>:<id>` for another, as that pack's quest
+    /// grants it.
+    fn title_key(&self, pack: &str, id: &str) -> String {
+        if pack == self.pack_id {
+            id.to_string()
+        } else {
+            format!("{pack}:{id}")
+        }
+    }
+
     /// The key of flag `flag` of pack `pack`: bare for the world's own
     /// pack, `<pack>/<flag>` for another.
     fn flag_key(&self, pack: &str, flag: &str) -> String {
@@ -6050,7 +6068,7 @@ fn player_ctx<'a>(w: &'a mut World, pid: i64, i: usize) -> impl FnMut(&str, &str
                 Cv::N(*p.standing.get(&key).unwrap_or(&0))
             }
             "flag" => Cv::B(p.flags.contains(&flag)),
-            "title" => Cv::B(p.titles.contains(arg)),
+            "title" => Cv::B(p.titles.contains(&w.title_key(&pack_id, arg))),
             "world" => Cv::B(w.world_flags.contains(arg)),
             "quest" => Cv::S(p.quests.get(arg).cloned().unwrap_or_else(|| "none".into())),
             "script" => Cv::B(script_condition(w, None, arg)),

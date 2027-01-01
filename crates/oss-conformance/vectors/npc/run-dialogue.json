@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.39.1",
+  "spec_version": "0.41.0",
   "description": "run_npc: dialogue walks, conditions, stale and refused picks.",
   "cases": [
     {
@@ -615,6 +615,783 @@
           ]
         }
       }
+    },
+    {
+      "id": "file-packs-dialogue-flags",
+      "description": "An NPC of another pack than pack_id, by file_packs, sets, reads and clears its own pack's flag as <pack>/<flag>: the player's bare met, pack_id's own, does not enable Dive; Meet does, and Forget takes it away again. The action events keep the bare arg (since 0.41.0).",
+      "section": "lasting-results",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/diver.npc.toml": "format = 1\nid = \"diver\"\nname = \"Diver\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Dive.\", do = \"end\", if = \"flag:met\", else_text = \"[Strangers]\" },\n  { text = \"Meet.\", do = \"set_flag\", arg = \"met\", go = \"a\" },\n  { text = \"Forget.\", do = \"clear_flag\", arg = \"met\", go = \"a\" },\n]\n"
+        },
+        "pack_id": "example.npc-dock",
+        "file_packs": {
+          "server/npcs/diver.npc.toml": "example.npc-reef"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ],
+            "flags": [
+              "met"
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "diver",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 1
+          },
+          {
+            "tick": 3,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 2
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "diver",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Dive.",
+                  "enabled": false,
+                  "reason": "[Strangers]"
+                },
+                {
+                  "text": "Meet.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Forget.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 2,
+              "ev": "action",
+              "npc": 0,
+              "pid": 1,
+              "do": "set_flag",
+              "arg": "met"
+            },
+            {
+              "tick": 2,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Dive.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Meet.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Forget.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 3,
+              "ev": "action",
+              "npc": 0,
+              "pid": 1,
+              "do": "clear_flag",
+              "arg": "met"
+            },
+            {
+              "tick": 3,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Dive.",
+                  "enabled": false,
+                  "reason": "[Strangers]"
+                },
+                {
+                  "text": "Meet.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Forget.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "diver",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "file-packs-dialogue-flag-passed",
+      "description": "A player's flag of another pack, passed in as <pack>/<flag>, is the flag of that pack's NPC, by file_packs: example.npc-reef/met enables the reef NPC's Dive, and Forget clears it (since 0.41.0).",
+      "section": "lasting-results",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/diver.npc.toml": "format = 1\nid = \"diver\"\nname = \"Diver\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Dive.\", do = \"end\", if = \"flag:met\", else_text = \"[Strangers]\" },\n  { text = \"Meet.\", do = \"set_flag\", arg = \"met\", go = \"a\" },\n  { text = \"Forget.\", do = \"clear_flag\", arg = \"met\", go = \"a\" },\n]\n"
+        },
+        "pack_id": "example.npc-dock",
+        "file_packs": {
+          "server/npcs/diver.npc.toml": "example.npc-reef"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ],
+            "flags": [
+              "example.npc-reef/met"
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "diver",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 2
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "diver",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Dive.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Meet.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Forget.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 2,
+              "ev": "action",
+              "npc": 0,
+              "pid": 1,
+              "do": "clear_flag",
+              "arg": "met"
+            },
+            {
+              "tick": 2,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Dive.",
+                  "enabled": false,
+                  "reason": "[Strangers]"
+                },
+                {
+                  "text": "Meet.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Forget.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "diver",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "file-packs-dialogue-standing",
+      "description": "An NPC of another pack than pack_id, by file_packs, keeps a bare faction's standing under its own pack, <pack>/<faction>, and reads it so: pack_id's dock at 50 does not enable Trade, Help's 10 does; a full faction id is read as it is (since 0.41.0).",
+      "section": "lasting-results",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/trader.npc.toml": "format = 1\nid = \"trader\"\nname = \"Trader\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Trade.\", do = \"end\", if = \"standing:dock >= 10\", else_text = \"[Reef friends]\" },\n  { text = \"Help.\", do = \"standing\", arg = \"dock\", amount = 10, go = \"a\" },\n  { text = \"Quay.\", do = \"end\", if = \"standing:example.npc-dock/dock >= 50\", else_text = \"[Quay friends]\" },\n]\n"
+        },
+        "pack_id": "example.npc-dock",
+        "file_packs": {
+          "server/npcs/trader.npc.toml": "example.npc-reef"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ],
+            "standing": {
+              "example.npc-dock/dock": 50
+            }
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "trader",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "pick",
+            "pid": 1,
+            "npc": 0,
+            "node": 0,
+            "option": 1
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "trader",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Trade.",
+                  "enabled": false,
+                  "reason": "[Reef friends]"
+                },
+                {
+                  "text": "Help.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Quay.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 2,
+              "ev": "action",
+              "npc": 0,
+              "pid": 1,
+              "do": "standing",
+              "arg": "dock",
+              "amount": 10
+            },
+            {
+              "tick": 2,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Trade.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Help.",
+                  "enabled": true,
+                  "reason": ""
+                },
+                {
+                  "text": "Quay.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "trader",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "file-packs-dialogue-titles",
+      "description": "An NPC of another pack than pack_id, by file_packs, reads its own pack's title as <pack>:<id>, as that pack's quest grants it: Pearls is enabled for the player holding example.npc-reef:pearler and not for the one holding the bare pearler. pack_id's own NPC, with the same option, not in file_packs and so pack_id's, reads the bare title (since 0.41.0).",
+      "section": "lasting-results",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/shell.npc.toml": "format = 1\nid = \"shell\"\nname = \"Shell\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Pearls.\", do = \"end\", if = \"title:pearler\", else_text = \"[Pearlers]\" },\n]\n",
+          "server/npcs/keeper.npc.toml": "format = 1\nid = \"keeper\"\nname = \"Keeper\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Pearls.\", do = \"end\", if = \"title:pearler\", else_text = \"[Pearlers]\" },\n]\n"
+        },
+        "pack_id": "example.npc-dock",
+        "file_packs": {
+          "server/npcs/shell.npc.toml": "example.npc-reef"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ],
+            "titles": [
+              "example.npc-reef:pearler"
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1020
+              }
+            ],
+            "titles": [
+              "pearler"
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "shell",
+            "at": [
+              1000,
+              1000
+            ]
+          },
+          {
+            "npc": "keeper",
+            "at": [
+              1050,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          },
+          {
+            "tick": 2,
+            "do": "open",
+            "pid": 2,
+            "npc": 0
+          },
+          {
+            "tick": 3,
+            "do": "open",
+            "pid": 1,
+            "npc": 1
+          },
+          {
+            "tick": 4,
+            "do": "open",
+            "pid": 2,
+            "npc": 1
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "shell",
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 1,
+              "id": "keeper",
+              "x": 1050,
+              "y": 1000,
+              "hp": 1000
+            },
+            {
+              "tick": 1,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Pearls.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            },
+            {
+              "tick": 2,
+              "ev": "dialog",
+              "npc": 0,
+              "pid": 2,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Pearls.",
+                  "enabled": false,
+                  "reason": "[Pearlers]"
+                }
+              ]
+            },
+            {
+              "tick": 3,
+              "ev": "dialog",
+              "npc": 1,
+              "pid": 1,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Pearls.",
+                  "enabled": false,
+                  "reason": "[Pearlers]"
+                }
+              ]
+            },
+            {
+              "tick": 4,
+              "ev": "dialog",
+              "npc": 1,
+              "pid": 2,
+              "node": 0,
+              "text": "Tide is out.",
+              "options": [
+                {
+                  "text": "Pearls.",
+                  "enabled": true,
+                  "reason": ""
+                }
+              ]
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "shell",
+              "alive": true,
+              "x": 1000,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            },
+            {
+              "npc": 1,
+              "id": "keeper",
+              "alive": true,
+              "x": 1050,
+              "y": 1000,
+              "hp": 1000,
+              "hp_max": 1000,
+              "state": "f",
+              "phase": 0,
+              "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "file-packs-bad-pack-id",
+      "description": "A file_packs with a value that is not a pack id is bad_input (since 0.41.0).",
+      "section": "lasting-results",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/diver.npc.toml": "format = 1\nid = \"diver\"\nname = \"Diver\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Dive.\", do = \"end\", if = \"flag:met\", else_text = \"[Strangers]\" },\n  { text = \"Meet.\", do = \"set_flag\", arg = \"met\", go = \"a\" },\n  { text = \"Forget.\", do = \"clear_flag\", arg = \"met\", go = \"a\" },\n]\n"
+        },
+        "pack_id": "example.npc-dock",
+        "file_packs": {
+          "server/npcs/diver.npc.toml": "Reef Pack"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "diver",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "file-packs-not-object",
+      "description": "A file_packs with a list in place of an object is bad_input (since 0.41.0).",
+      "section": "lasting-results",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/diver.npc.toml": "format = 1\nid = \"diver\"\nname = \"Diver\"\nattitude = \"friendly\"\nflight = \"drone\"\n\n[stats]\nhp = 1000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"f\"\nstates = [ { id = \"f\", kind = \"idle\" } ]\n[dialogue]\ntalk_range = 200\nstart = \"a\"\n\n[[dialogue.node]]\nid = \"a\"\ntext = \"Tide is out.\"\noptions = [\n  { text = \"Dive.\", do = \"end\", if = \"flag:met\", else_text = \"[Strangers]\" },\n  { text = \"Meet.\", do = \"set_flag\", arg = \"met\", go = \"a\" },\n  { text = \"Forget.\", do = \"clear_flag\", arg = \"met\", go = \"a\" },\n]\n"
+        },
+        "pack_id": "example.npc-dock",
+        "file_packs": [
+          "server/npcs/diver.npc.toml"
+        ],
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1100,
+                "y": 1000
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "diver",
+            "at": [
+              1000,
+              1000
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 1,
+            "do": "open",
+            "pid": 1,
+            "npc": 0
+          }
+        ],
+        "ticks": 5
+      },
+      "expect": {
+        "error": "bad_input"
+      },
+      "tags": [
+        "negative"
+      ]
     }
   ]
 }

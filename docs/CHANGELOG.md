@@ -4,6 +4,12 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-npc, oss-conformance (npc 0.41.0: merged packs for NPCs)
+
+- **`run_npc` takes `file_packs`** (pack path to pack id), as `run_quest` has since npc 0.36.0. `World::from_json` passes it to `WorldOptions::file_packs`, and a `file_packs` that is not an object of pack ids is `bad_input`, as for `run_quest`.
+- **Behaviour change: a dialogue's `title:` condition reads the NPC's pack's title.** For an NPC whose file `WorldOptions::file_packs` gives another pack than `pack_id`, `title: <id>` now checks `<pack_id>:<id>`, the key that pack's quest grants. For `pack_id`'s own NPCs it is bare, as before. A host that already passes `file_packs` and gives players bare titles granted by another pack's quest sees those conditions change; with no `file_packs`, nothing changes. Flags and standing were already keyed by the NPC's pack.
+- The vendored npc and quest vectors move to npc 0.41.0 (`vectors::NPC_VECTORS_COMMIT`, subspace-extensions eacaab1, recorded in `vectors/npc-blobs.txt`), byte-identical to the spec's files. Six new `run-dialogue` cases, all passing: `file-packs-dialogue-flags`, `file-packs-dialogue-flag-passed`, `file-packs-dialogue-standing`, `file-packs-dialogue-titles`, and the refusals `file-packs-bad-pack-id` and `file-packs-not-object`. There are 266 `run_npc` cases (was 260), and the ones that run replay identically through the host API (143, was 139). The `run_quest` and `check_npc_pack` cases are unchanged apart from their version. npc 0.40.x (music tracks, for hosts) adds no vectors.
+
 ### oss-sim (`Wormholes` and `MotionMap::with_wormholes`)
 
 - **`Wormholes`** holds a map's wormholes as `MotionMap` keeps them, the centre tiles of at most `MotionMap::MAX_WORMHOLES` or a note that there are more. `Wormholes::scan(map)` makes one pass over the map's tiles; `is_empty()` says whether it found none.
