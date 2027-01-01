@@ -37,7 +37,12 @@ impl Engine {
     /// a bare key, it is resolved among the pack's `uses_banners` for the
     /// input's `pack_id`, and given as `<pack_id>:<key>` for any other pack,
     /// for the host to resolve among that pack's `uses_banners` (npc
-    /// 0.38.0). Fails, changing nothing, if a value is not a pack id.
+    /// 0.38.0). When none of them has the key, or more than one does, it
+    /// names no banner, and the host grants nothing for that `grant` event
+    /// (npc 0.39.0). The pack check in [`Engine::new`] leaves such a key
+    /// unresolved only when the input's own `file_packs` names the file
+    /// ([`crate::check::CheckContext::foreign_files`]): it runs before this
+    /// is called. Fails, changing nothing, if a value is not a pack id.
     pub fn set_file_packs(&mut self, file_packs: Map<String, String>) -> Result<(), &'static str> {
         if !file_packs
             .values()

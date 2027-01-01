@@ -122,7 +122,14 @@ impl Engine {
             fields(&input["files"]).filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.into()))),
         );
         files.within_limits().map_err(|e| vec![e])?;
-        let (report, pack) = crate::check::check_pack(&files, &CheckContext::from_json(input));
+        // npc 0.39.0: the check leaves another pack's bare banner keys to the host
+        let mut cx = CheckContext::from_json(input);
+        let own = input["pack_id"].as_str().unwrap_or("example.pack");
+        cx.foreign_files = fields(&input["file_packs"])
+            .filter(|(_, v)| v.as_str() != Some(own))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let (report, pack) = crate::check::check_pack(&files, &cx);
         if !report.valid {
             return Err(report.problems);
         }
