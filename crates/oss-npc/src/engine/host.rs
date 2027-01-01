@@ -128,12 +128,14 @@ pub struct WorldOptions {
     /// The pack each pack path belongs to, when the world's pack is several
     /// packs merged: pack path (such as `server/npcs/drone.npc.toml`) to
     /// pack id. A path not in it is `pack_id`'s. An NPC's dialogue keys a
-    /// bare faction and flag by the pack of the NPC's file
+    /// bare faction, flag and title by the pack of the NPC's file
     /// (`server/npcs/<id>.npc.toml`): a standing as `<pack_id>/<faction>`, a
     /// flag bare for `pack_id` and as `<pack_id>/<flag>` for any other pack,
-    /// in the player data the host gives with [`PlayerData`]. An `action`
-    /// event keeps its bare `arg` and names the NPC, so the host keys what
-    /// it mirrors by that NPC's pack.
+    /// and a title bare for `pack_id` and as `<pack_id>:<id>` for any other
+    /// (npc 0.41.0), as that pack's quest grants it, in the player data the
+    /// host gives with [`PlayerData`]. An `action` event keeps its bare `arg`
+    /// and names the NPC, so the host keys what it mirrors by that NPC's
+    /// pack.
     ///
     /// [`PlayerData`]: super::PlayerData
     pub file_packs: BTreeMap<String, String>,

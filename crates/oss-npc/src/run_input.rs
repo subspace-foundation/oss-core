@@ -252,15 +252,14 @@ pub(crate) fn check(inp: &J, quest: bool) -> Result<(), String> {
     {
         return bad("pack_id must be a pack id");
     }
-    // npc 0.36.0: run_quest's file_packs, absent or pack path to pack id
-    if quest
-        && inp.get("file_packs").is_some_and(|f| {
-            !f.as_object().is_some_and(|f| {
-                f.values()
-                    .all(|p| p.as_str().is_some_and(crate::check::fields::is_pack_id))
-            })
+    // file_packs, absent or pack path to pack id: run_quest's since npc
+    // 0.36.0, run_npc's since 0.41.0
+    if inp.get("file_packs").is_some_and(|f| {
+        !f.as_object().is_some_and(|f| {
+            f.values()
+                .all(|p| p.as_str().is_some_and(crate::check::fields::is_pack_id))
         })
-    {
+    }) {
         return bad("file_packs must be an object of pack ids");
     }
     if inp
@@ -700,7 +699,17 @@ mod tests {
             J::Null,
         ] {
             assert!(q("file_packs", bad.clone()).is_err(), "file_packs {bad}");
+            // npc 0.41.0: run_npc's file_packs has the same form
+            assert!(
+                check(&with("file_packs", bad.clone()), false).is_err(),
+                "run_npc file_packs {bad}"
+            );
         }
+        let npc = "server/npcs/diver.npc.toml";
+        assert_eq!(
+            check(&with("file_packs", json!({npc: "example.reef"})), false),
+            Ok(())
+        );
         let world = |set: J| json!([{"tick": 0, "ev": "world", "flag": "f", "set": set}]);
         assert!(q("script", world(json!(1))).is_err());
         assert!(q("script", json!([{"tick": 0, "ev": "world", "flag": 1}])).is_err());
