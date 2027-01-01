@@ -165,6 +165,13 @@ pub struct CheckContext {
     /// reported after any `setting_clash`. [`CheckContext::from_json`] fills
     /// it; a malformed value is left out, as if absent.
     pub input_problems: Vec<Problem>,
+    /// The quest files of another pack than the arena's, in a pack that is
+    /// several packs merged (npc 0.39.0): a bare banner key in one has only
+    /// its form checked, not resolved against this pack's `uses_banners`,
+    /// since the engine grants it as `<pack_id>:<key>` for the host to
+    /// resolve. Empty for a pack checked on its own. `quest::Engine::new`
+    /// fills it from its input's `file_packs`.
+    pub foreign_files: BTreeSet<String>,
 }
 
 impl Default for CheckContext {
@@ -178,6 +185,7 @@ impl Default for CheckContext {
             values: BTreeMap::new(),
             settings_problems: Vec::new(),
             input_problems: Vec::new(),
+            foreign_files: BTreeSet::new(),
         }
     }
 }
@@ -634,6 +642,8 @@ pub(crate) struct Pack {
     pub looks: Option<BTreeSet<String>>,
     pub uses_banners: Option<Vec<String>>,
     pub banner_packs: Option<BTreeMap<String, BTreeSet<String>>>,
+    /// [`CheckContext::foreign_files`] (npc 0.39.0)
+    pub foreign: BTreeSet<String>,
     pub quests: Vec<String>,
     pub npcs: Vec<String>,
     pub loot: Vec<String>,
@@ -674,6 +684,7 @@ impl Pack {
             looks: None,
             uses_banners: None,
             banner_packs: cx.banner_packs.clone(),
+            foreign: cx.foreign_files.clone(),
             quests: stems(&files, "server/quests/", ".quest.toml"),
             npcs: stems(&files, "server/npcs/", ".npc.toml"),
             loot: stems(&files, "server/loot/", ".toml"),

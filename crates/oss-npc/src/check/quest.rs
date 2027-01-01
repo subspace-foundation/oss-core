@@ -631,9 +631,13 @@ fn banner_ref(fl: &mut File, v: &Value, f: &str) -> R<Value> {
     }
     let (s, fs) = (s.to_string(), f.to_string());
     fl.later(move |fl| {
-        let (uses, known) = {
+        let (uses, known, foreign) = {
             let pk = fl.pk();
-            (pk.uses_banners.clone(), pk.banner_packs.clone())
+            (
+                pk.uses_banners.clone(),
+                pk.banner_packs.clone(),
+                pk.foreign.contains(&fl.path),
+            )
         };
         let Some(uses) = uses else {
             return Ok(()); // no valid rewards.toml: nothing to resolve against
@@ -663,7 +667,8 @@ fn banner_ref(fl: &mut File, v: &Value, f: &str) -> R<Value> {
             }
             return Ok(());
         }
-        let Some(known) = known else {
+        // npc 0.39.0: another pack's bare key is that pack's, for the host
+        let Some(known) = known.filter(|_| !foreign) else {
             return Ok(());
         };
         let having: Vec<&String> = uses
