@@ -24,6 +24,10 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 - **`cap::PACK_CUES` (`0x13`)** and `Capabilities::pack_cues`, a flag decoded, encoded and checked in `check_ack` like `level_file_swap`.
 - The vendored extension-packet vectors move to 0.20.0 and the pack-cues vectors are added (subspace-extensions 84745b9): 178 decode, 57 encode, 22 handshake and 26 pack-cues cases, all passing. The unknown-msg case is now `0x22`.
 
+### oss-conformance (npc 0.39.1: more merged-pack banner vectors)
+
+- The vendored npc and quest vectors move to npc 0.39.1 (`vectors::NPC_VECTORS_COMMIT`, subspace-extensions 9b3c072, recorded in `vectors/npc-blobs.txt`). Four new `run_quest` cases check 0.39.0's rule, all passing with no code change: a `title` action's banner in another pack's quest, and three refusals. The refusals are a malformed bare key there (its form is still checked), a full id whose banner pack the merged `uses_banners` lacks, and a file `file_packs` maps to `pack_id` itself (`pack_id`'s own, so not in `CheckContext::foreign_files`). There are 345 `run_quest` cases (was 341), 256 of them accepted; the `run_npc` cases are unchanged apart from their version.
+
 ### oss-npc, oss-conformance (npc 0.39.0: the check leaves another pack's bare banner key to the host)
 
 - **`CheckContext::foreign_files`** (a new field; code that builds `CheckContext` with `..CheckContext::default()` needs nothing): the quest files of another pack than the arena's, in a merged pack. A bare banner key in one has only its form checked (`bad_banner`), not resolved against the merged pack's `uses_banners`, since the engine grants it as `<pack_id>:<key>`. A full `<banner pack>/<key>` is checked as before, and a pack checked on its own is unchanged.
