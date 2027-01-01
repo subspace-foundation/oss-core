@@ -262,7 +262,7 @@ impl Engine {
                     self.grant(pid, "title", "titles", &item)
                 }
                 if let Some(key) = x["banner"].as_str() {
-                    let item = self.banners.get(key).cloned().unwrap_or_else(|| key.into());
+                    let item = self.banner_key(a, key);
                     self.grant(pid, "banner", "banners", &item)
                 }
             }
