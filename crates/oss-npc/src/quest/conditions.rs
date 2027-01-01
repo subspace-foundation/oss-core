@@ -32,9 +32,12 @@ impl Engine {
     /// names is keyed as a flag is, in its `action` event, so the host turns
     /// only that pack's NPCs of the faction. A title or look it grants, and
     /// a title its `title:` condition reads, is bare for the input's
-    /// `pack_id` and `<pack_id>:<id>` for any other pack (npc 0.36.0); a
-    /// banner is a banner pack's, so it is given as it resolves. Fails,
-    /// changing nothing, if a value is not a pack id.
+    /// `pack_id` and `<pack_id>:<id>` for any other pack (npc 0.36.0). A
+    /// banner it grants by a full `<banner pack>/<key>` is given as it is; by
+    /// a bare key, it is resolved among the pack's `uses_banners` for the
+    /// input's `pack_id`, and given as `<pack_id>:<key>` for any other pack,
+    /// for the host to resolve among that pack's `uses_banners` (npc
+    /// 0.38.0). Fails, changing nothing, if a value is not a pack id.
     pub fn set_file_packs(&mut self, file_packs: Map<String, String>) -> Result<(), &'static str> {
         if !file_packs
             .values()
