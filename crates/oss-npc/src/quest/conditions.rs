@@ -79,6 +79,22 @@ impl Engine {
             format!("{pack}:{id}")
         }
     }
+    /// The name of banner `key` that `a`'s quest grants (npc 0.38.0): a full
+    /// `<banner pack>/<key>` as it is; a bare key resolved among the pack's
+    /// `uses_banners` in the input's own pack's quest, else bare; in another
+    /// pack's quest `<pack_id>:<key>`, for the host to resolve among that
+    /// pack's `uses_banners`.
+    pub(super) fn banner_key(&self, a: &Attempt, key: &str) -> String {
+        if key.contains('/') {
+            return key.into();
+        }
+        let pack = self.quest_pack(a);
+        if pack == self.pack {
+            self.banners.get(key).cloned().unwrap_or_else(|| key.into())
+        } else {
+            format!("{pack}:{key}")
+        }
+    }
     /// Evaluate a checked dialogue condition outside an attempt. It has no
     /// quest file, so a bare faction or flag in it is the input's `pack_id`'s
     /// whatever [`Engine::set_file_packs`] says.

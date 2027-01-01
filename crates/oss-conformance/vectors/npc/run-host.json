@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "npc",
-  "spec_version": "0.37.0",
+  "spec_version": "0.38.0",
   "description": "run_npc: host calls (reset, heal, damage, roll_loot), script failures, spawner refusals and the clamps on hits, positions and script shots.",
   "cases": [
     {
@@ -1584,6 +1584,246 @@
               "state": "f",
               "phase": 0,
               "target": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "host-encounter-close-open-file",
+      "description": "set_encounter_open false locks an encounter whose file says late_join = \"open\": a player not engaged hits it until the close, then that player's hit and a damage naming them are blocked, as are those of a player who comes back after the close, and a damage naming no player lands (since 0.37.1).",
+      "section": "host-calls-at-run-time",
+      "op": "run_npc",
+      "input": {
+        "files": {
+          "server/npcs/k.npc.toml": "format = 1\nid = \"k\"\nname = \"K\"\nattitude = \"hostile\"\nflight = \"drone\"\n\n[stats]\nhp = 100000\nship = 3\nspeed = 200\n[behaviour]\ninitial = \"wait\"\nstates = [ { id = \"wait\", kind = \"idle\" } ]\n[encounter]\ntrigger = \"command\"\nreset_after = 30\nlate_join = \"open\"\n"
+        },
+        "players": [
+          {
+            "pid": 1,
+            "name": "Pilot1",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1500,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 2,
+            "name": "Pilot2",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1600,
+                "y": 1500
+              }
+            ]
+          },
+          {
+            "pid": 3,
+            "name": "Pilot3",
+            "track": [
+              {
+                "tick": 0,
+                "x": 1400,
+                "y": 1500
+              }
+            ]
+          }
+        ],
+        "spawns": [
+          {
+            "npc": "k",
+            "at": [
+              1500,
+              1500
+            ]
+          }
+        ],
+        "script": [
+          {
+            "tick": 4,
+            "do": "death",
+            "pid": 2
+          },
+          {
+            "tick": 4,
+            "do": "death",
+            "pid": 3
+          },
+          {
+            "tick": 5,
+            "do": "engage",
+            "npc": 0
+          },
+          {
+            "tick": 6,
+            "do": "respawn",
+            "pid": 2
+          },
+          {
+            "tick": 10,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 20,
+            "do": "set_encounter_open",
+            "npc": 0,
+            "open": false
+          },
+          {
+            "tick": 21,
+            "do": "hit",
+            "pid": 2,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 22,
+            "do": "damage",
+            "npc": 0,
+            "amount": 10,
+            "pid": 2
+          },
+          {
+            "tick": 25,
+            "do": "respawn",
+            "pid": 3
+          },
+          {
+            "tick": 26,
+            "do": "hit",
+            "pid": 3,
+            "npc": 0,
+            "damage": 10
+          },
+          {
+            "tick": 27,
+            "do": "damage",
+            "npc": 0,
+            "amount": 10,
+            "pid": 3
+          },
+          {
+            "tick": 28,
+            "do": "damage",
+            "npc": 0,
+            "amount": 10
+          }
+        ],
+        "ticks": 29
+      },
+      "expect": {
+        "ok": {
+          "events": [
+            {
+              "tick": 0,
+              "ev": "spawn",
+              "npc": 0,
+              "id": "k",
+              "x": 1500,
+              "y": 1500,
+              "hp": 100000
+            },
+            {
+              "tick": 5,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "players": [
+                1
+              ],
+              "lock": [],
+              "announce": ""
+            },
+            {
+              "tick": 5,
+              "ev": "aggro",
+              "npc": 0,
+              "pid": 1
+            },
+            {
+              "tick": 10,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 10,
+              "kind": "hit"
+            },
+            {
+              "tick": 20,
+              "ev": "encounter",
+              "npc": 0,
+              "state": "engaged",
+              "late_join": "locked"
+            },
+            {
+              "tick": 21,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            },
+            {
+              "tick": 22,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 2,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked",
+              "by": "host"
+            },
+            {
+              "tick": 26,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 3,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked"
+            },
+            {
+              "tick": 27,
+              "ev": "hit",
+              "npc": 0,
+              "pid": 3,
+              "part": null,
+              "amount": 0,
+              "kind": "blocked",
+              "by": "host"
+            },
+            {
+              "tick": 28,
+              "ev": "hit",
+              "npc": 0,
+              "pid": null,
+              "part": null,
+              "amount": 10,
+              "kind": "hit",
+              "by": "host"
+            }
+          ],
+          "npcs": [
+            {
+              "npc": 0,
+              "id": "k",
+              "alive": true,
+              "x": 1500,
+              "y": 1500,
+              "hp": 99980,
+              "hp_max": 100000,
+              "state": "wait",
+              "phase": 0,
+              "target": 1
             }
           ]
         }
