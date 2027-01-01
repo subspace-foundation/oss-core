@@ -132,9 +132,10 @@ pub struct WorldOptions {
     /// (`server/npcs/<id>.npc.toml`): a standing as `<pack_id>/<faction>`, a
     /// flag bare for `pack_id` and as `<pack_id>/<flag>` for any other pack,
     /// and a title bare for `pack_id` and as `<pack_id>:<id>` for any other
-    /// (npc 0.41.0), as that pack's quest grants it, in the player data the host gives with [`PlayerData`]. An `action`
-    /// event keeps its bare `arg` and names the NPC, so the host keys what
-    /// it mirrors by that NPC's pack.
+    /// (npc 0.41.0), as that pack's quest grants it, in the player data the
+    /// host gives with [`PlayerData`]. An `action` event keeps its bare `arg`
+    /// and names the NPC, so the host keys what it mirrors by that NPC's
+    /// pack.
     ///
     /// [`PlayerData`]: super::PlayerData
     pub file_packs: BTreeMap<String, String>,
