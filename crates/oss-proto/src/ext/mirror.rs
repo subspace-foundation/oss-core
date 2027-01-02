@@ -154,17 +154,28 @@ pub fn location_for<'a>(
 /// A server's view of one client and one required pack it sent to a mirror,
 /// for arena entry: whether it counts the pack as held, and whether the
 /// mirror hold still has it wait rather than refuse entry.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct MirrorHold {
+    sha256: [u8; 32],
     held: bool,
     location_at: Option<u64>,
     fell_back: bool,
 }
 
 impl MirrorHold {
-    /// A pack not yet sent anywhere.
-    pub fn new() -> Self {
-        Self::default()
+    /// The pack whose archive hash is `sha256`, not yet sent anywhere.
+    pub fn new(sha256: [u8; 32]) -> Self {
+        Self {
+            sha256,
+            held: false,
+            location_at: None,
+            fell_back: false,
+        }
+    }
+
+    /// The hash of the pack this hold is for.
+    pub fn sha256(&self) -> &[u8; 32] {
+        &self.sha256
     }
 
     /// The server sent `PACK_LOCATION` at `at` (seconds): the hold
@@ -179,16 +190,19 @@ impl MirrorHold {
         self.held = true;
     }
 
-    /// A message from the client about hash `sha256`, with `granted` whether
-    /// the client was granted `pack_http`. `PACK_HAVE` counts only after a
-    /// `PACK_LOCATION`; the fallback request ends the hold.
-    pub fn received(&mut self, granted: bool, sha256: &[u8; 32], message: &Message) {
+    /// A message from the client, with `granted` whether the client was
+    /// granted `pack_http`. Only one about this hold's pack counts:
+    /// `PACK_HAVE`, after a `PACK_LOCATION`, holds it, and the fallback
+    /// request ends the hold.
+    pub fn received(&mut self, granted: bool, message: &Message) {
         if !granted || self.location_at.is_none() {
             return;
         }
         match message {
-            Message::PackHave { sha256: s } if s == sha256 => self.held = true,
-            Message::PackWantNoLocation { sha256: s } if s == sha256 => self.fell_back = true,
+            Message::PackHave { sha256 } if *sha256 == self.sha256 => self.held = true,
+            Message::PackWantNoLocation { sha256 } if *sha256 == self.sha256 => {
+                self.fell_back = true;
+            }
             _ => {}
         }
     }
@@ -256,15 +270,15 @@ mod tests {
 
     #[test]
     fn the_hold_counts_from_the_last_location() {
-        let mut h = MirrorHold::new();
+        let mut h = MirrorHold::new([1; 32]);
         assert!(!h.waiting(0));
         h.sent_location(20);
         assert!(h.waiting(169) && !h.waiting(170));
         h.sent_location(100);
         assert!(h.waiting(249));
-        h.received(true, &[1; 32], &Message::PackHave { sha256: [2; 32] });
+        h.received(true, &Message::PackHave { sha256: [2; 32] });
         assert!(!h.held());
-        h.received(true, &[1; 32], &Message::PackHave { sha256: [1; 32] });
+        h.received(true, &Message::PackHave { sha256: [1; 32] });
         assert!(h.held() && !h.waiting(101));
     }
 }

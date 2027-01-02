@@ -4,6 +4,11 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (`MirrorHold` takes its pack's hash)
+
+- **Breaking:** `ext::mirror::MirrorHold::new(sha256)` takes the hash of the pack it tracks, and `received(granted, message)` no longer takes one, so a caller cannot check a message against the wrong pack. `MirrorHold::sha256()` gives it back. `MirrorHold` no longer implements `Default`. Nothing outside oss-core used it yet.
+- **A hazard for servers granting `pack_http`:** the fallback request decodes as `Message::PackWantNoLocation`, not `PackWant`. A `match` on `Message` whose `PackWant` arm is followed by a wildcard drops it silently, and the client that fell back then never gets its pack. Handle both variants wherever `PACK_WANT` is answered.
+
 ### oss-proto (extension-packet 0.21.0: pack mirrors, `PACK_LOCATION` and `PACK_HAVE`)
 
 **Breaking for code that builds `ext::Capabilities` field by field:** it gains `pack_http: bool`. oss-server and oss-client build it that way in places, so whichever change first moves either repo past this commit adds `pack_http: false`, or its own grant logic (oss-server#743, oss-client#25). Code that uses `..Default::default()` needs nothing. `Message::PackWant` is unchanged: the fallback request is its own variant, so existing `PackWant { sha256 }` patterns and constructions keep compiling; a `match` on `Message` already needs a wildcard arm (`#[non_exhaustive]`).

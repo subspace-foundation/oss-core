@@ -1095,7 +1095,7 @@ fn tile_apply(input: &Value) -> Value {
 
 // ---- running a file ----
 
-/// Runs one op, returning the spec's result object or error name.
+/// SHA-256, for the pack mirror cases' bodies.
 fn sha256(b: &[u8]) -> [u8; 32] {
     Sha256::digest(b).into()
 }
@@ -1154,8 +1154,7 @@ fn pack_location_op(input: &Value) -> Value {
 /// The `mirror_hold` operation, by [`MirrorHold`].
 fn mirror_hold_op(input: &Value) -> Value {
     let granted = input["granted"].as_bool().unwrap();
-    let want = sha(&input["sha256_hex"]);
-    let mut hold = MirrorHold::new();
+    let mut hold = MirrorHold::new(sha(&input["sha256_hex"]));
     for step in input["steps"].as_array().unwrap() {
         match step.get("sent").map(|v| v.as_str().unwrap()) {
             Some("pack_location") => hold.sent_location(num(&step["at"])),
@@ -1165,7 +1164,7 @@ fn mirror_hold_op(input: &Value) -> Value {
                 if let Ok(f) =
                     Frame::decode(&hex(step["frame_hex"].as_str().unwrap()), Via::DATAGRAM)
                 {
-                    hold.received(granted, &want, &f.message);
+                    hold.received(granted, &f.message);
                 }
             }
         }
@@ -1174,6 +1173,7 @@ fn mirror_hold_op(input: &Value) -> Value {
     json!({ "held": hold.held(), "waiting": hold.waiting(now) })
 }
 
+/// Runs one op, returning the spec's result object or error name.
 fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
     let bytes = |k: &str| hex(input[k].as_str().unwrap());
     Ok(match (spec, op) {
