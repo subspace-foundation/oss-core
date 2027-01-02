@@ -1,5 +1,5 @@
 //! Pack mirrors (`pack_http`, extension-packet 0.21.0): the rules a client
-//! and a server both apply to a [`PackLocation`](super::PackLocation).
+//! and a server both apply to a [`PackLocation`].
 //!
 //! A zone granted `pack_http` may answer `PACK_WANT` with `PACK_LOCATION`,
 //! sending the client to fetch the archive over HTTPS. The client checks the
