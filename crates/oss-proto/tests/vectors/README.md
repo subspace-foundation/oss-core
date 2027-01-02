@@ -69,6 +69,11 @@ from a newer commit and change the commit above and the counts in the test.
   0.20.0 (capability `pack_cues` and `msg` `0x21` `CUE`; the unknown-msg case
   moved from `0x21` to `0x22`) are from
   `84745b94a9d63fc0a69fd6e06b8a9bbd9ec937d8`.
+  `decode.json`, `encode.json` and `handshake.json` at `extension-packet`
+  0.21.0 (capability `pack_http`, `msg` `0x22` `PACK_LOCATION` and `0x23`
+  `PACK_HAVE`, `PACK_WANT`'s `want_flags`; the unknown-msg case moved from
+  `0x22` to `0x24`), and the new `pack-location.json` and
+  `mirror-hold.json`, are from `c760ce7d66e89b878309028c0a126b88b0dd3b30`.
 - `banners/messages.json`, `assemble.json`, `frame-at.json`: the `banners`
   0.1.0 (draft) bodies, assembling a sequence from its parts, and the frame
   shown at a time, from the same commit `b1b4d67`.

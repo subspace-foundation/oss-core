@@ -13,6 +13,7 @@ use oss_proto::ext::bots::{
 use oss_proto::ext::commands::{self, CmdList, CommandEntry, targets};
 use oss_proto::ext::compress;
 use oss_proto::ext::cues::{Cue, CueKind, CueOp};
+use oss_proto::ext::mirror::{self, Fetch, MirrorHold, RedirectRule};
 use oss_proto::ext::pos::{PosExt, PosRecord};
 use oss_proto::ext::rate::Thinner;
 use oss_proto::ext::settings::{
@@ -26,11 +27,12 @@ use oss_proto::ext::tile::{Overlay, TileChange, TileLayer};
 use oss_proto::ext::voice::{self, Code, PhraseTable, Scope, VoiceMessage};
 use oss_proto::ext::{
     AckPack, Capabilities, Caps, CapsAck, ExtError, Frame, HudPolicy, LevelFile, LevelFileAction,
-    Message, PackEntry, PackList, PackListAdd, PackListBuilder, PackSignature, ShipSprite,
-    ShipVisual, StaffEntry, StaffLevels, StaffList, Via, check_ack, compression, hud_policy,
-    personal_scope, split_staff_levels, staff_tag, transport, transport_limits,
+    Message, PackEntry, PackList, PackListAdd, PackListBuilder, PackLocation, PackSignature,
+    ShipSprite, ShipVisual, StaffEntry, StaffLevels, StaffList, Via, check_ack, compression,
+    hud_policy, personal_scope, split_staff_levels, staff_tag, transport, transport_limits,
 };
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 
 fn hex(s: &str) -> Vec<u8> {
     assert!(s.len().is_multiple_of(2), "odd hex {s:?}");
@@ -95,6 +97,7 @@ fn caps_json(c: &Capabilities) -> Value {
         (c.staff_levels, "staff_levels"),
         (c.level_file_swap, "level_file_swap"),
         (c.pack_cues, "pack_cues"),
+        (c.pack_http, "pack_http"),
     ] {
         if on {
             m.insert(name.into(), json!(true));
@@ -146,6 +149,7 @@ fn caps_from(v: &Value) -> Capabilities {
                 "staff_levels",
                 "level_file_swap",
                 "pack_cues",
+                "pack_http",
             ]
             .contains(&k.as_str()),
             "unknown capability {k}"
@@ -177,6 +181,7 @@ fn caps_from(v: &Value) -> Capabilities {
         staff_levels: flag("staff_levels"),
         level_file_swap: flag("level_file_swap"),
         pack_cues: flag("pack_cues"),
+        pack_http: flag("pack_http"),
     }
 }
 
@@ -337,6 +342,15 @@ fn frame_json(f: &Frame) -> Value {
             json!({ "packs": ack_packs_json(&l.packs) }),
         ),
         Message::PackWant { sha256 } => ("pack_want", json!({ "sha256_hex": to_hex(sha256) })),
+        Message::PackWantNoLocation { sha256 } => (
+            "pack_want",
+            json!({ "sha256_hex": to_hex(sha256), "no_location": true }),
+        ),
+        Message::PackHave { sha256 } => ("pack_have", json!({ "sha256_hex": to_hex(sha256) })),
+        Message::PackLocation(l) => (
+            "pack_location",
+            json!({ "sha256_hex": to_hex(&l.sha256), "size": l.size, "url": l.url }),
+        ),
         Message::PackBlob { sha256, zip } => (
             "pack_blob",
             json!({ "sha256_hex": to_hex(sha256), "zip_hex": to_hex(zip) }),
@@ -469,9 +483,22 @@ fn frame_from(v: &Value) -> Frame {
         "pack_list_add" => Message::PackListAdd(PackListAdd {
             packs: ack_packs_from(&b["packs"]),
         }),
+        "pack_want" if b.get("no_location").is_some_and(|v| v.as_bool().unwrap()) => {
+            Message::PackWantNoLocation {
+                sha256: sha(&b["sha256_hex"]),
+            }
+        }
         "pack_want" => Message::PackWant {
             sha256: sha(&b["sha256_hex"]),
         },
+        "pack_have" => Message::PackHave {
+            sha256: sha(&b["sha256_hex"]),
+        },
+        "pack_location" => Message::PackLocation(PackLocation {
+            sha256: sha(&b["sha256_hex"]),
+            size: num(&b["size"]),
+            url: b["url"].as_str().unwrap().into(),
+        }),
         "pack_blob" => Message::PackBlob {
             sha256: sha(&b["sha256_hex"]),
             zip: hex(b["zip_hex"].as_str().unwrap()),
@@ -1069,6 +1096,84 @@ fn tile_apply(input: &Value) -> Value {
 // ---- running a file ----
 
 /// Runs one op, returning the spec's result object or error name.
+fn sha256(b: &[u8]) -> [u8; 32] {
+    Sha256::digest(b).into()
+}
+
+/// The `pack_location` operation, by [`mirror::location_for`] and
+/// [`mirror::fetch_succeeds`].
+fn pack_location_op(input: &Value) -> Value {
+    let want = Frame::decode(&hex(input["want_hex"].as_str().unwrap()), Via::DATAGRAM)
+        .expect("want_hex is a PACK_WANT");
+    let (want_sha, no_location) = match want.message {
+        Message::PackWant { sha256 } => (sha256, false),
+        Message::PackWantNoLocation { sha256 } => (sha256, true),
+        other => panic!("want_hex is not a PACK_WANT: {other:?}"),
+    };
+    let ignore = json!({ "action": "ignore" });
+    let Ok(frame) = Frame::decode(&hex(input["frame_hex"].as_str().unwrap()), Via::DATAGRAM) else {
+        return ignore;
+    };
+    let granted = input["granted"].as_bool().unwrap();
+    let Some(loc) = mirror::location_for(granted, &want_sha, no_location, &frame.message) else {
+        return ignore;
+    };
+    let Some(fetch) = input.get("fetch") else {
+        return json!({ "action": "fetch", "url": loc.url, "size": loc.size });
+    };
+    let rule = match input
+        .get("client")
+        .map_or("native", |v| v.as_str().unwrap())
+    {
+        "native" => RedirectRule::Native,
+        "browser" => RedirectRule::Browser,
+        "no_redirects" => RedirectRule::Refuse,
+        other => panic!("unknown client {other}"),
+    };
+    let redirects: Vec<&str> = fetch["redirects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r.as_str().unwrap())
+        .collect();
+    let body = hex(fetch["body_hex"].as_str().unwrap());
+    let f = Fetch {
+        redirects: &redirects,
+        status: (!fetch["status"].is_null()).then(|| num(&fetch["status"])),
+        body: &body,
+    };
+    if mirror::fetch_succeeds(loc, rule, &f, sha256) {
+        let have = Frame::control(Message::PackHave { sha256: loc.sha256 });
+        json!({ "action": "store", "have_hex": to_hex(&have.encode(Via::DATAGRAM).unwrap()) })
+    } else {
+        let again = Frame::control(Message::PackWantNoLocation { sha256: loc.sha256 });
+        json!({ "action": "fall_back", "want_hex": to_hex(&again.encode(Via::DATAGRAM).unwrap()) })
+    }
+}
+
+/// The `mirror_hold` operation, by [`MirrorHold`].
+fn mirror_hold_op(input: &Value) -> Value {
+    let granted = input["granted"].as_bool().unwrap();
+    let want = sha(&input["sha256_hex"]);
+    let mut hold = MirrorHold::new();
+    for step in input["steps"].as_array().unwrap() {
+        match step.get("sent").map(|v| v.as_str().unwrap()) {
+            Some("pack_location") => hold.sent_location(num(&step["at"])),
+            Some("pack_blob") => hold.sent_blob(),
+            Some(other) => panic!("unknown sent {other}"),
+            None => {
+                if let Ok(f) =
+                    Frame::decode(&hex(step["frame_hex"].as_str().unwrap()), Via::DATAGRAM)
+                {
+                    hold.received(granted, &want, &f.message);
+                }
+            }
+        }
+    }
+    let now: u64 = num(&input["at"]);
+    json!({ "held": hold.held(), "waiting": hold.waiting(now) })
+}
+
 fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
     let bytes = |k: &str| hex(input[k].as_str().unwrap());
     Ok(match (spec, op) {
@@ -1106,6 +1211,8 @@ fn run(spec: &str, op: &str, input: &Value) -> Result<Value, ExtError> {
                 "reliable_window": l.reliable_window,
             })
         }
+        ("extension-packet", "pack_location") => pack_location_op(input),
+        ("extension-packet", "mirror_hold") => mirror_hold_op(input),
         ("extension-packet", "hud_policy") => {
             let frames = input["frames"]
                 .as_array()
@@ -1493,7 +1600,7 @@ fn run_file(text: &str, spec: &str) -> usize {
     let minors: &[&str] = match spec {
         "extension-packet" => &[
             "0.3.", "0.4.", "0.5.", "0.6.", "0.7.", "0.8.", "0.9.", "0.10.", "0.11.", "0.12.",
-            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.", "0.19.", "0.20.",
+            "0.13.", "0.14.", "0.15.", "0.16.", "0.17.", "0.18.", "0.19.", "0.20.", "0.21.",
         ],
         "voice-menu" => &["0.1.", "0.2."],
         "shop" => &["0.1.", "0.2.", "0.3."],
@@ -1600,7 +1707,7 @@ fn hud_policy_datagrams() {
         hex("40011e00ffff040000ff0301")
     );
     assert_eq!(
-        Frame::decode(&hex("40012200ffff0000"), Via::DATAGRAM)
+        Frame::decode(&hex("40012400ffff0000"), Via::DATAGRAM)
             .unwrap_err()
             .code(),
         "unknown_msg"
@@ -1734,7 +1841,9 @@ fn extension_packet_decode() {
     );
     // 0.20.0 added 5: CUE on a pack and on control, and pack_cues in CAPS
     // and CAPS_ACK.
-    assert_eq!(n, 178);
+    // 0.21.0 added 34: PACK_LOCATION, PACK_HAVE, want_flags, and pack_http in
+    // CAPS and CAPS_ACK.
+    assert_eq!(n, 212);
 }
 
 #[test]
@@ -1753,7 +1862,9 @@ fn extension_packet_encode() {
         "extension-packet",
     );
     // 0.20.0 added 1: pack_cues in CAPS.
-    assert_eq!(n, 57);
+    // 0.21.0 added 5: PACK_WANT with no_location, PACK_LOCATION (and a refused
+    // URL), PACK_HAVE, and pack_http in CAPS.
+    assert_eq!(n, 62);
 }
 
 #[test]
@@ -1763,7 +1874,29 @@ fn extension_packet_handshake() {
         "extension-packet",
     );
     // 0.20.0 added 2: pack_cues granted, and not offered.
-    assert_eq!(n, 22);
+    // 0.21.0 added 2: pack_http granted, and not offered.
+    assert_eq!(n, 24);
+}
+
+#[test]
+fn extension_packet_pack_location() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/pack-location.json"),
+        "extension-packet",
+    );
+    // 0.21.0: what a client does with a frame after its PACK_WANT, and with
+    // its fetch of the mirror URL.
+    assert_eq!(n, 24);
+}
+
+#[test]
+fn extension_packet_mirror_hold() {
+    let n = run_file(
+        include_str!("vectors/extensions/extension-packet/mirror-hold.json"),
+        "extension-packet",
+    );
+    // 0.21.0: the server counting a mirrored pack for arena entry.
+    assert_eq!(n, 11);
 }
 
 #[test]

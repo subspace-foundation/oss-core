@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.20.0",
+  "spec_version": "0.21.0",
   "description": "Decoding extension frames: every message, and the frames a receiver must refuse.",
   "cases": [
     {
@@ -2197,12 +2197,12 @@
       ]
     },
     {
-      "id": "decode-unknown-msg-0x22",
-      "description": "msg 0x22 is not assigned.",
+      "id": "decode-unknown-msg-0x24",
+      "description": "msg 0x24 is not assigned.",
       "section": "unknown-proto-and-msg",
       "op": "decode",
       "input": {
-        "bytes_hex": "40012200ffff0000",
+        "bytes_hex": "40012400ffff0000",
         "via": "datagram"
       },
       "expect": {
@@ -3523,6 +3523,630 @@
             "ext_protocol": 1,
             "caps": {
               "pack_cues": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-want-no-location",
+      "description": "PACK_WANT with want_flags bit 0: the fallback request after a failed mirror fetch.",
+      "section": "pack_want-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010300ffff2100111111111111111111111111111111111111111111111111111111111111111101",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_want",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "no_location": true
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-want-flags-zero",
+      "description": "PACK_WANT with want_flags 0 reads as a request without it.",
+      "section": "pack_want-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010300ffff2100111111111111111111111111111111111111111111111111111111111111111100",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_want",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-want-reserved-bits",
+      "description": "Reserved want_flags bits are ignored; bit 0 still counts.",
+      "section": "pack_want-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010300ffff21001111111111111111111111111111111111111111111111111111111111111111ff",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_want",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "no_location": true
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-want-reserved-only",
+      "description": "want_flags with only reserved bits set reads as a request without the no-location bit.",
+      "section": "pack_want-c2s-0x03",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010300ffff2100111111111111111111111111111111111111111111111111111111111111111102",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_want",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-location",
+      "description": "PACK_LOCATION: the example on the page.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_location",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 6,
+            "url": "https://mirror.example.org/p/a.zip"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-location-port-query",
+      "description": "A mirror URL with a port, upper-case host letters, a query and percent-encoding.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff5d00111111111111111111111111111111111111111111111111111111111111111100004000370068747470733a2f2f4d6972726f722d322e6578616d706c652e6f72673a383434332f7061636b732f612e7a69703f763d3126783d253230",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_location",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 4194304,
+            "url": "https://Mirror-2.example.org:8443/packs/a.zip?v=1&x=%20"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-location-url-400",
+      "description": "A mirror URL of 400 bytes, the longest allowed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffffb601111111111111111111111111111111111111111111111111111111111111111101000000900168747470733a2f2f6d6972726f722e6578616d706c652e6f72672f61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_location",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 1,
+            "url": "https://mirror.example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-location-size-zero",
+      "description": "size 0 is malformed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111100000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-size-over-limit",
+      "description": "size 4194305, past the pack format archive limit, is malformed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111101004000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-short",
+      "description": "url_len 8 is malformed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff2e00111111111111111111111111111111111111111111111111111111111111111106000000080068747470733a2f2f",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-401",
+      "description": "url_len 401 is malformed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffffb701111111111111111111111111111111111111111111111111111111111111111106000000910168747470733a2f2f6d6972726f722e6578616d706c652e6f72672f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-http",
+      "description": "A mirror URL must start with https://.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff47001111111111111111111111111111111111111111111111111111111111111111060000002100687474703a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-upper-scheme",
+      "description": "The scheme must be lower case.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111106000000220048545450533a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-userinfo",
+      "description": "Credentials before the host are malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff50001111111111111111111111111111111111111111111111111111111111111111060000002a0068747470733a2f2f757365723a7077406d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-fragment",
+      "description": "A fragment is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4a00111111111111111111111111111111111111111111111111111111111111111106000000240068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a69702378",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-space",
+      "description": "A space byte is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4a00111111111111111111111111111111111111111111111111111111111111111106000000240068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f6120622e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-non-ascii",
+      "description": "A byte past 0x7E is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702fe92e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-no-host",
+      "description": "An empty authority is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff3600111111111111111111111111111111111111111111111111111111111111111106000000100068747470733a2f2f2f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-port-zero",
+      "description": "Port 0 is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff44001111111111111111111111111111111111111111111111111111111111111111060000001e0068747470733a2f2f6d6972726f722e6578616d706c652e6f72673a302f61",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-port-leading-zero",
+      "description": "A port with a leading zero is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4700111111111111111111111111111111111111111111111111111111111111111106000000210068747470733a2f2f6d6972726f722e6578616d706c652e6f72673a303434332f61",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-port-too-big",
+      "description": "Port 65536 is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72673a36353533362f61",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-port-empty",
+      "description": "A colon with no port is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff43001111111111111111111111111111111111111111111111111111111111111111060000001d0068747470733a2f2f6d6972726f722e6578616d706c652e6f72673a2f61",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-host-underscore",
+      "description": "A host byte outside letters, digits, dot and hyphen is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff44001111111111111111111111111111111111111111111111111111111111111111060000001e0068747470733a2f2f6d6972726f725f312e6578616d706c652e6f72672f61",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-url-host-too-long",
+      "description": "A host of 254 bytes is malformed.",
+      "section": "mirror-urls",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff2d01111111111111111111111111111111111111111111111111111111111111111106000000070168747470733a2f2f616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161612e6f72672f",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "decode-pack-location-truncated",
+      "description": "A url shorter than url_len is truncated.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4300111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-location-truncated-size",
+      "description": "A body that ends inside size is truncated.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff220011111111111111111111111111111111111111111111111111111111111111110600",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-location-on-pack-idx",
+      "description": "PACK_LOCATION is a control message: on pack_idx 0 it is bad_pack_idx.",
+      "section": "pack_location-s2c-0x22",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "4001220000004800111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-location-extra-bytes",
+      "description": "Bytes after url are ignored, for a later minor version.",
+      "section": "message-bodies",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012200ffff4a00111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970abcd",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_location",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 6,
+            "url": "https://mirror.example.org/p/a.zip"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-have",
+      "description": "PACK_HAVE: the client holds a pack it fetched from a mirror.",
+      "section": "pack_have-c2s-0x23",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012300ffff20001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "pack_have",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-pack-have-truncated",
+      "description": "A PACK_HAVE with 31 bytes of hash is truncated.",
+      "section": "pack_have-c2s-0x23",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012300ffff1f0011111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "truncated"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-pack-have-on-pack-idx",
+      "description": "PACK_HAVE is a control message: on pack_idx 0 it is bad_pack_idx.",
+      "section": "pack_have-c2s-0x23",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40012300000020001111111111111111111111111111111111111111111111111111111111111111",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "bad_pack_idx"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-pack-http",
+      "description": "Since 0.21.0: CAPS offering pack_http (0x14), which takes no value.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff0600010101140000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_http": true
+            },
+            "packs": []
+          }
+        }
+      }
+    },
+    {
+      "id": "decode-caps-pack-http-with-value",
+      "description": "Since 0.21.0: pack_http with a value is malformed.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010100ffff070001010114010000",
+        "via": "datagram"
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "decode-caps-ack-pack-http",
+      "description": "Since 0.21.0: CAPS_ACK granting pack_http.",
+      "section": "capabilities",
+      "op": "decode",
+      "input": {
+        "bytes_hex": "40010200ffff05000101140000",
+        "via": "datagram"
+      },
+      "expect": {
+        "ok": {
+          "msg": "caps_ack",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "caps": {
+              "pack_http": true
             },
             "packs": []
           }

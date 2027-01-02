@@ -1,0 +1,611 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.21.0",
+  "description": "PACK_LOCATION (0.21.0): what a client does with a frame after its PACK_WANT and, when given, with its fetch of the mirror URL.",
+  "cases": [
+    {
+      "id": "pack-location-fetch",
+      "description": "A granted client with the request waiting fetches the URL.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970"
+      },
+      "expect": {
+        "ok": {
+          "action": "fetch",
+          "url": "https://mirror.example.org/p/a.zip",
+          "size": 22
+        }
+      }
+    },
+    {
+      "id": "pack-location-not-granted",
+      "description": "Without pack_http the frame is ignored and the request goes on waiting.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": false,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970"
+      },
+      "expect": {
+        "ok": {
+          "action": "ignore"
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-location-other-hash",
+      "description": "A PACK_LOCATION for a hash the client did not ask for is ignored.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20002222222222222222222222222222222222222222222222222222222222222222",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970"
+      },
+      "expect": {
+        "ok": {
+          "action": "ignore"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-after-no-location",
+      "description": "A PACK_LOCATION answering the no-location request is ignored.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970"
+      },
+      "expect": {
+        "ok": {
+          "action": "ignore"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-malformed",
+      "description": "A PACK_LOCATION whose URL breaks the rules does not decode and is ignored.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff47008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85160000002100687474703a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970"
+      },
+      "expect": {
+        "ok": {
+          "action": "ignore"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-other-frame",
+      "description": "A frame other than PACK_LOCATION changes nothing here.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40010500ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+      },
+      "expect": {
+        "ok": {
+          "action": "ignore"
+        }
+      }
+    },
+    {
+      "id": "pack-location-store",
+      "description": "A fetch with status 200, the right length and the right hash succeeds.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "store",
+          "have_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+        }
+      }
+    },
+    {
+      "id": "pack-location-three-redirects",
+      "description": "Three redirects to valid https URLs are followed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "native",
+        "fetch": {
+          "redirects": [
+            "https://cdn1.example.net/a.zip",
+            "https://cdn2.example.net/a.zip",
+            "https://cdn3.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "store",
+          "have_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+        }
+      }
+    },
+    {
+      "id": "pack-location-redirect-2048",
+      "description": "A redirect URL may be up to 2048 bytes.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "native",
+        "fetch": {
+          "redirects": [
+            "https://cdn.example.net/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "store",
+          "have_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+        }
+      }
+    },
+    {
+      "id": "pack-location-redirect-2049",
+      "description": "A redirect URL of 2049 bytes fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "native",
+        "fetch": {
+          "redirects": [
+            "https://cdn.example.net/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-four-redirects",
+      "description": "A fourth redirect fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "native",
+        "fetch": {
+          "redirects": [
+            "https://cdn1.example.net/a.zip",
+            "https://cdn2.example.net/a.zip",
+            "https://cdn3.example.net/a.zip",
+            "https://cdn4.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-redirect-http",
+      "description": "A redirect to http fails the fetch, whatever came after it.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "native",
+        "fetch": {
+          "redirects": [
+            "http://cdn.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-redirect-userinfo",
+      "description": "A redirect carrying credentials fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "native",
+        "fetch": {
+          "redirects": [
+            "https://u:p@cdn.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-status-404",
+      "description": "Any status other than 200 fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": 404,
+          "body_hex": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-location-status-206",
+      "description": "A lone partial response is not a whole archive: the fetch fails.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": 206,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-location-no-response",
+      "description": "A fetch that got no response (TLS, network, browser refusal, or given up) fails.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": null,
+          "body_hex": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-location-short-body",
+      "description": "A body shorter than size fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": 200,
+          "body_hex": "504b05060000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-location-long-body",
+      "description": "A body longer than size fails the fetch, even if its first size bytes are right.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": 200,
+          "body_hex": "504b050600000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-wrong-hash",
+      "description": "A body of the right length with another hash fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "fetch": {
+          "redirects": [],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000001"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-browser-many-redirects",
+      "description": "A browser client follows redirects by the browser's rules: four, with an https final URL, succeed.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "browser",
+        "fetch": {
+          "redirects": [
+            "https://cdn1.example.net/a.zip",
+            "https://cdn2.example.net/a.zip",
+            "https://cdn3.example.net/a.zip",
+            "https://cdn4.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "store",
+          "have_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+        }
+      },
+      "tags": [
+        "browser"
+      ]
+    },
+    {
+      "id": "pack-location-browser-final-checked",
+      "description": "A browser client checks only the final URL: an http hop it cannot see does not count.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "browser",
+        "fetch": {
+          "redirects": [
+            "http://cdn.example.net/a.zip",
+            "https://cdn.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "store",
+          "have_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+        }
+      },
+      "tags": [
+        "browser"
+      ]
+    },
+    {
+      "id": "pack-location-browser-final-http",
+      "description": "A browser client whose final URL is http fails the fetch.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "browser",
+        "fetch": {
+          "redirects": [
+            "http://cdn.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "browser",
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "pack-location-no-redirects-refused",
+      "description": "A client that refuses every redirect fails the fetch on the first one.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "no_redirects",
+        "fetch": {
+          "redirects": [
+            "https://cdn1.example.net/a.zip"
+          ],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "fall_back",
+          "want_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+        }
+      },
+      "tags": [
+        "browser",
+        "negative"
+      ]
+    },
+    {
+      "id": "pack-location-no-redirects-direct",
+      "description": "A client that refuses redirects still succeeds without one.",
+      "section": "pack_location-s2c-0x22",
+      "op": "pack_location",
+      "input": {
+        "granted": true,
+        "want_hex": "40010300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "frame_hex": "40012200ffff48008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8516000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970",
+        "client": "no_redirects",
+        "fetch": {
+          "redirects": [],
+          "status": 200,
+          "body_hex": "504b0506000000000000000000000000000000000000"
+        }
+      },
+      "expect": {
+        "ok": {
+          "action": "store",
+          "have_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+        }
+      },
+      "tags": [
+        "browser"
+      ]
+    }
+  ]
+}
