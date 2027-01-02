@@ -4,6 +4,17 @@ For consumers of `oss-core` (oss-server, oss-client, bots, tools). Newest first.
 
 ## Unreleased
 
+### oss-proto (extension-packet 0.21.0: pack mirrors, `PACK_LOCATION` and `PACK_HAVE`)
+
+**Breaking for code that builds `ext::Capabilities` field by field:** it gains `pack_http: bool`. oss-server and oss-client build it that way in places, so whichever change first moves either repo past this commit adds `pack_http: false`, or its own grant logic (oss-server#743, oss-client#25). Code that uses `..Default::default()` needs nothing. `Message::PackWant` is unchanged: the fallback request is its own variant, so existing `PackWant { sha256 }` patterns and constructions keep compiling; a `match` on `Message` already needs a wildcard arm (`#[non_exhaustive]`).
+
+- **`cap::PACK_HTTP` (`0x14`)** and `Capabilities::pack_http`, a flag decoded, encoded and checked in `check_ack` like `pack_cues`.
+- **`msg::PACK_LOCATION` (`0x22`)** and `Message::PackLocation(PackLocation { sha256, size, url })`: `size` 1–4194304 and `url` 9–400 bytes passing the mirror URL rules, each field checked as it is read; anything else is `Malformed`, both ways.
+- **`msg::PACK_HAVE` (`0x23`)** and `Message::PackHave { sha256 }`.
+- **`Message::PackWantNoLocation { sha256 }`**: `PACK_WANT` with `want_flags` bit 0. A `want_flags` byte with only reserved bits decodes as `PackWant`.
+- **`ext::mirror`**: `url_ok` (the mirror URL rules, with `URL_MAX` 400 or `REDIRECT_URL_MAX` 2048), `fetch_succeeds` (redirects by `RedirectRule::Native`, `Browser` or `Refuse`, status 200, length and hash; the caller passes its SHA-256), `location_for` (whether a frame is a `PACK_LOCATION` the client acts on), and `MirrorHold`, a server's record of one client and one mirrored pack for arena entry. The constants `MAX_REDIRECTS` (3), `MAX_SIZE`, `FETCH_LIMIT_S` (120), `MIRROR_HOLD_S` (150) and `STALL_MIN_S` (30) are the page's. Nothing here does I/O.
+- The vendored extension-packet vectors move to 0.21.0 (subspace-extensions c760ce7): 212 decode, 62 encode, 24 handshake, and the new `pack-location.json` (24) and `mirror-hold.json` (11), all passing; the last two run through `ext::mirror`. The unknown-msg case is now `0x24`, and so is `hud_policy_datagrams`' inline copy. `sha2` is a dev-dependency of oss-proto, for those cases' hashes.
+
 ### oss-npc, oss-conformance (npc 0.41.0: merged packs for NPCs)
 
 - **`run_npc` takes `file_packs`** (pack path to pack id), as `run_quest` has since npc 0.36.0. `World::from_json` passes it to `WorldOptions::file_packs`, and a `file_packs` that is not an object of pack ids is `bad_input`, as for `run_quest`.

@@ -1,0 +1,309 @@
+{
+  "$schema": "../../schema/vectors.schema.json",
+  "spec": "extension-packet",
+  "spec_version": "0.21.0",
+  "description": "PACK_LOCATION and PACK_HAVE (0.21.0), the server's side: whether it counts a mirrored required pack as held, and whether the mirror hold still has it wait.",
+  "cases": [
+    {
+      "id": "mirror-hold-have",
+      "description": "PACK_HAVE after PACK_LOCATION: the server counts the pack.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          },
+          {
+            "at": 12,
+            "frame_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+          }
+        ],
+        "at": 12
+      },
+      "expect": {
+        "ok": {
+          "held": true,
+          "waiting": false
+        }
+      }
+    },
+    {
+      "id": "mirror-hold-waiting",
+      "description": "No word yet, 149 seconds after PACK_LOCATION: the server still waits.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          }
+        ],
+        "at": 149
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": true
+        }
+      }
+    },
+    {
+      "id": "mirror-hold-expired",
+      "description": "150 seconds after PACK_LOCATION with no word, the server may refuse entry.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          }
+        ],
+        "at": 150
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": false
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "mirror-hold-restarts",
+      "description": "The hold counts from the PACK_LOCATION (at 20), not from the request or the start of the entry wait.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 20,
+            "sent": "pack_location"
+          }
+        ],
+        "at": 160
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": true
+        }
+      }
+    },
+    {
+      "id": "mirror-hold-location-alone",
+      "description": "A PACK_LOCATION alone never counts as held.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          }
+        ],
+        "at": 5
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": true
+        }
+      },
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "id": "mirror-hold-have-unasked",
+      "description": "A PACK_HAVE with no PACK_LOCATION before it is ignored.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 3,
+            "frame_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+          }
+        ],
+        "at": 3
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": false
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "mirror-hold-have-other-hash",
+      "description": "A PACK_HAVE for another hash is ignored.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          },
+          {
+            "at": 4,
+            "frame_hex": "40012300ffff20002222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ],
+        "at": 4
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": true
+        }
+      },
+      "tags": [
+        "negative",
+        "security"
+      ]
+    },
+    {
+      "id": "mirror-hold-not-granted",
+      "description": "Deliberately hostile: a server that sent PACK_LOCATION without granting pack_http, which the page forbids, still ignores the PACK_HAVE.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": false,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          },
+          {
+            "at": 4,
+            "frame_hex": "40012300ffff20008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85"
+          }
+        ],
+        "at": 4
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": true
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "mirror-hold-fallback",
+      "description": "After the fallback request the mirror hold ends; the server's own wait applies.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          },
+          {
+            "at": 30,
+            "frame_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+          }
+        ],
+        "at": 31
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": false
+        }
+      }
+    },
+    {
+      "id": "mirror-hold-fallback-blob",
+      "description": "Once the server sends PACK_BLOB after the fallback, the pack counts.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          },
+          {
+            "at": 30,
+            "frame_hex": "40010300ffff21008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d8501"
+          },
+          {
+            "at": 31,
+            "sent": "pack_blob"
+          }
+        ],
+        "at": 40
+      },
+      "expect": {
+        "ok": {
+          "held": true,
+          "waiting": false
+        }
+      }
+    },
+    {
+      "id": "mirror-hold-bad-frame",
+      "description": "A PACK_HAVE that does not decode changes nothing.",
+      "section": "pack_location-s2c-0x22",
+      "op": "mirror_hold",
+      "input": {
+        "granted": true,
+        "sha256_hex": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "steps": [
+          {
+            "at": 0,
+            "sent": "pack_location"
+          },
+          {
+            "at": 4,
+            "frame_hex": "40012300ffff1f008739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d"
+          }
+        ],
+        "at": 4
+      },
+      "expect": {
+        "ok": {
+          "held": false,
+          "waiting": true
+        }
+      },
+      "tags": [
+        "negative"
+      ]
+    }
+  ]
+}

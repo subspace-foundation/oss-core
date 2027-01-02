@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.19.0",
+  "spec_version": "0.21.0",
   "description": "Encoding extension frames from their decoded form.",
   "cases": [
     {
@@ -1571,6 +1571,127 @@
       "expect": {
         "ok": {
           "bytes_hex": "40010100ffff0600010101130000"
+        }
+      }
+    },
+    {
+      "id": "encode-pack-want-no-location",
+      "description": "PACK_WANT with no_location writes want_flags 01.",
+      "section": "pack_want-c2s-0x03",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_want",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "no_location": true
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010300ffff2100111111111111111111111111111111111111111111111111111111111111111101"
+        }
+      }
+    },
+    {
+      "id": "encode-pack-location",
+      "description": "PACK_LOCATION: the example on the page.",
+      "section": "pack_location-s2c-0x22",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_location",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 6,
+            "url": "https://mirror.example.org/p/a.zip"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40012200ffff4800111111111111111111111111111111111111111111111111111111111111111106000000220068747470733a2f2f6d6972726f722e6578616d706c652e6f72672f702f612e7a6970"
+        }
+      }
+    },
+    {
+      "id": "encode-pack-location-http",
+      "description": "Encoding refuses a URL that decoding would refuse.",
+      "section": "mirror-urls",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_location",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+            "size": 6,
+            "url": "http://mirror.example.org/p/a.zip"
+          }
+        }
+      },
+      "expect": {
+        "error": "malformed"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "encode-pack-have",
+      "description": "PACK_HAVE for one hash.",
+      "section": "pack_have-c2s-0x23",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "pack_have",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40012300ffff20001111111111111111111111111111111111111111111111111111111111111111"
+        }
+      }
+    },
+    {
+      "id": "encode-caps-pack-http",
+      "description": "Since 0.21.0: CAPS offering pack_http.",
+      "section": "capabilities",
+      "op": "encode",
+      "input": {
+        "via": "datagram",
+        "frame": {
+          "msg": "caps",
+          "pack_idx": 65535,
+          "long": false,
+          "body": {
+            "ext_protocol": 1,
+            "api_version": 1,
+            "caps": {
+              "pack_http": true
+            },
+            "packs": []
+          }
+        }
+      },
+      "expect": {
+        "ok": {
+          "bytes_hex": "40010100ffff0600010101140000"
         }
       }
     }

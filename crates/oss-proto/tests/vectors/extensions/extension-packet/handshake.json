@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/vectors.schema.json",
   "spec": "extension-packet",
-  "spec_version": "0.8.0",
+  "spec_version": "0.21.0",
   "description": "Checking a CAPS_ACK against the CAPS it answers.",
   "cases": [
     {
@@ -386,6 +386,41 @@
       "input": {
         "caps_hex": "40010100ffff0600010101010000",
         "ack_hex": "40010200ffff05000101130000"
+      },
+      "expect": {
+        "error": "not_offered"
+      },
+      "tags": [
+        "negative"
+      ]
+    },
+    {
+      "id": "check-ack-grants-pack-http",
+      "description": "Since 0.21.0: granting pack_http when it was offered.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101140000",
+        "ack_hex": "40010200ffff05000101140000"
+      },
+      "expect": {
+        "ok": {
+          "ext_protocol": 1,
+          "caps": {
+            "pack_http": true
+          },
+          "max_frame": 480
+        }
+      }
+    },
+    {
+      "id": "check-ack-pack-http-not-offered",
+      "description": "Since 0.21.0: pack_http granted to a client that did not offer it.",
+      "section": "granting-capabilities",
+      "op": "check_ack",
+      "input": {
+        "caps_hex": "40010100ffff0600010101010000",
+        "ack_hex": "40010200ffff05000101140000"
       },
       "expect": {
         "error": "not_offered"

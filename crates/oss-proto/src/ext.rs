@@ -72,6 +72,7 @@ pub mod commands;
 pub mod compress;
 pub mod cues;
 pub mod matchmaking;
+pub mod mirror;
 pub mod pos;
 pub mod rate;
 pub mod settings;
@@ -156,6 +157,11 @@ pub mod msg {
     /// Play, loop or stop one of a pack's own sounds or its music (S2C), on
     /// the pack's `pack_idx`, see [`cues::Cue`](super::cues::Cue).
     pub const CUE: u8 = 0x21;
+    /// Fetch a pack archive from a mirror over HTTPS (S2C), see
+    /// [`PackLocation`](super::PackLocation).
+    pub const PACK_LOCATION: u8 = 0x22;
+    /// The client holds a pack it fetched from a mirror (C2S).
+    pub const PACK_HAVE: u8 = 0x23;
 }
 
 /// Capability ids.
@@ -200,6 +206,8 @@ pub mod cap {
     pub const LEVEL_FILE_SWAP: u8 = 0x12;
     /// The zone may send `CUE` (`pack_cues`).
     pub const PACK_CUES: u8 = 0x13;
+    /// The zone may answer `PACK_WANT` with `PACK_LOCATION` (`pack_http`).
+    pub const PACK_HTTP: u8 = 0x14;
 }
 
 /// Compression algorithm ids, for [`Capabilities::compress`].
@@ -381,6 +389,10 @@ pub struct Capabilities {
     /// The zone may send `CUE` ([`cues::Cue`]): a pack's own sounds and
     /// music, played by the client.
     pub pack_cues: bool,
+    /// The zone may answer `PACK_WANT` with `PACK_LOCATION`
+    /// ([`PackLocation`]), sending the client to a mirror. A client offers it
+    /// only while its player allows mirror fetching.
+    pub pack_http: bool,
 }
 
 /// A pack, as listed in `CAPS` and `CAPS_ACK`.
@@ -819,6 +831,34 @@ impl LevelFile {
     }
 }
 
+/// The mirror's `want_flags` bit in `PACK_WANT`: ask for `PACK_BLOB`, not a
+/// `PACK_LOCATION`.
+const WANT_NO_LOCATION: u8 = 0x01;
+
+/// `PACK_LOCATION` (S2C): fetch the archive of `sha256` from `url`, checking
+/// its length and hash; see [`mirror`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackLocation {
+    /// The hash asked for.
+    pub sha256: [u8; 32],
+    /// The archive's length in bytes, 1–[`mirror::MAX_SIZE`].
+    pub size: u32,
+    /// The mirror URL, passing [`mirror::url_ok`] with [`mirror::URL_MAX`].
+    pub url: String,
+}
+
+impl PackLocation {
+    fn check(&self) -> Result<(), ExtError> {
+        if self.size == 0 || self.size > mirror::MAX_SIZE {
+            return Err(ExtError::Malformed("size"));
+        }
+        if !mirror::url_ok(self.url.as_bytes(), mirror::URL_MAX) {
+            return Err(ExtError::Malformed("url"));
+        }
+        Ok(())
+    }
+}
+
 /// An extension message body. Later versions of the spec may add messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -829,6 +869,13 @@ pub enum Message {
     CapsAck(CapsAck),
     /// `PACK_WANT` (C2S): the hash of the wanted archive.
     PackWant {
+        /// SHA-256 of the archive.
+        sha256: [u8; 32],
+    },
+    /// `PACK_WANT` with the no-location bit (C2S): the one fallback request
+    /// after a failed mirror fetch, answered only with `PACK_BLOB` or
+    /// `PACK_UNAVAILABLE`.
+    PackWantNoLocation {
         /// SHA-256 of the archive.
         sha256: [u8; 32],
     },
@@ -890,6 +937,14 @@ pub enum Message {
     LevelFile(LevelFile),
     /// `CUE` (S2C), on a pack's `pack_idx`.
     Cue(cues::Cue),
+    /// `PACK_LOCATION` (S2C).
+    PackLocation(PackLocation),
+    /// `PACK_HAVE` (C2S): the client fetched this archive from a mirror and
+    /// holds the pack.
+    PackHave {
+        /// SHA-256 of the archive.
+        sha256: [u8; 32],
+    },
 }
 
 impl Message {
@@ -898,7 +953,7 @@ impl Message {
         match self {
             Self::Caps(_) => msg::CAPS,
             Self::CapsAck(_) => msg::CAPS_ACK,
-            Self::PackWant { .. } => msg::PACK_WANT,
+            Self::PackWant { .. } | Self::PackWantNoLocation { .. } => msg::PACK_WANT,
             Self::PackBlob { .. } => msg::PACK_BLOB,
             Self::PackUnavailable { .. } => msg::PACK_UNAVAILABLE,
             Self::Compressed(_) => msg::COMPRESSED,
@@ -920,6 +975,8 @@ impl Message {
             Self::StaffLevels(_) => msg::STAFF_LEVELS,
             Self::LevelFile(_) => msg::LEVEL_FILE,
             Self::Cue(_) => msg::CUE,
+            Self::PackLocation(_) => msg::PACK_LOCATION,
+            Self::PackHave { .. } => msg::PACK_HAVE,
         }
     }
 }
@@ -962,6 +1019,8 @@ fn known_msg(m: u8) -> bool {
             | msg::STAFF_LEVELS
             | msg::LEVEL_FILE
             | msg::CUE
+            | msg::PACK_LOCATION
+            | msg::PACK_HAVE
     )
 }
 
@@ -1143,6 +1202,7 @@ pub fn check_ack(caps: &Caps, ack: &CapsAck) -> Result<Grant, ExtError> {
         && (!g.staff_levels || o.staff_levels)
         && (!g.level_file_swap || o.level_file_swap)
         && (!g.pack_cues || o.pack_cues)
+        && (!g.pack_http || o.pack_http)
         && subset(&g.compress, &o.compress)
         && subset(&g.transport, &o.transport)
         && subset(&g.personal_packs, &o.personal_packs)
@@ -1507,7 +1567,35 @@ fn decode_body(m: u8, payload: &[u8]) -> Result<Message, ExtError> {
                 packs: decode_ack_packs(&mut r, count)?,
             })
         }
-        msg::PACK_WANT => Message::PackWant { sha256: r.sha()? },
+        msg::PACK_WANT => {
+            let sha256 = r.sha()?;
+            // want_flags is optional; reserved bits are ignored.
+            let flags = if r.remaining() > 0 { r.u8()? } else { 0 };
+            if flags & WANT_NO_LOCATION != 0 {
+                Message::PackWantNoLocation { sha256 }
+            } else {
+                Message::PackWant { sha256 }
+            }
+        }
+        msg::PACK_LOCATION => {
+            let sha256 = r.sha()?;
+            let size = r.u32()?;
+            if size == 0 || size > mirror::MAX_SIZE {
+                return Err(ExtError::Malformed("size"));
+            }
+            let len = usize::from(r.u16()?);
+            if !(9..=mirror::URL_MAX).contains(&len) {
+                return Err(ExtError::Malformed("url_len"));
+            }
+            let raw = r.bytes(len)?;
+            if !mirror::url_ok(raw, mirror::URL_MAX) {
+                return Err(ExtError::Malformed("url"));
+            }
+            // Printable ASCII, checked above.
+            let url = raw.iter().map(|&c| char::from(c)).collect();
+            Message::PackLocation(PackLocation { sha256, size, url })
+        }
+        msg::PACK_HAVE => Message::PackHave { sha256: r.sha()? },
         msg::PACK_BLOB => {
             let sha256 = r.sha()?;
             let n = usize::try_from(r.u32()?).map_err(|_| ExtError::Truncated)?;
@@ -1764,6 +1852,7 @@ fn decode_caps(r: &mut Rd<'_>, ack: bool) -> Result<Capabilities, ExtError> {
             cap::STAFF_LEVELS => flag(&mut caps.staff_levels)?,
             cap::LEVEL_FILE_SWAP => flag(&mut caps.level_file_swap)?,
             cap::PACK_CUES => flag(&mut caps.pack_cues)?,
+            cap::PACK_HTTP => flag(&mut caps.pack_http)?,
             cap::MAX_DATAGRAM => {
                 let n = match v {
                     [lo, hi] => u16::from_le_bytes([*lo, *hi]),
@@ -1859,7 +1948,21 @@ fn encode_body(m: &Message, out: &mut Vec<u8>) -> Result<(), ExtError> {
             }
             encode_ack_packs(&l.packs, out)?;
         }
-        Message::PackWant { sha256 } => out.extend_from_slice(sha256),
+        Message::PackWant { sha256 } | Message::PackHave { sha256 } => {
+            out.extend_from_slice(sha256);
+        }
+        Message::PackWantNoLocation { sha256 } => {
+            out.extend_from_slice(sha256);
+            out.push(WANT_NO_LOCATION);
+        }
+        Message::PackLocation(l) => {
+            l.check()?;
+            out.extend_from_slice(&l.sha256);
+            out.extend_from_slice(&l.size.to_le_bytes());
+            // At most URL_MAX bytes, checked above.
+            out.extend_from_slice(&(l.url.len() as u16).to_le_bytes());
+            out.extend_from_slice(l.url.as_bytes());
+        }
         Message::PackBlob { sha256, zip } => {
             out.extend_from_slice(sha256);
             let n = u32::try_from(zip.len()).map_err(|_| ExtError::Oversize)?;
@@ -2015,6 +2118,9 @@ fn encode_caps(c: &Capabilities, ack: bool, out: &mut Vec<u8>) -> Result<(), Ext
     if c.pack_cues {
         entries.push((cap::PACK_CUES, Vec::new()));
     }
+    if c.pack_http {
+        entries.push((cap::PACK_HTTP, Vec::new()));
+    }
     // Pushed in ascending cap_id order above.
     out.push(count(entries.len(), "cap_count")?);
     for (id, v) in entries {
@@ -2151,6 +2257,7 @@ mod tests {
             staff_levels: true,
             level_file_swap: true,
             pack_cues: true,
+            pack_http: true,
         };
         let sha = [0x11; 32];
         let frames = [
@@ -2199,6 +2306,13 @@ mod tests {
                 }],
             })),
             Frame::control(Message::PackWant { sha256: sha }),
+            Frame::control(Message::PackWantNoLocation { sha256: sha }),
+            Frame::control(Message::PackHave { sha256: sha }),
+            Frame::control(Message::PackLocation(PackLocation {
+                sha256: sha,
+                size: mirror::MAX_SIZE,
+                url: "https://mirror.example.org:8443/p/a.zip".into(),
+            })),
             Frame::control(Message::PackBlob {
                 sha256: sha,
                 zip: vec![1, 2, 3],

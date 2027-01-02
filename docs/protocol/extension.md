@@ -34,7 +34,7 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 |---|---|---|---|
 | `0x01` | `CAPS` | C2S | `u8 ext_protocol`, `u8 api_version`, capability list, `u8 pack_count`, pack entries |
 | `0x02` | `CAPS_ACK` | S2C | `u8 ext_protocol`, capability list, `u8 pack_count`, listed pack entries (see [Listed pack entries](#listed-pack-entries)); `pack_count` is 0 when `pack_list` is granted |
-| `0x03` | `PACK_WANT` | C2S | `sha256[32]` |
+| `0x03` | `PACK_WANT` | C2S | `sha256[32]`; optional `u8 want_flags`, sent only when a bit is set: bit 0 asks for `PACK_BLOB`, not a mirror (`Message::PackWantNoLocation`), the one fallback after a failed mirror fetch; bits 1–7 ignored |
 | `0x04` | `PACK_BLOB` | S2C | `sha256[32]`, `u32 zip_len`, archive (normally a long frame in a sized transfer) |
 | `0x05` | `PACK_UNAVAILABLE` | S2C | `sha256[32]`, `u8 reason` (1 not found, 2 refused, 3 busy) |
 | `0x06` | `COMPRESSED` | both | `u8 algorithm` (`0x01` zstd), `u32 raw_len` (1–16 MiB), one zstd frame: a whole packet, compressed. Control (`pack_idx` `0xFFFF`), sent reliably; see [Compression](#compression) |
@@ -48,6 +48,8 @@ A datagram frame is at most 480 bytes, or `max_datagram − 32` once that capabi
 | `0x1E` | `HUD_POLICY` | S2C | `u8 version` (0; any other value is `malformed`, even in a body too short for the rest), `u16 pack_slots` (bits 0–9 the HUD slots packs may take; bits 10–15 sent as 0, ignored), `u8 flags` (bit 0: personal HUD styles may run). Sent only to a client granted `hud_layout`, on each arena entry; `ext::hud_policy` gives the one in force |
 | `0x1F` | `STAFF_LEVELS` | S2C | `u8 version` (0), `u8 full` (1 replaces the list, 0 updates it), `u16 count`, `count` × (`u16 pid`, `u8 level`: 0 none, 1 mod, 2 smod, 3 sysop). A level above 3, a `full` other than 0 or 1, or a pid twice is `malformed`. Control, sent only when `staff_levels` was granted, in reliable datagrams within the frame limit, never in a sized transfer (`StaffLevels`; `split_staff_levels` builds the frames, `StaffList` keeps a client's tags) |
 | `0x20` | `LEVEL_FILE` | S2C | `u8 version` (0), `u32 stay` (the receiver's arena stay, from 1), `u32 seq` (the file's swap number in the arena, from 1), `u8 action` (1 swap, 2 removal), `u8 name_len` (26), the name (`zlgfx-`, 16 lower-case hex digits, `.lvz`); a swap then `32 sha256`, `u32 size` (1–8388608) and the file. Any other value is `malformed`; fewer than `size` bytes of file is `truncated`. Control, sent only when `level_file_swap` was granted, reliably: a removal or a swap within the frame limit in a datagram, a larger swap in a sized transfer (`LevelFile`, `LevelFileAction`). What a client does with it, its stays, kept `seq` and level file check, is the client's |
+| `0x22` | `PACK_LOCATION` | S2C | `sha256[32]`, `u32 size` (1–4194304), `u16 url_len` (9–400), the mirror URL (`https://` in lower case, a host of letters, digits, `.` and `-` with an optional port, no credentials, no `#`, printable ASCII). Anything else is `malformed`. Control, sent only when `pack_http` was granted, in answer to `PACK_WANT`: fetch the archive from the mirror and check its length and hash (`PackLocation`, `ext::mirror`) |
+| `0x23` | `PACK_HAVE` | C2S | `sha256[32]`: the client fetched this archive from a mirror and holds the pack; a server counts a mirrored pack for arena entry only then (`ext::mirror::MirrorHold`) |
 
 `0x14` `CMD_LIST_REQ` (C2S), `0x15` `CMD_LIST` and `0x16` `CMD_LIST_CHANGED` (S2C) are command discovery, control messages sent only when `commands` was granted. The frame carries their bodies as bytes (`Message::CmdListReq`, `CmdList`, `CmdListChanged`); see [Command discovery](#command-discovery).
 
@@ -105,6 +107,8 @@ Each entry is `u8 cap_id`, `u8 value_len`, value.
 | `0x10` | `pack_signatures` | none: listed pack entries may carry the pack's signature; see [Listed pack entries](#listed-pack-entries) |
 | `0x11` | `staff_levels` | none: the zone may send `STAFF_LEVELS`, the staff levels of players in the arena, for the client's player list |
 | `0x12` | `level_file_swap` | none: the zone may send `LEVEL_FILE`, a live swap or removal of one of the arena's graphics files |
+| `0x13` | `pack_cues` | none: the zone may send `CUE`, one of a pack's own sounds or its music (`ext::cues`) |
+| `0x14` | `pack_http` | none: the zone may answer `PACK_WANT` with `PACK_LOCATION`, sending the client to a mirror; a client offers it only while its player allows mirror fetching |
 
 In `CAPS`, unknown capabilities are skipped and unknown ids in a list are dropped. In `CAPS_ACK`, every capability must be known and a list must name exactly one id. A `CAPS_ACK` may only grant what the `CAPS` offered (`ext::check_ack`): a client that receives one granting more ignores it and stays classic. A granted `position_rate` delay must be at least the offered one.
 
